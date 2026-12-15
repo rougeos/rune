@@ -27,21 +27,6 @@ use super::subclass::InternalNotificationGuard;
 
 const PLACEHOLDER_ROOT_ID: NodeId = NodeId(0);
 
-fn main_thread_marker() -> MainThreadMarker {
-    #[cfg(not(test))]
-    {
-        MainThreadMarker::new().unwrap()
-    }
-    #[cfg(test)]
-    {
-        MainThreadMarker::new().unwrap_or_else(|| {
-            // SAFETY: macOS unit tests run on cargo test threads and only access test-owned
-            // adapters on their creating thread.
-            unsafe { MainThreadMarker::new_unchecked() }
-        })
-    }
-}
-
 enum State {
     Inactive {
         view: Weak<NSView>,
@@ -113,7 +98,7 @@ impl Adapter {
         // SAFETY: caller guarantees `view` is a valid, live `NSView` pointer.
         let view = unsafe { Retained::retain(view as *mut NSView) }.unwrap();
         let view = Weak::from_retained(&view);
-        let mtm = main_thread_marker();
+        let mtm = MainThreadMarker::new().unwrap();
         let state = State::Inactive {
             view,
             is_view_focused,
@@ -132,11 +117,16 @@ impl Adapter {
         is_view_focused: bool,
         action_handler: impl 'static + ActionHandler,
     ) -> Self {
+        let mtm = MainThreadMarker::new().unwrap_or_else(|| {
+            // SAFETY: `new_for_test` attaches no `NSView` (`Weak::default()`) and is only
+            // accessed on the test thread that created it.
+            unsafe { MainThreadMarker::new_unchecked() }
+        });
         let state = State::Inactive {
             view: Weak::default(),
             is_view_focused,
             action_handler: Rc::new(ActionHandlerWrapper::new(action_handler)),
-            mtm: main_thread_marker(),
+            mtm,
         };
         Self {
             state,
@@ -444,3 +434,7 @@ impl Adapter {
         Retained::autorelease_return(context.get_or_create_platform_node(node.id())) as *mut _
     }
 }
+
+#[cfg(test)]
+#[path = "adapter_tests.rs"]
+mod tests;

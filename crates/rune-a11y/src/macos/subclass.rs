@@ -41,8 +41,6 @@ struct AssociatedObjectIvars {
     state: RefCell<AssociatedObjectState>,
     prev_class: &'static AnyClass,
     last_ax_query_ms: Arc<AtomicU64>,
-    #[cfg(test)]
-    owner_thread: std::thread::ThreadId,
 }
 
 define_class!(
@@ -67,8 +65,6 @@ impl AssociatedObject {
             state,
             prev_class,
             last_ax_query_ms,
-            #[cfg(test)]
-            owner_thread: std::thread::current().id(),
         });
         // SAFETY: `this` is a freshly allocated `NSObject` subclass initialized with `init`.
         unsafe { msg_send![super(this), init] }
@@ -79,25 +75,16 @@ impl AssociatedObject {
 /// `[super accessibilityHitTest:]`, `[super accessibilityChildren]`, or `firstResponder`)
 /// that tear down `SubclassingAdapter` cannot invalidate the reference mid-call.
 fn associated_object_on_main_thread(view: &NSView) -> Option<Retained<AssociatedObject>> {
-    #[cfg(not(test))]
     MainThreadMarker::new()?;
-    // SAFETY: on the main thread (or the creating test thread under `#[cfg(test)]`), `view` is a
-    // valid Objective-C object and `associated_object_key()` only stores `AssociatedObject`
-    // instances retained via `OBJC_ASSOCIATION_RETAIN_NONATOMIC`. Retaining immediately extends
-    // lifetime past any re-entrant `objc_setAssociatedObject(..., null)` in
-    // `SubclassingAdapter::drop`.
-    let associated = unsafe {
+    // SAFETY: on the main thread, `view` is a valid Objective-C object and
+    // `associated_object_key()` only stores `AssociatedObject` instances retained via
+    // `OBJC_ASSOCIATION_RETAIN_NONATOMIC`. Retaining immediately extends lifetime past any
+    // re-entrant `objc_setAssociatedObject(..., null)` in `SubclassingAdapter::drop`.
+    unsafe {
         let ptr = objc_getAssociatedObject(std::ptr::from_ref(view).cast(), associated_object_key())
             as *mut AssociatedObject;
         Retained::retain(ptr)
-    }?;
-    #[cfg(test)]
-    if MainThreadMarker::new().is_none()
-        && std::thread::current().id() != associated.ivars().owner_thread
-    {
-        return None;
     }
-    Some(associated)
 }
 
 fn runtime_class(view: &NSView) -> &'static AnyClass {

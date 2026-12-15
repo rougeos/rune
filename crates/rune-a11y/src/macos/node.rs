@@ -214,16 +214,21 @@ define_class!(
         #[unsafe(method(setAccessibilityValue:))]
         fn set_value(&self, value: Option<&AnyObject>) {
             let Some(value) = value else { return; };
-            let data = if let Some(string) = value.downcast_ref::<NSString>() {
-                ActionData::Value(string.to_string().into())
-            } else if let Some(number) = value.downcast_ref::<NSNumber>() {
-                ActionData::NumericValue(number.doubleValue())
-            } else {
-                return;
-            };
             self.perform_action_if(|node, tree| {
+                let data = if let Some(string) = value.downcast_ref::<NSString>() {
+                    ActionData::Value(string.to_string().into())
+                } else if let Some(number) = value.downcast_ref::<NSNumber>() {
+                    ActionData::NumericValue(number.doubleValue())
+                } else {
+                    return None;
+                };
                 let (target_node, target_tree) = tree.locate_node(node.id())?;
-                Some(ActionRequest { action: Action::SetValue, target_tree, target_node, data: Some(data) })
+                Some(ActionRequest {
+                    action: Action::SetValue,
+                    target_tree,
+                    target_node,
+                    data: Some(data),
+                })
             });
         }
 
