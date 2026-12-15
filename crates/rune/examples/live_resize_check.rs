@@ -156,12 +156,14 @@ mod mac {
         if ok { println!("PASS {name}"); } else { println!("FAIL {name}: {detail}"); *FAILED.lock().unwrap() = true; }
     }
 
-    fn class_name(o: &AnyObject) -> String { o.class().name().to_string_lossy().into_owned() }
-
     fn metal_layer(layer: &AnyObject) -> Option<Retained<AnyObject>> {
-        // SAFETY: CALayer reads on the main thread.
+        let metal_cls = AnyClass::get(c"CAMetalLayer")?;
+        // SAFETY: CALayer reads and `isKindOfClass:` on the main thread.
         unsafe {
-            if class_name(layer).contains("MetalLayer") { return Retained::retain(layer as *const AnyObject as *mut AnyObject); }
+            let is_metal: Bool = msg_send![layer, isKindOfClass: metal_cls];
+            if is_metal.as_bool() {
+                return Retained::retain(layer as *const AnyObject as *mut AnyObject);
+            }
             let subs: Option<Retained<AnyObject>> = msg_send![layer, sublayers];
             let subs = subs?;
             let count: usize = msg_send![&*subs, count];
