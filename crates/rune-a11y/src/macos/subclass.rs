@@ -41,6 +41,8 @@ struct AssociatedObjectIvars {
     state: RefCell<AssociatedObjectState>,
     prev_class: &'static AnyClass,
     last_ax_query_ms: Arc<AtomicU64>,
+    #[cfg(test)]
+    owner_thread: std::thread::ThreadId,
 }
 
 define_class!(
@@ -65,6 +67,8 @@ impl AssociatedObject {
             state,
             prev_class,
             last_ax_query_ms,
+            #[cfg(test)]
+            owner_thread: std::thread::current().id(),
         });
         // SAFETY: `this` is a freshly allocated `NSObject` subclass initialized with `init`.
         unsafe { msg_send![super(this), init] }
@@ -75,16 +79,25 @@ impl AssociatedObject {
 /// `[super accessibilityHitTest:]`, `[super accessibilityChildren]`, or `firstResponder`)
 /// that tear down `SubclassingAdapter` cannot invalidate the reference mid-call.
 fn associated_object_on_main_thread(view: &NSView) -> Option<Retained<AssociatedObject>> {
+    #[cfg(not(test))]
     MainThreadMarker::new()?;
-    // SAFETY: on the main thread, `view` is a valid Objective-C object and
-    // `associated_object_key()` only stores `AssociatedObject` instances retained via
-    // `OBJC_ASSOCIATION_RETAIN_NONATOMIC`. Retaining immediately extends lifetime past any
-    // re-entrant `objc_setAssociatedObject(..., null)` in `SubclassingAdapter::drop`.
-    unsafe {
+    // SAFETY: on the main thread (or the creating test thread under `#[cfg(test)]`), `view` is a
+    // valid Objective-C object and `associated_object_key()` only stores `AssociatedObject`
+    // instances retained via `OBJC_ASSOCIATION_RETAIN_NONATOMIC`. Retaining immediately extends
+    // lifetime past any re-entrant `objc_setAssociatedObject(..., null)` in
+    // `SubclassingAdapter::drop`.
+    let associated = unsafe {
         let ptr = objc_getAssociatedObject(std::ptr::from_ref(view).cast(), associated_object_key())
             as *mut AssociatedObject;
         Retained::retain(ptr)
+    }?;
+    #[cfg(test)]
+    if MainThreadMarker::new().is_none()
+        && std::thread::current().id() != associated.ivars().owner_thread
+    {
+        return None;
     }
+    Some(associated)
 }
 
 fn runtime_class(view: &NSView) -> &'static AnyClass {
@@ -157,10 +170,10 @@ impl Drop for NativeFocusGuard {
     }
 }
 
-struct InternalNotificationGuard;
+pub(crate) struct InternalNotificationGuard;
 
 impl InternalNotificationGuard {
-    fn enter() -> Self {
+    pub(crate) fn enter() -> Self {
         IN_INTERNAL_NOTIFICATION.with(|depth| depth.set(depth.get().saturating_add(1)));
         Self
     }
@@ -175,6 +188,18 @@ impl Drop for InternalNotificationGuard {
 #[inline]
 fn in_internal_notification() -> bool {
     IN_INTERNAL_NOTIFICATION.with(|depth| depth.get() != 0)
+}
+
+#[cfg(test)]
+#[inline]
+pub(crate) fn in_internal_notification_for_test() -> bool {
+    in_internal_notification()
+}
+
+#[cfg(test)]
+pub(crate) fn state_is_unborrowed_for_test(view: &NSView) -> bool {
+    associated_object_on_main_thread(view)
+        .is_some_and(|associated| associated.ivars().state.try_borrow_mut().is_ok())
 }
 
 #[inline]
@@ -452,8 +477,15 @@ impl SubclassingAdapter {
         &mut self,
         update_factory: impl FnOnce() -> TreeUpdate,
     ) -> Option<QueuedEvents> {
-        let mut state = self.associated.ivars().state.borrow_mut();
-        state.adapter.update_if_active(update_factory)
+        let (events, retired) = {
+            let mut state = self.associated.ivars().state.borrow_mut();
+            state.adapter.update_if_active_taking_retired(update_factory)
+        };
+        if let Some(retired) = retired {
+            let _guard = InternalNotificationGuard::enter();
+            drop(retired);
+        }
+        events
     }
 
     pub fn update_view_focus_state(&mut self, is_focused: bool) -> Option<QueuedEvents> {

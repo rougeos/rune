@@ -23,8 +23,24 @@ use super::context::{ActionHandlerNoMut, ActionHandlerWrapper, Context};
 use super::event::{EventGenerator, QueuedEvents, focus_event};
 use super::node::from_ns_point;
 use super::roles::can_be_focused;
+use super::subclass::InternalNotificationGuard;
 
 const PLACEHOLDER_ROOT_ID: NodeId = NodeId(0);
+
+fn main_thread_marker() -> MainThreadMarker {
+    #[cfg(not(test))]
+    {
+        MainThreadMarker::new().unwrap()
+    }
+    #[cfg(test)]
+    {
+        MainThreadMarker::new().unwrap_or_else(|| {
+            // SAFETY: macOS unit tests run on cargo test threads and only access test-owned
+            // adapters on their creating thread.
+            unsafe { MainThreadMarker::new_unchecked() }
+        })
+    }
+}
 
 enum State {
     Inactive {
@@ -97,7 +113,7 @@ impl Adapter {
         // SAFETY: caller guarantees `view` is a valid, live `NSView` pointer.
         let view = unsafe { Retained::retain(view as *mut NSView) }.unwrap();
         let view = Weak::from_retained(&view);
-        let mtm = MainThreadMarker::new().unwrap();
+        let mtm = main_thread_marker();
         let state = State::Inactive {
             view,
             is_view_focused,
@@ -111,6 +127,33 @@ impl Adapter {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn new_for_test(
+        is_view_focused: bool,
+        action_handler: impl 'static + ActionHandler,
+    ) -> Self {
+        let state = State::Inactive {
+            view: Weak::default(),
+            is_view_focused,
+            action_handler: Rc::new(ActionHandlerWrapper::new(action_handler)),
+            mtm: main_thread_marker(),
+        };
+        Self {
+            state,
+            is_view_focused,
+            last_ax_query_ms: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn context_for_test(&self) -> Option<Rc<Context>> {
+        match &self.state {
+            State::Inactive { .. } => None,
+            State::Placeholder { placeholder_context, .. } => Some(Rc::clone(placeholder_context)),
+            State::Active(context) => Some(Rc::clone(context)),
+        }
+    }
+
     pub(crate) fn is_active(&self) -> bool {
         !matches!(self.state, State::Inactive { .. })
     }
@@ -119,21 +162,25 @@ impl Adapter {
         &self.last_ax_query_ms
     }
 
-    /// Applies `update_factory()` when active (or promotes `Placeholder -> Active`).
-    ///
-    /// Callers must raise any returned [`QueuedEvents`] after releasing adapter borrows.
-    pub fn update_if_active(
+    /// Applies `update_factory()` when active (or promotes `Placeholder -> Active`), returning any
+    /// retired placeholder [`Context`] still alive so callers can drop it outside adapter borrows
+    /// and under [`InternalNotificationGuard`].
+    pub(crate) fn update_if_active_taking_retired(
         &mut self,
         update_factory: impl FnOnce() -> TreeUpdate,
-    ) -> Option<QueuedEvents> {
+    ) -> (Option<QueuedEvents>, Option<Rc<Context>>) {
         match &self.state {
-            State::Inactive { .. } => None,
+            State::Inactive { .. } => (None, None),
             State::Placeholder {
                 placeholder_context,
                 is_view_focused,
                 action_handler,
             } => {
-                let tree = A11yTree::new(update_factory(), *is_view_focused);
+                let update = update_factory();
+                if update.tree.is_none() {
+                    return (None, None);
+                }
+                let tree = A11yTree::new(update, *is_view_focused);
                 let context = Context::with_ax_query_tracker(
                     placeholder_context.view.clone(),
                     tree,
@@ -144,16 +191,35 @@ impl Adapter {
                 let result = context.tree.borrow().focus().map(|node| {
                     QueuedEvents::new(Rc::clone(&context), vec![focus_event(node.id())])
                 });
-                self.state = State::Active(context);
-                result
+                let prev = std::mem::replace(&mut self.state, State::Active(context));
+                let retired = match prev {
+                    State::Placeholder { placeholder_context, .. } => Some(placeholder_context),
+                    _ => None,
+                };
+                (result, retired)
             }
             State::Active(context) => {
                 let mut event_generator = EventGenerator::new(context.clone());
                 let mut tree = context.tree.borrow_mut();
                 tree.apply_update(update_factory(), &mut event_generator);
-                Some(event_generator.into_result())
+                (Some(event_generator.into_result()), None)
             }
         }
+    }
+
+    /// Applies `update_factory()` when active (or promotes `Placeholder -> Active`).
+    ///
+    /// Callers must raise any returned [`QueuedEvents`] after releasing adapter borrows.
+    pub fn update_if_active(
+        &mut self,
+        update_factory: impl FnOnce() -> TreeUpdate,
+    ) -> Option<QueuedEvents> {
+        let (events, retired) = self.update_if_active_taking_retired(update_factory);
+        if let Some(retired) = retired {
+            let _guard = InternalNotificationGuard::enter();
+            drop(retired);
+        }
+        events
     }
 
     /// Updates host window focus state and returns any focus-change notifications.
@@ -262,7 +328,13 @@ impl Adapter {
     }
 
     pub fn deactivate(&mut self) -> bool {
-        self.take_active_state().is_some()
+        let dropped = self.take_active_state();
+        let was_active = dropped.is_some();
+        if let Some(dropped) = dropped {
+            let _guard = InternalNotificationGuard::enter();
+            drop(dropped);
+        }
+        was_active
     }
 
     fn get_or_init_context<H: ActivationHandler + ?Sized>(

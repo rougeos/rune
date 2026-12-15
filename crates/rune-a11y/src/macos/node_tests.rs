@@ -841,3 +841,154 @@ fn treegrid_virtual_indices_and_nested_table_headers_stay_scoped() {
     );
     assert_eq!(row_ids(&ax_row_header_ui_elements(&inner_c).unwrap(), &ctx), vec![]);
 }
+
+#[test]
+fn placeholder_promotion_retires_context_outside_state_borrow_and_under_internal_guard() {
+    use std::{cell::Cell, ffi::c_void};
+    use objc2::rc::autoreleasepool;
+    use objc2_foundation::NSRect;
+    use super::super::context::with_destroy_hook;
+    use super::super::subclass::{
+        InternalNotificationGuard, SubclassingAdapter, in_internal_notification_for_test,
+        state_is_unborrowed_for_test,
+    };
+
+    struct Defer;
+    impl crate::ActivationHandler for Defer {
+        fn request_initial_tree(&mut self) -> Option<TreeUpdate> { None }
+    }
+    struct Noop;
+    impl ActionHandler for Noop {
+        fn do_action(&mut self, _: ActionRequest) {}
+    }
+
+    autoreleasepool(|_| {
+        let mtm = unsafe { MainThreadMarker::new_unchecked() };
+        let view = NSView::initWithFrame(mtm.alloc(), NSRect::ZERO);
+        let mut adapter = unsafe { SubclassingAdapter::new(Retained::as_ptr(&view) as *mut c_void, Defer, Noop) };
+        assert!(adapter.activate_placeholder());
+        {
+            let _guard = InternalNotificationGuard::enter();
+            let kids: Option<Retained<NSArray<NSObject>>> = unsafe { msg_send![&*view, accessibilityChildren] };
+            assert_eq!(kids.map(|a| a.len()), Some(1));
+        }
+        assert!(adapter.last_ax_query_elapsed().is_none() && !in_internal_notification_for_test());
+
+        let no_tree = adapter.update_if_active(|| TreeUpdate {
+            nodes: vec![], tree: None, tree_id: TreeId::ROOT, focus: NodeId(0), kind: UpdateKind::Delta,
+        });
+        assert!(no_tree.is_none());
+
+        let obs = Rc::new(Cell::new((0usize, false, false, 0usize)));
+        let (v_hook, obs_c) = (view.clone(), Rc::clone(&obs));
+        let mut root = Node::new(Role::GenericContainer);
+        root.set_children(vec![NodeId(1), NodeId(2)]);
+        let promoted = with_destroy_hook(
+            move || {
+                let kids: Option<Retained<NSArray<NSObject>>> =
+                    unsafe { msg_send![&*v_hook, accessibilityChildren] };
+                obs_c.set((
+                    obs_c.get().0 + 1,
+                    in_internal_notification_for_test(),
+                    state_is_unborrowed_for_test(&v_hook),
+                    kids.map_or(0, |a| a.len()),
+                ));
+            },
+            || adapter.update_if_active(|| TreeUpdate {
+                nodes: vec![(NodeId(0), root), (NodeId(1), Node::new(Role::Button)), (NodeId(2), Node::new(Role::Button))],
+                tree: Some(TreeInfo::new(NodeId(0))), tree_id: TreeId::ROOT, focus: NodeId(1), kind: UpdateKind::Full,
+            }),
+        );
+        assert!(promoted.is_some());
+        drop(promoted);
+        assert_eq!(obs.get(), (1, true, true, 2));
+        assert!(adapter.last_ax_query_elapsed().is_none() && !in_internal_notification_for_test());
+        drop(adapter);
+    });
+}
+
+#[test]
+fn action_selectors_drop_tree_borrow_before_reentrant_action_handler() {
+    use std::cell::Cell;
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::{NSNumber, ns_string};
+    use super::super::adapter::Adapter;
+    use super::super::roles::{SCROLL_DOWN_BY_PAGE_ACTION, SCROLL_TO_VISIBLE_ACTION};
+
+    struct Reentrant(Rc<RefCell<Option<Adapter>>>, Rc<RefCell<Vec<Action>>>, Rc<Cell<usize>>);
+    impl ActionHandler for Reentrant {
+        fn do_action(&mut self, req: ActionRequest) {
+            self.1.borrow_mut().push(req.action);
+            let mut slot = self.0.borrow_mut();
+            let adapter = slot.as_mut().expect("adapter");
+            let n = self.2.get();
+            let mut root = Node::new(Role::Window);
+            root.set_children(vec![NodeId(1), NodeId(2), NodeId(3), NodeId(4), NodeId(5)]);
+            root.set_label(format!("tick-{n}"));
+            let ev_u = adapter.update_if_active(|| TreeUpdate {
+                nodes: vec![(NodeId(0), root)], tree: None, tree_id: TreeId::ROOT, focus: NodeId(3), kind: UpdateKind::Delta,
+            });
+            assert!(ev_u.is_some());
+            drop(ev_u);
+            let ev_f = adapter.update_view_focus_state(n % 2 == 0);
+            assert!(ev_f.is_some());
+            drop(ev_f);
+            self.2.set(n + 1);
+        }
+    }
+
+    let (slot, actions, reentered) = (Rc::new(RefCell::new(None)), Rc::new(RefCell::new(Vec::new())), Rc::new(Cell::new(0)));
+    let mut adapter = Adapter::new_for_test(true, Reentrant(Rc::clone(&slot), Rc::clone(&actions), Rc::clone(&reentered)));
+    assert!(adapter.activate_placeholder());
+
+    let (mut root, mut slider, mut btn, mut tree, mut item, mut scroll) = (
+        Node::new(Role::Window), Node::new(Role::Slider), Node::new(Role::Button),
+        Node::new(Role::Tree), Node::new(Role::TreeItem), Node::new(Role::ScrollView),
+    );
+    root.set_children(vec![NodeId(1), NodeId(2), NodeId(3), NodeId(4), NodeId(5)]);
+    slider.add_action(Action::Increment); slider.add_action(Action::Decrement);
+    btn.add_action(Action::Focus); btn.add_action(Action::Click);
+    tree.set_children(vec![NodeId(6)]);
+    item.set_selected(false); item.set_expanded(false); item.add_action(Action::Click); item.add_action(Action::Expand);
+    scroll.set_scroll_y(0.0); scroll.set_scroll_y_min(0.0); scroll.set_scroll_y_max(400.0);
+    scroll.add_action(Action::ScrollIntoView); scroll.add_action(Action::ScrollDown);
+
+    let init_ev = adapter.update_if_active(|| TreeUpdate {
+        nodes: vec![
+            (NodeId(0), root), (NodeId(1), Node::new(Role::TextInput)), (NodeId(2), slider),
+            (NodeId(3), btn), (NodeId(4), tree), (NodeId(5), scroll), (NodeId(6), item),
+        ],
+        tree: Some(TreeInfo::new(NodeId(0))), tree_id: TreeId::ROOT, focus: NodeId(3), kind: UpdateKind::Full,
+    });
+    assert!(init_ev.is_some());
+    drop(init_ev);
+
+    let ctx = adapter.context_for_test().expect("active context");
+    *slot.borrow_mut() = Some(adapter);
+    let (text_el, slider_el, btn_el, item_el, scroll_el) = (
+        platform_node(&ctx, NodeId(1)), platform_node(&ctx, NodeId(2)),
+        platform_node(&ctx, NodeId(3)), platform_node(&ctx, NodeId(6)), platform_node(&ctx, NodeId(5)),
+    );
+    let (s, num) = (NSString::from_str("hello"), NSNumber::new_f64(7.0));
+    let (s_arg, num_arg): (Option<&AnyObject>, Option<&AnyObject>) = (Some(&*s), Some(&*num));
+    unsafe {
+        let () = msg_send![&*text_el, setAccessibilityValue: s_arg];
+        let () = msg_send![&*slider_el, setAccessibilityValue: num_arg];
+        let () = msg_send![&*btn_el, setAccessibilityFocused: Bool::new(true)];
+        let ok: Bool = msg_send![&*btn_el, accessibilityPerformPress]; assert!(ok.as_bool());
+        let ok: Bool = msg_send![&*slider_el, accessibilityPerformIncrement]; assert!(ok.as_bool());
+        let ok: Bool = msg_send![&*slider_el, accessibilityPerformDecrement]; assert!(ok.as_bool());
+        let () = msg_send![&*item_el, setAccessibilitySelected: Bool::new(true)];
+        let () = msg_send![&*item_el, setAccessibilityDisclosed: Bool::new(true)];
+        let ok: Bool = msg_send![&*item_el, accessibilityPerformPick]; assert!(ok.as_bool());
+        let () = msg_send![&*scroll_el, accessibilityPerformAction: ns_string!(SCROLL_TO_VISIBLE_ACTION)];
+        let () = msg_send![&*scroll_el, accessibilityPerformAction: ns_string!(SCROLL_DOWN_BY_PAGE_ACTION)];
+    }
+    *slot.borrow_mut() = None;
+    assert_eq!(reentered.get(), 11);
+    assert_eq!(*actions.borrow(), vec![
+        Action::SetValue, Action::SetValue, Action::Focus, Action::Click, Action::Increment,
+        Action::Decrement, Action::Click, Action::Expand, Action::Click,
+        Action::ScrollIntoView, Action::ScrollDown,
+    ]);
+}
