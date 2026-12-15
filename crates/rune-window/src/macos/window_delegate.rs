@@ -252,10 +252,14 @@ define_class!(
                 self.apply_fullscreen_hide_action(action);
                 return;
             }
+            let retry_fs = self.ivars().fullscreen.borrow().clone();
+            self.restore_state_from_fullscreen();
             if self.ivars().initial_fullscreen.get()
                 && !self.ivars().closing.get()
                 && self.window().isVisible()
+                && retry_fs.is_some()
             {
+                self.ivars().pending_fullscreen.replace(retry_fs);
                 let token = NSNumber::new_u64(self.arm_fullscreen_retry());
                 // SAFETY: Schedules `retryInitialFullScreen:` on `self` (retaining the delegate)
                 // with a monotonic generation token checked before calling `toggleFullScreen:`.
@@ -266,8 +270,6 @@ define_class!(
                         0.5,
                     );
                 }
-            } else {
-                self.restore_state_from_fullscreen();
             }
         }
 
@@ -559,21 +561,17 @@ impl RuneWindowDelegate {
 
         let win_ns: &NSWindow = window;
         let win_resp: &NSResponder = win_ns;
-        let curr = window.firstResponder();
-        let unchanged = match (&prev, &curr) {
-            (_, None) => false,
-            (_, Some(c)) if ptr::eq(Retained::as_ptr(c), win_resp) => false,
-            (Some(p), Some(c)) => ptr::eq(Retained::as_ptr(p), Retained::as_ptr(c)),
-            (None, Some(_)) => true,
+        let is_attached_responder = |r: &NSResponder| {
+            !ptr::eq(r, win_resp)
+                && r.downcast_ref::<NSView>()
+                    .is_none_or(|v| v.window().is_some_and(|w| ptr::eq(&*w, win_ns)))
         };
-        if unchanged {
+
+        let curr = window.firstResponder();
+        if curr.as_deref().is_some_and(|c| is_attached_responder(c)) {
             return;
         }
-        let prev_attached = prev.as_deref().filter(|p| {
-            !ptr::eq(*p, win_resp)
-                && p.downcast_ref::<NSView>()
-                    .is_none_or(|v| v.window().is_some_and(|w| ptr::eq(&*w, win_ns)))
-        });
+        let prev_attached = prev.as_deref().filter(|p| is_attached_responder(*p));
         if prev_attached.is_none_or(|p| !window.makeFirstResponder(Some(p))) {
             let _ = window.makeFirstResponder(Some(&self.view()));
         }

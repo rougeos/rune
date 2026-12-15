@@ -49,6 +49,24 @@ pub(crate) fn fullscreen_target_window_level(
     }
 }
 
+pub(crate) fn borderless_presentation_options_from_exclusive(
+    saved: Option<NSApplicationPresentationOptions>,
+    is_borderless_game: bool,
+) -> NSApplicationPresentationOptions {
+    if let Some(opts) = saved
+        && opts.contains(NSApplicationPresentationOptions::FullScreen)
+    {
+        return opts;
+    }
+    let flags = if is_borderless_game {
+        NSApplicationPresentationOptions::HideDock | NSApplicationPresentationOptions::HideMenuBar
+    } else {
+        NSApplicationPresentationOptions::AutoHideDock
+            | NSApplicationPresentationOptions::AutoHideMenuBar
+    };
+    NSApplicationPresentationOptions::FullScreen | flags
+}
+
 pub(crate) fn rects_approx_eq(a: NSRect, b: NSRect) -> bool {
     (a.origin.x - b.origin.x).abs() < 0.5
         && (a.origin.y - b.origin.y).abs() < 0.5
@@ -254,16 +272,7 @@ fn capture_and_set_exclusive_mode(display_id: u32, info: VideoModeInfo) -> bool 
     // SAFETY: CoreGraphics fade reservation and display capture on a valid `CGDirectDisplayID`.
     unsafe {
         if CGAcquireDisplayFadeReservation(5.0, &raw mut fade_token) == CGError::Success {
-            CGDisplayFade(
-                fade_token,
-                0.3,
-                kCGDisplayBlendNormal,
-                kCGDisplayBlendSolidColor,
-                0.0,
-                0.0,
-                0.0,
-                true,
-            );
+            CGDisplayFade(fade_token, 0.3, kCGDisplayBlendNormal, kCGDisplayBlendSolidColor, 0.0, 0.0, 0.0, true);
         }
         if CGDisplayCapture(display_id) != CGError::Success {
             if fade_token != kCGDisplayFadeReservationInvalidToken {
@@ -273,16 +282,7 @@ fn capture_and_set_exclusive_mode(display_id: u32, info: VideoModeInfo) -> bool 
         }
         let status = CGDisplaySetDisplayMode(display_id, Some(&native_mode), None);
         if fade_token != kCGDisplayFadeReservationInvalidToken {
-            CGDisplayFade(
-                fade_token,
-                0.6,
-                kCGDisplayBlendSolidColor,
-                kCGDisplayBlendNormal,
-                0.0,
-                0.0,
-                0.0,
-                false,
-            );
+            CGDisplayFade(fade_token, 0.6, kCGDisplayBlendSolidColor, kCGDisplayBlendNormal, 0.0, 0.0, 0.0, false);
             CGReleaseDisplayFadeReservation(fade_token);
         }
         if status != CGError::Success {
@@ -321,7 +321,11 @@ impl RuneWindowDelegate {
         );
         self.state().pending_fullscreen_retry_gen.set(None);
         if should {
-            self.window().toggleFullScreen(None);
+            if let Some(fs) = self.state().pending_fullscreen.take() {
+                self.set_fullscreen_inner(Some(fs), false);
+            } else {
+                self.window().toggleFullScreen(None);
+            }
         }
     }
 
@@ -335,7 +339,14 @@ impl RuneWindowDelegate {
     pub(crate) fn apply_fullscreen_hide_action(&self, action: FullscreenHideAction) {
         match action {
             FullscreenHideAction::None => {}
-            FullscreenHideAction::OrderOut => self.window().orderOut(None),
+            FullscreenHideAction::OrderOut => {
+                if self.state().fullscreen.borrow().is_some()
+                    && !self.window().styleMask().contains(NSWindowStyleMask::FullScreen)
+                {
+                    self.restore_state_from_fullscreen();
+                }
+                self.window().orderOut(None);
+            }
             FullscreenHideAction::ExitFullScreen => {
                 self.state().initial_fullscreen.set(false);
                 self.invalidate_fullscreen_retry();
@@ -474,6 +485,12 @@ impl RuneWindowDelegate {
         if let Some(Fullscreen::Exclusive(mode)) = prev {
             restore_and_release_display(&mode.monitor());
         }
+        if let Some(opts) = self.state().save_presentation_opts.take()
+            && !opts.contains(NSApplicationPresentationOptions::FullScreen)
+        {
+            NSApplication::sharedApplication(MainThreadMarker::from(self))
+                .setPresentationOptions(opts);
+        }
         self.window().setLevel(window_level_to_ns(self.state().window_level.get()));
         self.state().deferred_maximized.set(None);
         let maximized = self.state().maximized.get();
@@ -580,6 +597,9 @@ impl RuneWindowDelegate {
         }
         self.state().pending_fullscreen.replace(None);
         self.invalidate_fullscreen_retry();
+        if fullscreen.is_none() {
+            self.state().initial_fullscreen.set(false);
+        }
 
         let old_fullscreen = self.state().fullscreen.borrow().clone();
         if fullscreen == old_fullscreen {
@@ -611,9 +631,6 @@ impl RuneWindowDelegate {
             let MonitorNativeId::MacOS { display_id } = *video_mode.monitor().native_id_info() else {
                 return;
             };
-            if matches!(old_fullscreen, Some(Fullscreen::Borderless(_))) {
-                self.state().save_presentation_opts.set(Some(app.presentationOptions()));
-            }
             let info = VideoModeInfo {
                 size: video_mode.size(),
                 bit_depth: video_mode.bit_depth(),
@@ -670,11 +687,11 @@ impl RuneWindowDelegate {
                 self.window().setLevel(target_level);
             }
             (Some(Fullscreen::Exclusive(mode)), Some(Fullscreen::Borderless(_))) => {
-                let opts = self.state().save_presentation_opts.get().unwrap_or(
-                    NSApplicationPresentationOptions::FullScreen
-                        | NSApplicationPresentationOptions::AutoHideDock
-                        | NSApplicationPresentationOptions::AutoHideMenuBar,
-                );
+                let saved = self.state().save_presentation_opts.get();
+                let opts = borderless_presentation_options_from_exclusive(saved, self.is_borderless_game());
+                if saved.is_some_and(|o| o.contains(NSApplicationPresentationOptions::FullScreen)) {
+                    self.state().save_presentation_opts.set(None);
+                }
                 app.setPresentationOptions(opts);
                 restore_and_release_display(&mode.monitor());
                 self.window().setLevel(target_level);
@@ -721,7 +738,7 @@ impl RuneWindowDelegate {
         } else {
             let new_mask = self.saved_style();
             self.state().is_simple_fullscreen.set(false);
-            if let Some(opts) = self.state().save_presentation_opts.get() {
+            if let Some(opts) = self.state().save_presentation_opts.take() {
                 app.setPresentationOptions(opts);
             }
             let frame = self.state().standard_frame.get().unwrap_or(DEFAULT_STANDARD_FRAME);
@@ -737,22 +754,12 @@ impl RuneWindowDelegate {
         monitor_for_screen(&screen)
     }
 
-    pub(crate) fn available_monitors(&self) -> Vec<MonitorHandle> {
-        monitor::available_monitors()
-    }
-
-    pub(crate) fn primary_monitor(&self) -> Option<MonitorHandle> {
-        monitor::primary_monitor()
-    }
-
+    pub(crate) fn available_monitors(&self) -> Vec<MonitorHandle> { monitor::available_monitors() }
+    pub(crate) fn primary_monitor(&self) -> Option<MonitorHandle> { monitor::primary_monitor() }
     pub(crate) fn has_shadow(&self) -> bool { self.window().hasShadow() }
     pub(crate) fn set_has_shadow(&self, has_shadow: bool) { self.window().setHasShadow(has_shadow); }
-    pub(crate) fn set_tabbing_identifier(&self, id: &str) {
-        self.window().setTabbingIdentifier(&NSString::from_str(id));
-    }
-    pub(crate) fn tabbing_identifier(&self) -> String {
-        self.window().tabbingIdentifier().to_string()
-    }
+    pub(crate) fn set_tabbing_identifier(&self, id: &str) { self.window().setTabbingIdentifier(&NSString::from_str(id)); }
+    pub(crate) fn tabbing_identifier(&self) -> String { self.window().tabbingIdentifier().to_string() }
     pub(crate) fn select_next_tab(&self) { self.window().selectNextTab(None); }
     pub(crate) fn select_previous_tab(&self) { self.window().selectPreviousTab(None); }
     pub(crate) fn select_tab_at_index(&self, index: usize) {
@@ -763,16 +770,12 @@ impl RuneWindowDelegate {
             group.setSelectedWindow(Some(&windows.objectAtIndex(index)));
         }
     }
-    pub(crate) fn num_tabs(&self) -> usize {
-        self.window().tabbedWindows().map_or(1, |w| w.len())
-    }
+    pub(crate) fn num_tabs(&self) -> usize { self.window().tabbedWindows().map_or(1, |w| w.len()) }
     pub(crate) fn is_document_edited(&self) -> bool { self.window().isDocumentEdited() }
     pub(crate) fn set_document_edited(&self, edited: bool) { self.window().setDocumentEdited(edited); }
     pub(crate) fn set_option_as_alt(&self, opt: OptionAsAlt) { self.view().set_option_as_alt(opt); }
     pub(crate) fn option_as_alt(&self) -> OptionAsAlt { self.view().option_as_alt() }
-    pub(crate) fn set_borderless_game(&self, enabled: bool) {
-        self.state().is_borderless_game.set(enabled);
-    }
+    pub(crate) fn set_borderless_game(&self, enabled: bool) { self.state().is_borderless_game.set(enabled); }
     pub(crate) fn is_borderless_game(&self) -> bool { self.state().is_borderless_game.get() }
 }
 
