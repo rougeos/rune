@@ -26,8 +26,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool};
 use objc2::{class, msg_send, sel};
 
-use super::ios_format::{self, ACTIONS_MAX, AUTH_OPTIONS, CATEGORIES_MAX, CategoryRing};
-use super::{Action, Notification, Permission};
+use super::ios_format::{self, ACTIONS_MAX, CATEGORIES_MAX, CategoryRing};
+use super::{Action, Notification, Permission, PermissionOptions};
 
 mod badge;
 mod delegate;
@@ -146,20 +146,29 @@ unsafe fn permission_on(center: *mut AnyObject, cb: impl FnOnce(Permission) + Se
     }
 }
 
-pub(super) fn request_permission(cb: impl FnOnce(Permission) + Send + 'static) {
-    // SAFETY: `request_permission` is gated on `bundled()`, so `center()` returns the app's
-    // singleton `UNUserNotificationCenter` without throwing.
-    unsafe { request_permission_on(center(), cb) };
+pub(super) fn request_permission(
+    options: PermissionOptions,
+    cb: impl FnOnce(Permission) + Send + 'static,
+) {
+    if !crate::available() {
+        cb(Permission::Unavailable);
+        return;
+    }
+    // SAFETY: `request_permission` is gated on `crate::available()` (`bundled()`), so `center()`
+    // returns the app's singleton `UNUserNotificationCenter` without throwing.
+    unsafe { request_permission_on(center(), options, cb) };
 }
 
 unsafe fn request_permission_on(
     center: *mut AnyObject,
+    options: PermissionOptions,
     cb: impl FnOnce(Permission) + Send + 'static,
 ) {
     if center.is_null() {
         cb(Permission::Unavailable);
         return;
     }
+    let auth = ios_format::auth_options(options.has_sound());
     let cb = Mutex::new(Some(cb));
     let done = RcBlock::new(move |granted: Bool, _error: *mut AnyObject| {
         super::caught("a notification permission callback", (), || {
@@ -173,7 +182,7 @@ unsafe fn request_permission_on(
     // SAFETY: `center` is non-null and live; `&done` is a valid ObjC completion block copied by
     // the notification center.
     unsafe {
-        request_authorization_with_options(center, AUTH_OPTIONS, &done);
+        request_authorization_with_options(center, auth, &done);
     }
 }
 

@@ -16,7 +16,7 @@ mod delivered;
 pub(super) use self::delivered::{delivered, remove_group};
 #[cfg(test)]
 use self::delivered::{delivered_on, remove_group_on};
-use super::{Action, Click, Notification, Permission};
+use super::{Action, Click, Notification, Permission, PermissionOptions};
 use block2::{Block, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, AnyProtocol, Bool, ClassBuilder, Sel};
@@ -32,7 +32,8 @@ unsafe extern "C" {}
 // Notifications themselves never set `content.badge`; including the badge option keeps macOS from
 // suppressing `NSDockTile.badgeLabel` (`WindowHandle::set_taskbar`) and exposes the "Badge
 // application icon" toggle in System Settings. UNAuthorizationOptionSound is added only when a
-// notification opts in via `Notification::sound(true)`.
+// notification or permission request opts in via `Notification::sound(true)` or
+// `PermissionOptions::sound(true)`.
 const AUTH_OPTIONS: usize = (1 << 0) | (1 << 2);
 const AUTH_SOUND: usize = 1 << 1;
 // UNNotificationPresentationOptionList | Banner: shown even while the app is in front.
@@ -83,6 +84,7 @@ pub(super) unsafe fn string(s: *mut AnyObject) -> Option<String> {
     (!utf8.is_null()).then(|| unsafe { std::ffi::CStr::from_ptr(utf8) }.to_string_lossy().into_owned())
 }
 
+#[cfg(test)]
 pub(super) unsafe fn request_authorization(center: *mut AnyObject, done: &Block<dyn Fn(Bool, *mut AnyObject)>) {
     // SAFETY: caller passes a live `UNUserNotificationCenter` (or test stand-in) and a valid
     // ObjC completion block matching `requestAuthorizationWithOptions:completionHandler:`.
@@ -146,16 +148,25 @@ pub(super) unsafe fn permission_on(
     }
 }
 
-pub(super) fn request_permission(cb: impl FnOnce(Permission) + Send + 'static) {
-    // SAFETY: `request_permission` is gated on `bundled()`, so `center()` returns the app's
-    // singleton `UNUserNotificationCenter` without throwing.
-    unsafe { request_permission_on(center(), cb) };
+pub(super) fn request_permission(
+    options: PermissionOptions,
+    cb: impl FnOnce(Permission) + Send + 'static,
+) {
+    if !crate::available() {
+        cb(Permission::Unavailable);
+        return;
+    }
+    // SAFETY: `request_permission` is gated on `crate::available()` (`bundled()`), so `center()`
+    // returns the app's singleton `UNUserNotificationCenter` without throwing.
+    unsafe { request_permission_on(center(), options, cb) };
 }
 
 pub(super) unsafe fn request_permission_on(
     center: *mut AnyObject,
+    options: PermissionOptions,
     cb: impl FnOnce(Permission) + Send + 'static,
 ) {
+    let auth = auth_options(options.has_sound());
     let cb = std::sync::Mutex::new(Some(cb));
     let done = RcBlock::new(move |granted: Bool, _error: *mut AnyObject| {
         super::caught("a notification permission callback", (), || {
@@ -173,7 +184,7 @@ pub(super) unsafe fn request_permission_on(
     // SAFETY: caller guarantees `center` is a live `UNUserNotificationCenter` (or test stand-in);
     // `&done` is a valid ObjC completion block copied by the center.
     unsafe {
-        request_authorization(center, &done);
+        request_authorization_with_options(center, auth, &done);
     }
 }
 
