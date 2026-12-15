@@ -844,6 +844,12 @@ fn treegrid_virtual_indices_and_nested_table_headers_stay_scoped() {
 
 #[test]
 fn action_selectors_drop_tree_borrow_before_reentrant_action_handler() {
+    super::super::adapter::tests::on_main();
+}
+
+fn action_selectors_drop_tree_borrow_before_reentrant_action_handler_on_main(
+    mtm: MainThreadMarker,
+) {
     use std::cell::Cell;
     use objc2::runtime::AnyObject;
     use objc2_foundation::{NSNumber, ns_string};
@@ -873,7 +879,11 @@ fn action_selectors_drop_tree_borrow_before_reentrant_action_handler() {
     }
 
     let (slot, actions, reentered) = (Rc::new(RefCell::new(None)), Rc::new(RefCell::new(Vec::new())), Rc::new(Cell::new(0)));
-    let mut adapter = Adapter::new_for_test(true, Reentrant(Rc::clone(&slot), Rc::clone(&actions), Rc::clone(&reentered)));
+    let mut adapter = Adapter::new_for_test(
+        true,
+        Reentrant(Rc::clone(&slot), Rc::clone(&actions), Rc::clone(&reentered)),
+        mtm,
+    );
     assert!(adapter.activate_placeholder());
 
     let (mut root, mut slider, mut btn, mut tree, mut item, mut scroll) = (
@@ -926,4 +936,8 @@ fn action_selectors_drop_tree_borrow_before_reentrant_action_handler() {
         Action::Decrement, Action::Click, Action::Expand, Action::Click,
         Action::ScrollIntoView, Action::ScrollDown,
     ]);
+}
+
+super::super::adapter::tests::register_main_thread_tests! {
+    action_selectors_drop_tree_borrow_before_reentrant_action_handler => action_selectors_drop_tree_borrow_before_reentrant_action_handler_on_main,
 }

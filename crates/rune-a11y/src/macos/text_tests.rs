@@ -735,6 +735,10 @@ fn overflowing_ns_range_returns_none_and_dispatches_zero_actions() {
 
 #[test]
 fn set_selected_text_range_reentrant_action_handler_avoids_borrow_mut_error() {
+    super::super::super::adapter::tests::on_main();
+}
+
+fn set_selected_text_range_reentrant_action_handler_on_main(mtm: MainThreadMarker) {
     use std::cell::Cell;
     use super::super::super::adapter::Adapter;
 
@@ -778,6 +782,7 @@ fn set_selected_text_range_reentrant_action_handler_avoids_borrow_mut_error() {
             actions: Rc::clone(&actions),
             reentered: Rc::clone(&reentered),
         },
+        mtm,
     );
     assert!(adapter.activate_placeholder());
 
@@ -861,4 +866,8 @@ fn set_selected_text_range_reentrant_action_handler_avoids_borrow_mut_error() {
             },
         ]
     );
+}
+
+super::super::super::adapter::tests::register_main_thread_tests! {
+    set_selected_text_range_reentrant_action_handler_avoids_borrow_mut_error => set_selected_text_range_reentrant_action_handler_on_main,
 }

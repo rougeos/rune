@@ -1,11 +1,12 @@
-//! Main-thread AppKit tests for macOS [`Adapter`] and [`SubclassingAdapter`] lifecycle
-//! transitions, context retirement guards, and defensive `tree: None` handling.
+//! Main-thread AppKit test harness and tests for macOS [`Adapter`] and [`SubclassingAdapter`]
+//! lifecycle transitions, context retirement guards, and defensive `tree: None` handling.
 
 #![allow(unsafe_code)]
 
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::rc::Rc;
+use std::sync::Mutex;
 
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::{MainThreadMarker, msg_send};
@@ -25,40 +26,34 @@ use super::super::subclass::{
 
 const CHILD_ENV: &str = "RUNE_A11Y_APPKIT_CHILD";
 
-type MainThreadTest = (&'static str, fn(MainThreadMarker));
+pub(crate) type MainThreadTest = (&'static str, fn(MainThreadMarker));
 
-const MAIN_THREAD_TESTS: &[MainThreadTest] = &[
-    (
-        concat!(
-            module_path!(),
-            "::placeholder_promotion_focused_retires_outside_borrow_and_under_guard"
-        ),
-        placeholder_promotion_focused_on_main,
-    ),
-    (
-        concat!(
-            module_path!(),
-            "::placeholder_promotion_unfocused_and_deactivate_retire_under_guard"
-        ),
-        placeholder_promotion_unfocused_on_main,
-    ),
-];
+static BODIES: Mutex<Vec<MainThreadTest>> = Mutex::new(Vec::new());
 
 fn matches_test_name(registered: &str, name: &str) -> bool {
     registered == name
         || registered.strip_prefix(concat!(env!("CARGO_CRATE_NAME"), "::")) == Some(name)
 }
 
-extern "C" fn run_main_thread_child() {
+fn body_for(name: &str) -> Option<fn(MainThreadMarker)> {
+    BODIES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .find(|(registered, _)| matches_test_name(registered, name))
+        .map(|(_, body)| *body)
+}
+
+pub(crate) fn register(bodies: &'static [MainThreadTest]) {
+    BODIES.lock().unwrap_or_else(|e| e.into_inner()).extend_from_slice(bodies);
+    run_child();
+}
+
+fn run_child() {
     let Some(name) = std::env::var_os(CHILD_ENV) else { return };
     let name = name.to_string_lossy();
     let Some(mtm) = MainThreadMarker::new() else { return };
-    let Some(&(_, body)) = MAIN_THREAD_TESTS
-        .iter()
-        .find(|(registered, _)| matches_test_name(registered, &name))
-    else {
-        return;
-    };
+    let Some(body) = body_for(&name) else { return };
     let passed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         autoreleasepool(|_| body(mtm));
     }))
@@ -66,21 +61,13 @@ extern "C" fn run_main_thread_child() {
     std::process::exit(if passed { 0 } else { 1 });
 }
 
-// SAFETY: Mach-O `__DATA,__mod_init_func` holds C-ABI function pointers invoked by dyld on the
-// process's real main thread before `main`.
-#[used]
-#[unsafe(link_section = "__DATA,__mod_init_func")]
-static RUN_MAIN_THREAD_CHILD: extern "C" fn() = run_main_thread_child;
-
-fn on_main() {
+pub(crate) fn on_main() {
     let name = std::thread::current()
         .name()
         .map(str::to_owned)
         .expect("a main-thread test must run on a named test thread");
     if let Some(mtm) = MainThreadMarker::new() {
-        let &(_, body) = MAIN_THREAD_TESTS
-            .iter()
-            .find(|(registered, _)| matches_test_name(registered, &name))
+        let body = body_for(&name)
             .unwrap_or_else(|| panic!("{name}: no main-thread body registered"));
         autoreleasepool(|_| body(mtm));
         return;
@@ -97,6 +84,27 @@ fn on_main() {
         .expect("re-run test binary on real main thread");
     assert!(status.success(), "{name}: main-thread run failed ({status})");
 }
+
+macro_rules! register_main_thread_tests {
+    ($($test:ident => $body:ident),+ $(,)?) => {
+        const MAIN_THREAD_TESTS: &[$crate::macos::adapter::tests::MainThreadTest] = &[
+            $((concat!(module_path!(), "::", stringify!($test)), $body as fn(::objc2::MainThreadMarker))),+
+        ];
+
+        #[allow(unsafe_code)]
+        extern "C" fn register_main_thread_bodies() {
+            $crate::macos::adapter::tests::register(MAIN_THREAD_TESTS);
+        }
+
+        // SAFETY: Mach-O `__DATA,__mod_init_func` holds C-ABI function pointers invoked by dyld on
+        // the process's real main thread before `main`.
+        #[allow(unsafe_code)]
+        #[used]
+        #[unsafe(link_section = "__DATA,__mod_init_func")]
+        static REGISTER_MAIN_THREAD_BODIES: extern "C" fn() = register_main_thread_bodies;
+    };
+}
+pub(crate) use register_main_thread_tests;
 
 struct DeferActivation;
 impl ActivationHandler for DeferActivation {
@@ -213,4 +221,9 @@ fn placeholder_promotion_unfocused_and_deactivate_retire_under_guard() {
 
 fn placeholder_promotion_unfocused_on_main(mtm: MainThreadMarker) {
     run_placeholder_promotion(mtm, false);
+}
+
+register_main_thread_tests! {
+    placeholder_promotion_focused_retires_outside_borrow_and_under_guard => placeholder_promotion_focused_on_main,
+    placeholder_promotion_unfocused_and_deactivate_retire_under_guard => placeholder_promotion_unfocused_on_main,
 }

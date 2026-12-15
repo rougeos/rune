@@ -116,12 +116,8 @@ impl Adapter {
     pub(crate) fn new_for_test(
         is_view_focused: bool,
         action_handler: impl 'static + ActionHandler,
+        mtm: MainThreadMarker,
     ) -> Self {
-        let mtm = MainThreadMarker::new().unwrap_or_else(|| {
-            // SAFETY: `new_for_test` attaches no `NSView` (`Weak::default()`) and is only
-            // accessed on the test thread that created it.
-            unsafe { MainThreadMarker::new_unchecked() }
-        });
         let state = State::Inactive {
             view: Weak::default(),
             is_view_focused,
@@ -437,4 +433,4 @@ impl Adapter {
 
 #[cfg(test)]
 #[path = "adapter_tests.rs"]
-mod tests;
+pub(super) mod tests;
