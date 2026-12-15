@@ -34,6 +34,17 @@ pub(crate) fn flush_launch_transaction() {
     }
 }
 
+/// Flushes the current Core Animation transaction at the end of a turn after a non-resize
+/// transactional present so its drawable commits before the run loop sleeps.
+pub(crate) fn flush_present_transaction() {
+    // SAFETY: a class method on the main thread.
+    unsafe {
+        if let Some(transaction) = objc2::runtime::AnyClass::get(c"CATransaction") {
+            let _: () = msg_send![transaction, flush];
+        }
+    }
+}
+
 /// Whether AppKit is still launching the app (`applicationDidFinishLaunching:` hasn't come).
 /// Until then it reports nothing of a window made in `applicationWillFinishLaunching:`: not
 /// that it is on screen, and no change of that.
