@@ -203,22 +203,45 @@ impl WorkerSlot {
         tx
     }
 
+    fn send_tracked(
+        sender: &mpsc::Sender<Request>,
+        latest_write: &AtomicU64,
+        in_flight_writes: &AtomicU64,
+        request: Request,
+    ) -> bool {
+        let is_mutating = request.is_mutating();
+        if is_mutating {
+            latest_write.fetch_add(1, Ordering::AcqRel);
+            in_flight_writes.fetch_add(1, Ordering::AcqRel);
+        }
+        let ok = sender.send(request).is_ok();
+        if !ok && is_mutating {
+            in_flight_writes.fetch_sub(1, Ordering::AcqRel);
+        }
+        ok
+    }
+
     pub(super) fn send(&self, request: Request) -> bool {
         let mut state = lock(&self.inner.state);
-        self.ensure_worker_locked(&mut state).send(request).is_ok()
+        let sender = self.ensure_worker_locked(&mut state);
+        Self::send_tracked(&sender, &state.latest_write, &state.in_flight_writes, request)
     }
 
     pub(super) fn send_if_running(&self, request: Request) {
         let state = lock(&self.inner.state);
         if let Some(worker) = &state.worker {
-            worker.sender.send(request).ok();
+            Self::send_tracked(&worker.sender, &state.latest_write, &state.in_flight_writes, request);
         }
     }
 
     pub(super) fn send_write(&self, mut copy: ClipboardWrite, notify: Option<Notify>, revision_before: Option<u64>) {
         let mut state = lock(&self.inner.state);
         let sender = self.ensure_worker_locked(&mut state);
-        copy.bind(Route::System(sender.clone()));
+        copy.bind(Route::SystemTracked {
+            sender: sender.clone(),
+            in_flight_writes: Arc::clone(&state.in_flight_writes),
+            latest_write: Arc::clone(&state.latest_write),
+        });
         let generation = state.latest_write.fetch_add(1, Ordering::AcqRel) + 1;
         copy.stamp(generation, Arc::clone(&state.latest_write), revision_before);
         state.in_flight_writes.fetch_add(1, Ordering::AcqRel);
@@ -230,13 +253,12 @@ impl WorkerSlot {
     pub(super) fn send_write_direct(&self, offer: ClipboardOffer, reply: mpsc::Sender<Result<(), CopyError>>) -> bool {
         let mut state = lock(&self.inner.state);
         let sender = self.ensure_worker_locked(&mut state);
-        let _ = state.latest_write.fetch_add(1, Ordering::AcqRel);
-        state.in_flight_writes.fetch_add(1, Ordering::AcqRel);
-        let ok = sender.send(Request::WriteDirect { offer, reply }).is_ok();
-        if !ok {
-            state.in_flight_writes.fetch_sub(1, Ordering::AcqRel);
-        }
-        ok
+        Self::send_tracked(
+            &sender,
+            &state.latest_write,
+            &state.in_flight_writes,
+            Request::WriteDirect { offer, reply },
+        )
     }
 
     /// Advances the write generation after a direct UI-thread write (Wayland focused
@@ -312,8 +334,10 @@ impl WorkerSlot {
         let latest = state.latest_write.load(Ordering::Acquire);
         if in_flight > 0 || latest != write_gen {
             let sender = self.ensure_worker_locked(&mut state);
-            let _ = sender.send(Request::Read { purpose, reply, wake });
-            return None;
+            return match sender.send(Request::Read { purpose, reply, wake }) {
+                Ok(()) => None,
+                Err(_) => Some(None),
+            };
         }
         if let Some(worker) = &state.worker {
             match worker.sender.send(Request::ReadPrefetched {
@@ -348,8 +372,10 @@ impl WorkerSlot {
             let mut state = lock(&self.inner.state);
             if state.in_flight_writes.load(Ordering::Acquire) > 0 {
                 let sender = self.ensure_worker_locked(&mut state);
-                let _ = sender.send(Request::Read { purpose, reply, wake });
-                return native::IosSyncPaste::Queued;
+                return match sender.send(Request::Read { purpose, reply, wake }) {
+                    Ok(()) => native::IosSyncPaste::Queued,
+                    Err(_) => native::IosSyncPaste::Immediate(None),
+                };
             }
             (state.worker.is_some(), state.latest_write.load(Ordering::Acquire))
         };
@@ -536,9 +562,9 @@ fn run_worker<B: Backend>(
         };
         if matches!(request, Request::Shutdown) { break; }
         if matches!(request, Request::Wake) { continue; }
-        let is_write = matches!(request, Request::Write(..) | Request::WriteDirect { .. });
+        let is_mutating = request.is_mutating();
         let _write_guard = InFlightWriteGuard(
-            is_write
+            is_mutating
                 .then(|| retire.as_ref().map(|ctx| &*ctx.in_flight_writes))
                 .flatten(),
         );
@@ -549,6 +575,7 @@ fn run_worker<B: Backend>(
             continue;
         }
         if matches!(request, Request::Clear(_)) && core.hold.is_free() {
+            core.write_gen = core.write_gen.wrapping_add(1);
             if !clipboard.as_ref().is_some_and(Backend::holds_selection) {
                 idle_since = Some(rune_core::time::now());
             }
@@ -567,7 +594,7 @@ fn run_worker<B: Backend>(
             }
         }
         let Some(cb) = &mut clipboard else {
-            if is_write {
+            if is_mutating {
                 core.write_gen = core.write_gen.wrapping_add(1);
             }
             reply_no_clipboard(request);
@@ -582,8 +609,11 @@ fn run_worker<B: Backend>(
         }
     }
     if let Some(ctx) = &retire {
+        if let Some(req) = pending.take() && req.is_mutating() {
+            ctx.in_flight_writes.fetch_sub(1, Ordering::AcqRel);
+        }
         while let Ok(req) = recv.try_recv() {
-            if matches!(req, Request::Write(..) | Request::WriteDirect { .. }) {
+            if req.is_mutating() {
                 ctx.in_flight_writes.fetch_sub(1, Ordering::AcqRel);
             }
         }
