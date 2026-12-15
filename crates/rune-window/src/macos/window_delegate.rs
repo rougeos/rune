@@ -14,11 +14,10 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSApplication, NSApplicationPresentationOptions,
-    NSRequestUserAttentionType, NSWindow, NSWindowButton, NSWindowDelegate, NSWindowLevel,
+    NSRequestUserAttentionType, NSResponder, NSView, NSWindow, NSWindowButton, NSWindowDelegate,
     NSWindowOcclusionState, NSWindowSharingType, NSWindowStyleMask,
 };
 use objc2_core_foundation::CGFloat;
-use objc2_core_graphics::{kCGFloatingWindowLevel, kCGNormalWindowLevel};
 use objc2_foundation::{
     NSDictionary, NSKeyValueChangeKey, NSKeyValueChangeNewKey, NSKeyValueChangeOldKey,
     NSKeyValueObservingOptions, NSNotification, NSObject, NSObjectNSDelayedPerforming,
@@ -30,7 +29,7 @@ use super::app::RuneApplicationDelegate;
 use super::event_loop::RunLoop;
 use super::fullscreen::{
     FullscreenHideAction, FullscreenHideEvent, FullscreenHideState, appearance_to_theme,
-    restore_and_release_display, theme_to_appearance,
+    restore_and_release_display, theme_to_appearance, window_level_to_ns,
 };
 use super::monitor::flip_window_screen_coordinates;
 use super::view::RuneView;
@@ -79,6 +78,7 @@ pub(crate) struct DelegateState {
     pub(crate) closing: Cell<bool>,
     pub(crate) fullscreen_retry_gen: Cell<u64>,
     pub(crate) pending_fullscreen_retry_gen: Cell<Option<u64>>,
+    pub(crate) window_level: Cell<WindowLevel>,
 }
 
 define_class!(
@@ -213,6 +213,7 @@ define_class!(
             self.ivars().initial_fullscreen.set(false);
             self.invalidate_fullscreen_retry();
             self.ivars().in_fullscreen_transition.set(false);
+            self.reassert_exclusive_fullscreen_level();
             let action = self.step_fullscreen_hide(FullscreenHideEvent::DidEnterFullScreen);
             if action != FullscreenHideAction::None {
                 self.ivars().target_fullscreen.replace(None);
@@ -418,6 +419,7 @@ impl RuneWindowDelegate {
             closing: Cell::new(false),
             fullscreen_retry_gen: Cell::new(0),
             pending_fullscreen_retry_gen: Cell::new(None),
+            window_level: Cell::new(attrs.window_level),
         });
         // SAFETY: Designated `-[NSObject init]` on freshly allocated `RuneWindowDelegate`.
         let delegate: Retained<Self> = unsafe { msg_send![super(delegate), init] };
@@ -551,8 +553,30 @@ impl RuneWindowDelegate {
     }
 
     pub(crate) fn set_style_mask(&self, mask: NSWindowStyleMask) {
-        self.window().setStyleMask(mask);
-        let _ = self.window().makeFirstResponder(Some(&self.view()));
+        let window = self.window();
+        let prev = window.firstResponder();
+        window.setStyleMask(mask);
+
+        let win_ns: &NSWindow = window;
+        let win_resp: &NSResponder = win_ns;
+        let curr = window.firstResponder();
+        let unchanged = match (&prev, &curr) {
+            (_, None) => false,
+            (_, Some(c)) if ptr::eq(Retained::as_ptr(c), win_resp) => false,
+            (Some(p), Some(c)) => ptr::eq(Retained::as_ptr(p), Retained::as_ptr(c)),
+            (None, Some(_)) => true,
+        };
+        if unchanged {
+            return;
+        }
+        let prev_attached = prev.as_deref().filter(|p| {
+            !ptr::eq(*p, win_resp)
+                && p.downcast_ref::<NSView>()
+                    .is_none_or(|v| v.window().is_some_and(|w| ptr::eq(&*w, win_ns)))
+        });
+        if prev_attached.is_none_or(|p| !window.makeFirstResponder(Some(p))) {
+            let _ = window.makeFirstResponder(Some(&self.view()));
+        }
     }
 
     pub(crate) fn scale_factor(&self) -> f64 {
@@ -697,12 +721,10 @@ impl RuneWindowDelegate {
     }
 
     pub(crate) fn set_window_level(&self, level: WindowLevel) {
-        let ns_level = match level {
-            WindowLevel::AlwaysOnTop => kCGFloatingWindowLevel as NSWindowLevel,
-            WindowLevel::AlwaysOnBottom => (kCGNormalWindowLevel - 1) as NSWindowLevel,
-            WindowLevel::Normal => kCGNormalWindowLevel as NSWindowLevel,
-        };
-        self.geometry_window().setLevel(ns_level);
+        self.ivars().window_level.set(level);
+        if !matches!(*self.ivars().fullscreen.borrow(), Some(Fullscreen::Exclusive(_))) {
+            self.geometry_window().setLevel(window_level_to_ns(level));
+        }
     }
 
     pub(crate) fn set_ime_cursor_area(&self, spot: Position, size: Size) {
