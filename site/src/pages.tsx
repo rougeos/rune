@@ -568,8 +568,12 @@ export function LaunchFastView() {
             <li>Calling it twice does nothing the second time.</li>
             <li>
               It starts on the backend a Mac app draws with by default: Rune's own Metal backend, from the{" "}
-              <code>metal-backend</code> feature, which is on by default. An app built with{" "}
-              <code>default-features = false</code> draws with wgpu unless it adds the feature.
+              <code>metal-backend</code> feature (<code>default</code> enables both <code>metal-backend</code> and{" "}
+              <code>wgpu-metal-fallback</code>). Building with <code>default-features = false</code> enables neither so
+              library crates stay backend-neutral; Apple GPU apps must enable <code>metal-backend</code> and/or{" "}
+              <code>wgpu-metal-fallback</code> (macOS defaults to <code>Metal</code> when <code>metal-backend</code> is
+              on, and iOS defaults to <code>Metal</code> when <code>metal-backend</code> is on without{" "}
+              <code>wgpu-metal-fallback</code>).
             </li>
             <li>
               An app that opts out with <code>App::gpu_backend(GpuBackend::Wgpu)</code> calls{" "}

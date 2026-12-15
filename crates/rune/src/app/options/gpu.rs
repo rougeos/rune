@@ -4,14 +4,14 @@
 use super::super::*;
 
 impl<S: 'static> App<S> {
-    /// Draws with `backend` on macOS. Without a call, a Mac app draws with Rune's native Metal
-    /// backend (the `metal-backend` feature, on by default), so `GpuBackend::Wgpu` opts out;
-    /// `GpuBackend::Metal` needs the feature. `RUNE_GPU_BACKEND=wgpu` or `=metal` overrides it
-    /// without a rebuild. It applies to every GPU the process makes from here on, and a
-    /// `prewarm_gpu` already running on the other backend starts over on this one; an app that
-    /// opts out calls `rune::prewarm_gpu_on(GpuBackend::Wgpu)` first in `main` instead of
-    /// `prewarm_gpu()` to avoid the restart. An iOS app, which embeds a `LayerHost` instead,
-    /// calls `rune::prewarm_gpu_on`. Does nothing elsewhere.
+    /// Draws with `backend` on macOS. `default` enables both `metal-backend` and
+    /// `wgpu-metal-fallback`; `default-features = false` enables neither so libraries stay
+    /// backend-neutral, and Apple GPU apps must enable `metal-backend` and/or `wgpu-metal-fallback`.
+    /// Mac apps default to `Metal` when `metal-backend` is on (`GpuBackend::Wgpu` needs
+    /// `wgpu-metal-fallback`); iOS defaults to `Metal` when `metal-backend` is on without
+    /// `wgpu-metal-fallback` and uses `rune::prewarm_gpu_on`. `RUNE_GPU_BACKEND=wgpu|metal`
+    /// overrides it; call `rune::prewarm_gpu_on(GpuBackend::Wgpu)` first in `main` to avoid
+    /// restarting `prewarm_gpu()`. Does nothing elsewhere.
     pub fn gpu_backend(self, backend: crate::GpuBackend) -> Self {
         crate::render::choose_gpu_backend(backend);
         self

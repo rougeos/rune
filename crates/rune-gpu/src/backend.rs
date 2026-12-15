@@ -6,15 +6,19 @@ use std::sync::atomic::{AtomicU8, Ordering};
 /// The GPU backend an app draws with on macOS (`App::gpu_backend`) and iOS (`prewarm_gpu_on`, before
 /// the first `embed::LayerHost`). Elsewhere wgpu picks one.
 ///
-/// A Mac app that chooses neither draws with `Metal` when Rune's `metal-backend` feature is on (it
-/// is by default), and with `Wgpu` when it's off; an iOS app draws with `Wgpu`. `Default` stays `Wgpu`; passing it to
-/// `App::gpu_backend` opts out of the native backend.
+/// `default` enables both `metal-backend` and `wgpu-metal-fallback`; `default-features = false`
+/// enables neither so library crates stay backend-neutral, and Apple GPU apps must enable
+/// `metal-backend` and/or `wgpu-metal-fallback`. Without an explicit choice, macOS picks `Metal`
+/// when `metal-backend` is on (otherwise `Wgpu` when `wgpu-metal-fallback` is on), and iOS picks
+/// `Metal` when `metal-backend` is on without `wgpu-metal-fallback` (otherwise `Wgpu`). `Default`
+/// stays `Wgpu`; passing it to `App::gpu_backend` opts out of the native backend when
+/// `wgpu-metal-fallback` is enabled.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GpuBackend {
-    /// wgpu's Metal backend.
+    /// wgpu's Metal backend (requires `wgpu-metal-fallback` on Apple targets, enabled by `default`).
     #[default]
     Wgpu,
-    /// Rune's native Metal backend, with Rune's `metal-backend` feature; without it, wgpu.
+    /// Rune's native Metal backend (requires `metal-backend`, enabled by `default`).
     Metal,
 }
 
