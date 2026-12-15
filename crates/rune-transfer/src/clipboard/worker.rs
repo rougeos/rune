@@ -46,7 +46,10 @@ struct SlotState {
     worker: Option<RunningWorker>,
     keep_alive: Option<Duration>,
     next_id: u64,
+    /// Write-only generation for `WriteStamp::superseded()` (never advanced by `Request::Clear`).
     latest_write: Arc<AtomicU64>,
+    /// Mutation generation advanced by every write, clear, or supersede for `ReadPrefetched`.
+    mutation_gen: Arc<AtomicU64>,
     in_flight_writes: Arc<AtomicU64>,
     active_threads: usize,
     #[cfg(test)]
@@ -81,7 +84,7 @@ struct RetireContext {
     inner: Arc<SlotInner>,
     wake_sender: mpsc::Sender<Request>,
     in_flight_writes: Arc<AtomicU64>,
-    initial_write_gen: u64,
+    initial_mutation_gen: u64,
 }
 
 impl RetireContext {
@@ -140,6 +143,7 @@ impl WorkerSlot {
                     keep_alive: None,
                     next_id: 1,
                     latest_write: Arc::new(AtomicU64::new(0)),
+                    mutation_gen: Arc::new(AtomicU64::new(0)),
                     in_flight_writes: Arc::new(AtomicU64::new(0)),
                     active_threads: 0,
                     #[cfg(test)]
@@ -178,7 +182,7 @@ impl WorkerSlot {
         let run = Arc::clone(&self.run);
         let wake_sender = sender.clone();
         let in_flight_writes = Arc::clone(&state.in_flight_writes);
-        let initial_write_gen = state.latest_write.load(Ordering::Acquire);
+        let initial_mutation_gen = state.mutation_gen.load(Ordering::Acquire);
         #[allow(clippy::expect_used, reason = "clipboard worker thread spawn")]
         let handle = std::thread::Builder::new()
             .name("rune-clipboard".into())
@@ -191,7 +195,7 @@ impl WorkerSlot {
                         inner: Arc::clone(&inner),
                         wake_sender,
                         in_flight_writes,
-                        initial_write_gen,
+                        initial_mutation_gen,
                     },
                 );
                 // Backend dropped (including Linux handoff / disconnect) before acknowledging completion.
@@ -206,12 +210,17 @@ impl WorkerSlot {
     fn send_tracked(
         sender: &mpsc::Sender<Request>,
         latest_write: &AtomicU64,
+        mutation_gen: &AtomicU64,
         in_flight_writes: &AtomicU64,
         request: Request,
     ) -> bool {
+        let is_write = matches!(request, Request::Write(..) | Request::WriteDirect { .. });
         let is_mutating = request.is_mutating();
-        if is_mutating {
+        if is_write {
             latest_write.fetch_add(1, Ordering::AcqRel);
+        }
+        if is_mutating {
+            mutation_gen.fetch_add(1, Ordering::AcqRel);
             in_flight_writes.fetch_add(1, Ordering::AcqRel);
         }
         let ok = sender.send(request).is_ok();
@@ -224,13 +233,25 @@ impl WorkerSlot {
     pub(super) fn send(&self, request: Request) -> bool {
         let mut state = lock(&self.inner.state);
         let sender = self.ensure_worker_locked(&mut state);
-        Self::send_tracked(&sender, &state.latest_write, &state.in_flight_writes, request)
+        Self::send_tracked(
+            &sender,
+            &state.latest_write,
+            &state.mutation_gen,
+            &state.in_flight_writes,
+            request,
+        )
     }
 
     pub(super) fn send_if_running(&self, request: Request) {
         let state = lock(&self.inner.state);
         if let Some(worker) = &state.worker {
-            Self::send_tracked(&worker.sender, &state.latest_write, &state.in_flight_writes, request);
+            Self::send_tracked(
+                &worker.sender,
+                &state.latest_write,
+                &state.mutation_gen,
+                &state.in_flight_writes,
+                request,
+            );
         }
     }
 
@@ -240,10 +261,11 @@ impl WorkerSlot {
         copy.bind(Route::SystemTracked {
             sender: sender.clone(),
             in_flight_writes: Arc::clone(&state.in_flight_writes),
-            latest_write: Arc::clone(&state.latest_write),
+            mutation_gen: Arc::clone(&state.mutation_gen),
         });
         let generation = state.latest_write.fetch_add(1, Ordering::AcqRel) + 1;
         copy.stamp(generation, Arc::clone(&state.latest_write), revision_before);
+        state.mutation_gen.fetch_add(1, Ordering::AcqRel);
         state.in_flight_writes.fetch_add(1, Ordering::AcqRel);
         if sender.send(Request::Write(copy, notify)).is_err() {
             state.in_flight_writes.fetch_sub(1, Ordering::AcqRel);
@@ -256,6 +278,7 @@ impl WorkerSlot {
         Self::send_tracked(
             &sender,
             &state.latest_write,
+            &state.mutation_gen,
             &state.in_flight_writes,
             Request::WriteDirect { offer, reply },
         )
@@ -268,6 +291,7 @@ impl WorkerSlot {
     pub(super) fn note_external_write(&self) {
         let state = lock(&self.inner.state);
         state.latest_write.fetch_add(1, Ordering::AcqRel);
+        state.mutation_gen.fetch_add(1, Ordering::AcqRel);
         if let Some(worker) = &state.worker {
             worker.sender.send(Request::SupersedeWrite).ok();
         }
@@ -315,8 +339,13 @@ impl WorkerSlot {
         let state = lock(&self.inner.state);
         (
             state.in_flight_writes.load(Ordering::Acquire),
-            state.latest_write.load(Ordering::Acquire),
+            state.mutation_gen.load(Ordering::Acquire),
         )
+    }
+
+    #[cfg(test)]
+    pub(super) fn latest_write_gen(&self) -> u64 {
+        lock(&self.inner.state).latest_write.load(Ordering::Acquire)
     }
 
     #[cfg(any(target_os = "ios", test))]
@@ -331,7 +360,7 @@ impl WorkerSlot {
     ) -> Option<Option<ClipboardContent>> {
         let mut state = lock(&self.inner.state);
         let in_flight = state.in_flight_writes.load(Ordering::Acquire);
-        let latest = state.latest_write.load(Ordering::Acquire);
+        let latest = state.mutation_gen.load(Ordering::Acquire);
         if in_flight > 0 || latest != write_gen {
             let sender = self.ensure_worker_locked(&mut state);
             return match sender.send(Request::Read { purpose, reply, wake }) {
@@ -377,7 +406,7 @@ impl WorkerSlot {
                     Err(_) => native::IosSyncPaste::Immediate(None),
                 };
             }
-            (state.worker.is_some(), state.latest_write.load(Ordering::Acquire))
+            (state.worker.is_some(), state.mutation_gen.load(Ordering::Acquire))
         };
         let (content, revision) = read_sync(purpose.forms());
         if !running {
@@ -509,7 +538,7 @@ fn run_worker<B: Backend>(
     retire: Option<RetireContext>,
 ) {
     let mut clipboard: Option<B> = None;
-    let mut core = Core::with_write_gen(retire.as_ref().map_or(0, |ctx| ctx.initial_write_gen));
+    let mut core = Core::with_mutation_gen(retire.as_ref().map_or(0, |ctx| ctx.initial_mutation_gen));
     let mut idle_since: Option<Instant> = None;
     let mut pending: Option<Request> = None;
     loop {
@@ -570,12 +599,12 @@ fn run_worker<B: Backend>(
         );
         #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
         if matches!(request, Request::SupersedeWrite) && clipboard.is_none() && core.is_idle() {
-            core.write_gen = core.write_gen.wrapping_add(1);
+            core.mutation_gen = core.mutation_gen.wrapping_add(1);
             idle_since = Some(rune_core::time::now());
             continue;
         }
         if matches!(request, Request::Clear(_)) && core.hold.is_free() {
-            core.write_gen = core.write_gen.wrapping_add(1);
+            core.mutation_gen = core.mutation_gen.wrapping_add(1);
             if !clipboard.as_ref().is_some_and(Backend::holds_selection) {
                 idle_since = Some(rune_core::time::now());
             }
@@ -595,7 +624,7 @@ fn run_worker<B: Backend>(
         }
         let Some(cb) = &mut clipboard else {
             if is_mutating {
-                core.write_gen = core.write_gen.wrapping_add(1);
+                core.mutation_gen = core.mutation_gen.wrapping_add(1);
             }
             reply_no_clipboard(request);
             idle_since = Some(rune_core::time::now());

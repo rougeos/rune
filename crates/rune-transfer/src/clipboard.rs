@@ -175,12 +175,12 @@ struct Core {
     last_own_revision: Option<u64>,
     active_lost: Option<(Option<u64>, LostNotice)>,
     #[cfg(not(target_arch = "wasm32"))]
-    write_gen: u64,
+    mutation_gen: u64,
 }
 impl Core {
     #[cfg(not(target_arch = "wasm32"))]
-    fn with_write_gen(write_gen: u64) -> Self {
-        Self { write_gen, ..Self::default() }
+    fn with_mutation_gen(mutation_gen: u64) -> Self {
+        Self { mutation_gen, ..Self::default() }
     }
     #[cfg(not(target_arch = "wasm32"))]
     fn is_idle(&self) -> bool { self.hold.is_free() && self.active_lost.is_none() }
@@ -205,13 +205,13 @@ impl Core {
             Request::Write(copy, notify) => {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    self.write_gen = self.write_gen.wrapping_add(1);
+                    self.mutation_gen = self.mutation_gen.wrapping_add(1);
                 }
                 self.write(cb, copy, notify, &RealTime);
             }
             #[cfg(not(target_arch = "wasm32"))]
             Request::WriteDirect { mut offer, reply } => {
-                self.write_gen = self.write_gen.wrapping_add(1);
+                self.mutation_gen = self.mutation_gen.wrapping_add(1);
                 match cb.write_offer(&offer, false) {
                     Ok(()) => {
                         let notice = (!cb.handles_own_lost_notice()).then(|| offer.take_lost_notice()).flatten();
@@ -232,7 +232,7 @@ impl Core {
             Request::Clear(which) => {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    self.write_gen = self.write_gen.wrapping_add(1);
+                    self.mutation_gen = self.mutation_gen.wrapping_add(1);
                 }
                 self.clear(cb, which.as_ref());
             }
@@ -278,7 +278,7 @@ impl Core {
             Request::Wake => {},
             #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
             Request::SupersedeWrite => {
-                self.write_gen = self.write_gen.wrapping_add(1);
+                self.mutation_gen = self.mutation_gen.wrapping_add(1);
                 cb.note_external_write();
                 self.fire_active_lost();
                 self.apply(cb, HoldEvent::Lost);
@@ -329,7 +329,7 @@ impl Core {
         revision: Option<u64>,
         write_gen: u64,
     ) -> Option<Reply> {
-        if self.write_gen != write_gen {
+        if self.mutation_gen != write_gen {
             return self.answer(cb, purpose);
         }
         let mut reply = purpose.reply(content)?;
