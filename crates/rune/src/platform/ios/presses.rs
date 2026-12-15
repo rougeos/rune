@@ -3,14 +3,49 @@
 
 #![allow(unsafe_code)]
 
+use std::cell::Cell;
+
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
 use objc2::{msg_send, sel};
 use objc2_foundation::{NSMutableSet, NSSet, NSString};
 
+use super::edit_actions::is_pure_cmd_v;
 use super::keys::RawUiKey;
 use super::machine::Event;
-use super::view::{retain_live_view, step_view_retained};
+use super::view::{
+    flush_ios_sync_paste, query_wants_system_paste_shortcut, retain_live_view, step_view_retained,
+};
+
+thread_local! {
+    static PASTE_DISPATCHED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Records that `[RuneView paste:]` handled a responder paste during the enclosing
+/// `pressesBegan:withEvent:` super-forward so `presses.rs` does not double-dispatch `⌘V`.
+pub(super) fn mark_paste_dispatched() {
+    PASTE_DISPATCHED.with(|flag| flag.set(true));
+}
+
+struct PasteDispatchGuard(bool);
+
+impl PasteDispatchGuard {
+    fn enter() -> Self {
+        let prev = PASTE_DISPATCHED.with(|flag| flag.replace(false));
+        Self(prev)
+    }
+
+    fn was_dispatched(&self) -> bool {
+        PASTE_DISPATCHED.with(Cell::get)
+    }
+}
+
+impl Drop for PasteDispatchGuard {
+    fn drop(&mut self) {
+        let prev = self.0;
+        PASTE_DISPATCHED.with(|flag| flag.set(prev));
+    }
+}
 
 /// Registers `canBecomeFirstResponder` and the four `UIResponder` hardware-keyboard press
 /// callbacks on `RuneView`.
@@ -137,6 +172,45 @@ unsafe fn forward_presses(
                 characters_ignoring_modifiers: unsafe { read_ns_string(chars_unmod_ptr) },
             }
         };
+        if matches!(kind, PressKind::Began)
+            && is_pure_cmd_v(&raw)
+            // SAFETY: verified main thread with a strongly retained live `RuneView`.
+            && unsafe { query_wants_system_paste_shortcut(&view) }
+        {
+            let mut paste_dispatched = false;
+            if let Some(superclass) = AnyClass::get(c"UIView") {
+                let single: Option<Retained<NSMutableSet>> = if count > 1 {
+                    let set = NSMutableSet::<AnyObject>::setWithCapacity(1);
+                    set.addObject(&*press);
+                    Some(set)
+                } else {
+                    None
+                };
+                let paste_set: *mut AnyObject = single
+                    .as_ref()
+                    .map_or(presses, |s| Retained::as_ptr(s).cast::<AnyObject>().cast_mut());
+                let guard = PasteDispatchGuard::enter();
+                // SAFETY: `view` is a strongly retained `RuneView` subclassing `UIView`, and
+                // `paste_set` / `event` are live UIKit objects valid for this main-thread forward.
+                unsafe {
+                    let _: () = msg_send![
+                        super(&*view, superclass),
+                        pressesBegan: paste_set,
+                        withEvent: event
+                    ];
+                }
+                paste_dispatched = guard.was_dispatched();
+            }
+            if !paste_dispatched {
+                // SAFETY: verified main thread with a strongly retained live `RuneView`.
+                unsafe {
+                    step_view_retained(&view, Event::KeyDown(raw));
+                    flush_ios_sync_paste(&view);
+                }
+            }
+            any_handled = true;
+            continue;
+        }
         let ev = match kind {
             PressKind::Began => Event::KeyDown(raw),
             PressKind::Changed => Event::KeyChanged(raw),
