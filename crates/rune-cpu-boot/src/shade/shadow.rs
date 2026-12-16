@@ -10,7 +10,7 @@ use rune_paint::{Instance, shader_consts};
 pub(crate) use shader_consts::SHADOW_INSIDE;
 
 fn gaussian(x: f32, sigma: f32) -> f32 {
-    (-(x * x) / (2.0 * sigma * sigma)).exp() / ((2.0 * shader_consts::CONTINUOUS_PI).sqrt() * sigma)
+    (-(x * x) / (2.0 * sigma * sigma)).exp() / ((2.0 * std::f32::consts::PI).sqrt() * sigma)
 }
 
 fn erf(x: f32) -> f32 {

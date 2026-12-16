@@ -115,16 +115,12 @@ impl ShadowHole {
             return None;
         }
         let pad = ulp_pad(edges);
-        // Apple's continuous corner polynomial `g(u)` exceeds `1.0` near `u = ±1` by
-        // `sum(CONTINUOUS_POLY) - 1.0`, so `sd_continuous < 0.5` extends outside the nominal
-        // hole edges by up to `e * overshoot`. Pad all four exterior bounds by that margin so
-        // AA rows and columns near the tangent join always run the exact hole shader.
+        // The superellipse corner stays inside the nominal hole edges; a hair of margin keeps
+        // AA rows and columns near the tangent join on the exact hole shader.
         let continuous_margin = if i.radii[3] < 0.0 {
             let m = (i.uv[2] * 0.5).min(i.uv[3] * 0.5);
             let e = corner_extent(-(-i.radii[3]).min(m));
-            let [c0, c1, c2, c3] = shader_consts::CONTINUOUS_POLY;
-            let overshoot = (c0 + c1 + c2 + c3 - 1.0).max(0.0);
-            e * overshoot + e * 1e-4
+            e * 1e-4
         } else {
             0.0
         };
