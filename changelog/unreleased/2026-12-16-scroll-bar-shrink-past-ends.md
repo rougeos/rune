@@ -1,0 +1,1 @@
+- Add `ScrollBarStyle::shrink_past_ends`, opt-in with `whole_points`: a list stretched past an end shrinks its thumb as AppKit's knob does, by the share of the viewport the stretch leaves empty (floored, never under the least length), held against that end while pulled and while it springs back. Every preset keeps its thumb.
