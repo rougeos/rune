@@ -9,9 +9,9 @@
     reason = "the checked-in constants keep the digits the WGSL source wrote"
 )]
 
-pub const CONTINUOUS_K: f32 = 1.52866483_f32;
-pub const CONTINUOUS_PI: f32 = core::f32::consts::PI;
-pub const CONTINUOUS_POLY: [f32; 4] = [1.14602295_f32, -0.37573161_f32, 0.30796609_f32, -0.07724354_f32];
+pub const CONTINUOUS_K: f32 = 1.25_f32;
+pub const CONTINUOUS_N: f32 = 2.82842712_f32;
+pub const CONTINUOUS_PILL_N: f32 = 2.14354693_f32;
 pub const CLIP_RADII_MIXED_TAG: u32 = 0x60000000;
 pub const CLIP_RADII_COARSE_BIT: u32 = 0x10000000;
 pub const CLIP_RADII_CONTINUOUS_BIT: u32 = 0x80000000;
