@@ -25,6 +25,10 @@ pub struct ScrollPhysics {
     pub rebound_kick: bool,
     /// Exponential momentum deceleration rate (1/s): the speed falls by `exp(-decay * t)`.
     pub momentum_decay: f32,
+    /// A trackpad gesture that moves mostly along an axis nothing under the pointer can scroll
+    /// scrolls nothing, as in AppKit (its axis is locked to the dominant one), instead of
+    /// scrolling the other axis by its smaller share.
+    pub cross_axis_inert: bool,
 }
 
 impl ScrollPhysics {
@@ -36,6 +40,7 @@ impl ScrollPhysics {
         rebound_carry: 1.0,
         rebound_kick: false,
         momentum_decay: 2.002,
+        cross_axis_inert: false,
     };
 
     /// The classic AppKit model with WebKit's published constants (`rubberbandStiffness` 20,
@@ -49,6 +54,7 @@ impl ScrollPhysics {
         rebound_carry: 0.31,
         rebound_kick: true,
         momentum_decay: 3.6,
+        cross_axis_inert: true,
     };
 
     /// Whether momentum crossing an edge needs the split-frame entry (any non-Rune rebound shape).

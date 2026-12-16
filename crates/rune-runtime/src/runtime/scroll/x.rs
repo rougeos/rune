@@ -536,7 +536,9 @@ impl RuntimeCore {
                 if behavior.stops_chaining() {
                     return None;
                 }
-            } else if self.scroll_chain_contained(ev.x, ev.y, true, start) {
+            } else if self.scroll_chain_contained(ev.x, ev.y, true, start)
+                || (precise && crate::scroll_physics::scroll_physics().cross_axis_inert)
+            {
                 if precise {
                     self.scroll
                         .wheel_lock
