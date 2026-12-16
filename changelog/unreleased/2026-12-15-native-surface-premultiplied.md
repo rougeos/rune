@@ -1,0 +1,1 @@
+- Add `NativeSurface::set_premultiplied` for BGRA frames whose alpha is premultiplied (a compositor's or a browser engine's output): `video.wgsl` un-premultiplies them before the sRGB decode, so translucent pixels and anti-aliased edges over a see-through page keep their colour instead of darkening.
