@@ -26,8 +26,6 @@
 
 include!("uber/metallib_hash.rs");
 
-#[cfg(any(any(test, feature = "test-hooks"), all(target_os = "macos", feature = "wgpu-metal-fallback")))]
-pub const UBER_METALLIB: &[u8] = super::uber_wgsl::UBER_METALLIB_BYTES;
 #[cfg(all(target_os = "macos", feature = "metal-backend"))]
 pub const UBER_NATIVE_METALLIB: &[u8] = super::uber_wgsl::UBER_NATIVE_METALLIB_BYTES;
 
@@ -309,13 +307,11 @@ pub fn native(device: &rune_gpu::Device) -> bool {
 #[cfg(target_os = "macos")]
 fn uber_metallib(device: &rune_gpu::Device) -> &'static [u8] {
     #[cfg(feature = "metal-backend")]
-    if native(device) { return UBER_NATIVE_METALLIB; }
-    #[cfg(not(feature = "metal-backend"))]
+    if native(device) {
+        return UBER_NATIVE_METALLIB;
+    }
     let _ = device;
-    #[cfg(any(any(test, feature = "test-hooks"), feature = "wgpu-metal-fallback"))]
-    { UBER_METALLIB }
-    #[cfg(not(any(any(test, feature = "test-hooks"), feature = "wgpu-metal-fallback")))]
-    { &[] }
+    &[]
 }
 
 /// Whether the libraries were built for this build's uber layout.
@@ -350,8 +346,7 @@ pub fn try_uber_metallib<T>(
     expected_wgsl_hash: &str,
     make_pipeline: impl FnOnce(&rune_gpu::ShaderModule) -> T,
 ) -> Option<(rune_gpu::ShaderModule, T)> {
-    // Rune's backend takes a metallib without the feature, which promises arbitrary passthrough.
-    if !native(device) && !device.features().contains(rune_gpu::Features::PASSTHROUGH_SHADERS) {
+    if !native(device) {
         return None;
     }
     if metallib.is_empty() || metallib != uber_metallib(device) || !ABI_MATCHES {
@@ -659,7 +654,8 @@ pub fn uber_msl_hash(vs_msl: &str, fs_msl: &str) -> rune_core::blake3::Hash {
     feature = "metal-wgsl-compiler",
 ))]
 pub fn native_uber_msl(wgsl: &str) -> [String; 2] {
-    rune_gpu::metal::render_msl(wgsl, &uber_bind_entries(), NATIVE_MSL_VERSION)
+    let (vs, fs) = rune_gpu::metal::render_msl(wgsl, &uber_bind_entries(), NATIVE_MSL_VERSION).expect("render_msl");
+    [vs, fs]
 }
 
 #[cfg(all(any(test, feature = "test-hooks"), target_os = "macos", feature = "metal-backend"))]

@@ -4,19 +4,13 @@
 //! unless `GpuBackend::Wgpu` or `RUNE_GPU_BACKEND=wgpu` selects wgpu's, and an iOS app draws with
 //! wgpu's unless it chooses `GpuBackend::Metal`. Apps normally reach this crate through `rune`.
 
-#[cfg(all(test, wgpu_backend))]
-mod api_parity_tests;
 #[cfg(test)]
 mod facade_parity_tests;
 pub mod backend;
 #[cfg(any(test, all(target_vendor = "apple", feature = "metal-backend")))]
-mod binding_array;
-#[cfg(any(test, all(target_vendor = "apple", feature = "metal-backend")))]
 mod builtin_lib;
 pub mod builtin_dxbc;
 pub mod builtin_spv;
-#[cfg(any(test, all(target_vendor = "apple", feature = "metal-backend")))]
-mod bundle_check;
 mod compact_wide_color;
 pub mod configure;
 #[cfg(any(target_os = "windows", test))]
@@ -45,8 +39,6 @@ pub mod metal;
 pub mod mipmap;
 #[cfg(any(test, all(target_vendor = "apple", feature = "metal-backend")))]
 mod msl_version;
-#[cfg(all(test, wgpu_backend, not(target_arch = "wasm32"), any(not(target_vendor = "apple"), feature = "metal-wgsl-compiler")))]
-mod naga_override_tests;
 #[cfg(any(test, all(target_vendor = "apple", feature = "metal-backend")))]
 mod pace_state;
 #[cfg(not(target_arch = "wasm32"))]
@@ -56,8 +48,6 @@ pub mod present_policy;
 pub mod purgeable;
 #[cfg(any(test, all(target_vendor = "apple", feature = "metal-backend")))]
 mod query_check;
-#[cfg(any(test, all(target_vendor = "apple", feature = "metal-backend")))]
-mod ray_query;
 pub mod selector;
 #[cfg(any(test, all(target_vendor = "apple", feature = "metal-backend")))]
 mod shared_texture;
@@ -73,8 +63,6 @@ pub mod vulkan;
 #[cfg(any(direct_webgpu, test))]
 pub mod webgpu;
 pub mod wgsl;
-#[cfg(wgpu_backend)]
-mod wgpu_backend;
 
 pub use backend::GpuBackend;
 pub use backend::describe as describe_gpu;
@@ -93,20 +81,10 @@ pub use compact_wide_color::{
 pub use memory::GpuMemoryPolicy;
 pub use mipmap::{MipmapError, MipmapGenerator, generate_mipmaps};
 pub use purgeable::{PurgeableState, set_texture_purgeable, supports_purgeable_textures};
-#[cfg(wgpu_backend)]
-pub use wgpu_backend::*;
-#[cfg(not(wgpu_backend))]
 pub use types::*;
 /// Concrete [`types::RequestAdapterOptions`] bound to the active backend's [`Surface`], matching
 /// the two-lifetime signature of `wgpu::RequestAdapterOptions<'a, 'b>`.
-#[cfg(not(wgpu_backend))]
 pub type RequestAdapterOptions<'a, 'b> = types::RequestAdapterOptions<&'a Surface<'b>>;
-#[cfg(all(target_vendor = "apple", feature = "metal-wgsl-compiler", not(wgpu_backend)))]
-#[doc(hidden)]
-pub use naga;
-#[cfg(all(target_vendor = "apple", feature = "metal-wgsl-compiler", not(wgpu_backend)))]
-#[doc(hidden)]
-pub use wgpu::VertexFormat as NagaVertexFormat;
 #[cfg(direct_metal)]
 pub use metal::exports::{CommandEncoderDescriptor, ExternalTextureDescriptor, TextureDescriptor};
 #[cfg(direct_metal)]
