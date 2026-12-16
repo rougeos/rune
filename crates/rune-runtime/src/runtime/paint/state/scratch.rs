@@ -354,6 +354,8 @@ pub fn highlight_caret_style(h: &crate::text::TextHighlight) -> crate::CaretStyl
         inset: h.caret_inset,
         radius: h.radius,
         pulse: None,
+        cycle: None,
+        extent: None,
     }
     .sanitized()
 }
@@ -383,7 +385,7 @@ pub fn caret_center_offset_px(style: Option<crate::CaretStyle>, caret_w: f32) ->
     }
 }
 
-/// Applies the built-in 10% top/bottom line-box trim plus any extra [`crate::CaretStyle::inset`],
+/// Applies the built-in 10% top/bottom line-box trim (or [`crate::CaretStyle::extent`]) plus any extra [`crate::CaretStyle::inset`],
 /// clamping so the caret stays vertically centered with height at least `min(base_h, 1.0)` px.
 #[inline]
 #[doc(hidden)]
@@ -394,8 +396,9 @@ pub fn caret_vertical_span(
     s: f32,
     style: Option<crate::CaretStyle>,
 ) -> (f32, f32) {
-    let base_inset = h * 0.1;
-    let base_h = h * 0.8;
+    let share = style.and_then(|st| st.extent).filter(|e| e.is_finite()).map_or(0.8, |e| e.clamp(0.05, 1.0));
+    let base_inset = h * (1.0 - share) * 0.5;
+    let base_h = h * share;
     let extra_pt = style.map_or(0.0, |st| st.inset);
     if extra_pt <= 0.0 {
         return (cy + base_inset, base_h);

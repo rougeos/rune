@@ -232,7 +232,7 @@ impl PaintContentTextFieldCoreExt for RuntimeCore {
         } else {
             c
         };
-        let blink_alpha = self.caret_blink_alpha(target, allow_blink, style.and_then(|st| st.pulse));
+        let blink_alpha = self.caret_blink_alpha(target, allow_blink, style);
         Some((c, blink_alpha, style))
     }
 

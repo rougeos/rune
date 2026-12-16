@@ -261,3 +261,52 @@ fn hard_state_and_peek_hard_step_track_visible_hidden_resting_and_reject_mismatc
     blink.activity();
     assert_eq!(blink.peek_hard_step(target, 1.0, timing, 61.0), None);
 }
+
+#[test]
+fn cycle_shape_steps_through_fades_with_one_wake_per_step() {
+    let target = fp(1, 0, 0);
+    let shape = BlinkShape::from(crate::CaretCycle::new(
+        std::time::Duration::from_millis(500),
+        std::time::Duration::from_millis(150),
+        std::time::Duration::from_millis(200),
+        std::time::Duration::from_millis(150),
+        4,
+    ));
+    let mode = BlinkMode::Cycle(shape);
+    let mut blink = CaretBlink::default();
+    let wake = |e: Effects<BlinkEffect>| e.into_iter().map(|BlinkEffect::WakeAt(d)| d).next();
+    assert_eq!(wake(blink.step(BlinkEvent::Observe { target, mode, now: 10.0 })), Some(10.65));
+    assert_eq!(blink.alpha(), 1.0);
+    let timing = CaretBlinkTiming::DEFAULT;
+    let mut seen = Vec::new();
+    let mut now = 10.65;
+    for _ in 0..12 {
+        let (attempt, due) = blink.due().expect("armed");
+        assert!((due - now).abs() < 1e-9);
+        let next = wake(blink.step(BlinkEvent::Tick { attempt, now, timing })).expect("next wake");
+        seen.push((((now - 10.0) * 10000.0).round() as i64, blink.alpha()));
+        now = next;
+    }
+    assert_eq!(
+        seen,
+        vec![
+            (6500, 1.0),
+            (6875, 0.75),
+            (7250, 0.5),
+            (7625, 0.25),
+            (8000, 0.0),
+            (10000, 0.0),
+            (10375, 0.25),
+            (10750, 0.5),
+            (11125, 0.75),
+            (11500, 1.0),
+            (16500, 1.0),
+            (16875, 0.75),
+        ]
+    );
+    // The hard blink's shape keeps its old timing exactly.
+    let hard = BlinkShape::from(CaretBlinkTiming { on: 0.5, off: 0.5 });
+    assert!(matches!(sample_phase(0.0, 0.25, hard), Phase::Visible { due, alpha } if (due - 0.5).abs() < 1e-9 && alpha == 1.0));
+    assert!(matches!(sample_phase(0.0, 0.75, hard), Phase::Hidden { due } if (due - 1.0).abs() < 1e-9));
+    assert!(matches!(sample_phase(0.0, 1.25, hard), Phase::Visible { due, .. } if (due - 1.5).abs() < 1e-9));
+}

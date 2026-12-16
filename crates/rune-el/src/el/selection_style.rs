@@ -53,8 +53,9 @@ impl SelectionStyle {
 /// ([`El::caret_style`](crate::El::caret_style)).
 ///
 /// Defaults match Rune's built-in caret (`width: 1.5` pt, `inset: 0.0` pt, `radius: 0.0` pt,
-/// `pulse: None`, i.e. standard on/off blinking). Non-finite or out-of-range values are clamped
-/// via [`Self::sanitized`] when applied to an element.
+/// `pulse: None`, `cycle: None`, i.e. standard on/off blinking, and `extent: None`, i.e. 80% of
+/// the line box). Non-finite or out-of-range values are clamped via [`Self::sanitized`] when
+/// applied to an element.
 ///
 /// ```
 /// use std::time::Duration;
@@ -65,6 +66,7 @@ impl SelectionStyle {
 ///     inset: 1.5,
 ///     radius: 1.25,
 ///     pulse: Some(Duration::from_millis(1200)),
+///     ..CaretStyle::DEFAULT
 /// };
 /// assert_eq!(
 ///     pill,
@@ -83,6 +85,93 @@ pub struct CaretStyle {
     /// Optional smooth pulse full-cycle period. When `Some`, opacity eases smoothly with a cosine
     /// curve instead of hard on/off blinking (clamped to `100 ms..=120 s`; zero disables pulse).
     pub pulse: Option<std::time::Duration>,
+    /// Optional blink cycle with fades ([`CaretCycle`]): solid, fade out, hidden, fade in, each
+    /// with its own duration, the fades drawn in discrete steps. Used in place of the platform's
+    /// on/off periods while the platform allows blinking; ignored while [`Self::pulse`] is set.
+    pub cycle: Option<CaretCycle>,
+    /// Share of the line box the caret spans before [`Self::inset`] (default `None`: `0.8`, the
+    /// built-in 10% top and bottom margin; `1.0` spans the whole line box). Clamped to `0.05..=1.0`.
+    pub extent: Option<f32>,
+}
+
+/// A caret blink cycle with fades ([`CaretStyle::cycle`]). After any activity (focus, typing, a
+/// caret move) the caret is solid for `fade_in + on`; then it repeats fade out, hidden, fade in,
+/// solid. A fade changes opacity linearly in `steps` equal steps, each held until the next (a
+/// fade out shows `1, (n-1)/n, …, 1/n`, a fade in `0, 1/n, …, (n-1)/n`), so the caret wakes the
+/// window once per step and never animates continuously. Durations are kept in whole
+/// milliseconds up to 60 s; `steps` is at least 1.
+///
+/// ```
+/// use std::time::Duration;
+/// use rune::CaretCycle;
+///
+/// let ms = Duration::from_millis;
+/// let cycle = CaretCycle::new(ms(500), ms(150), ms(200), ms(150), 4);
+/// assert_eq!(cycle.period(), ms(1000));
+/// assert_eq!(cycle.steps(), 4);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CaretCycle {
+    on_ms: u16,
+    fade_out_ms: u16,
+    off_ms: u16,
+    fade_in_ms: u16,
+    steps: u8,
+}
+
+impl CaretCycle {
+    /// Longest duration of one phase (`60` s).
+    pub const MAX_PHASE: std::time::Duration = std::time::Duration::from_secs(60);
+
+    /// A cycle of `on` (solid), `fade_out`, `off` (hidden) and `fade_in`, the fades in `steps`
+    /// steps. Each phase is rounded to whole milliseconds and capped at [`Self::MAX_PHASE`];
+    /// `steps` below 1 becomes 1. A cycle with no hidden time and no fades never blinks.
+    pub fn new(
+        on: std::time::Duration,
+        fade_out: std::time::Duration,
+        off: std::time::Duration,
+        fade_in: std::time::Duration,
+        steps: u8,
+    ) -> Self {
+        let ms = |d: std::time::Duration| d.min(Self::MAX_PHASE).as_secs_f64().mul_add(1000.0, 0.5) as u16;
+        Self { on_ms: ms(on), fade_out_ms: ms(fade_out), off_ms: ms(off), fade_in_ms: ms(fade_in), steps: steps.max(1) }
+    }
+
+    /// Solid time per cycle.
+    pub fn on(self) -> std::time::Duration {
+        std::time::Duration::from_millis(u64::from(self.on_ms))
+    }
+
+    /// Fade-out time per cycle.
+    pub fn fade_out(self) -> std::time::Duration {
+        std::time::Duration::from_millis(u64::from(self.fade_out_ms))
+    }
+
+    /// Hidden time per cycle.
+    pub fn off(self) -> std::time::Duration {
+        std::time::Duration::from_millis(u64::from(self.off_ms))
+    }
+
+    /// Fade-in time per cycle.
+    pub fn fade_in(self) -> std::time::Duration {
+        std::time::Duration::from_millis(u64::from(self.fade_in_ms))
+    }
+
+    /// Steps per fade.
+    pub fn steps(self) -> u8 {
+        self.steps
+    }
+
+    /// The whole cycle: `on + fade_out + off + fade_in`.
+    pub fn period(self) -> std::time::Duration {
+        self.on() + self.fade_out() + self.off() + self.fade_in()
+    }
+
+    /// Phase lengths in seconds: `(on, fade_out, off, fade_in)`.
+    pub(crate) fn secs(self) -> (f64, f64, f64, f64) {
+        let s = |v: u16| f64::from(v) / 1000.0;
+        (s(self.on_ms), s(self.fade_out_ms), s(self.off_ms), s(self.fade_in_ms))
+    }
 }
 
 impl Default for CaretStyle {
@@ -113,6 +202,8 @@ impl CaretStyle {
         inset: 0.0,
         radius: 0.0,
         pulse: None,
+        cycle: None,
+        extent: None,
     };
 
     /// Creates the default caret style (`width: 1.5`, `inset: 0.0`, `radius: 0.0`, `pulse: None`).
@@ -149,6 +240,20 @@ impl CaretStyle {
         self
     }
 
+    /// Blinks with `cycle` (fades in steps) in place of the platform's on/off periods.
+    #[inline]
+    pub const fn cycle(mut self, cycle: CaretCycle) -> Self {
+        self.cycle = Some(cycle);
+        self
+    }
+
+    /// Spans `share` of the line box before the inset (`1.0`: the whole line box).
+    #[inline]
+    pub const fn extent(mut self, share: f32) -> Self {
+        self.extent = Some(share);
+        self
+    }
+
     /// Sets the optional smooth pulse period (`None` uses standard on/off blinking).
     #[inline]
     pub const fn with_pulse(mut self, period: Option<std::time::Duration>) -> Self {
@@ -161,6 +266,7 @@ impl CaretStyle {
     /// - `inset`: `0.0..=1024.0` pt (negative, `-0.0`, or non-finite becomes `0.0`).
     /// - `radius`: `0.0..=64.0` pt (negative, `-0.0`, or non-finite becomes `0.0`).
     /// - `pulse`: zero becomes `None`; positive durations clamp to `100 ms..=120 s`.
+    /// - `extent`: `0.05..=1.0` (non-finite becomes `None`).
     #[inline]
     pub fn sanitized(self) -> Self {
         let clean_nonneg = |v: f32, max: f32| {
@@ -184,7 +290,8 @@ impl CaretStyle {
                 Some(d.clamp(Self::MIN_PULSE, Self::MAX_PULSE))
             }
         });
-        Self { width, inset, radius, pulse }
+        let extent = self.extent.filter(|e| e.is_finite()).map(|e| e.clamp(0.05, 1.0));
+        Self { width, inset, radius, pulse, cycle: self.cycle, extent }
     }
 
     /// Whether every field matches [`Self::DEFAULT`] bit-for-bit.
@@ -194,7 +301,7 @@ impl CaretStyle {
     }
 
     #[inline]
-    #[doc(hidden)] pub fn bits(self) -> (u32, u32, u32, Option<std::time::Duration>) {
-        (self.width.to_bits(), self.inset.to_bits(), self.radius.to_bits(), self.pulse)
+    #[doc(hidden)] pub fn bits(self) -> (u32, u32, u32, Option<std::time::Duration>, Option<CaretCycle>, Option<u32>) {
+        (self.width.to_bits(), self.inset.to_bits(), self.radius.to_bits(), self.pulse, self.cycle, self.extent.map(f32::to_bits))
     }
 }

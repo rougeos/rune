@@ -254,7 +254,7 @@ impl RuntimeCore {
                 let caret_color = spec.cold.caret.unwrap_or_else(|| text_color.unwrap_or(spec.color));
                 let target = super::blink::CaretFingerprint::for_browse(n.id, byte, aff);
                 let allow_blink = !spec.flags.has(crate::el::TextFlags::NO_CARET_BLINK);
-                let blink_alpha = self.caret_blink_alpha(target, allow_blink, style.and_then(|st| st.pulse));
+                let blink_alpha = self.caret_blink_alpha(target, allow_blink, style);
                 if blink_alpha > 0.0 {
                     let radius = crate::runtime::paint::state::caret_radius_px(caret_rect, tk, s, style);
                     self.instances.push(rect_inst(
