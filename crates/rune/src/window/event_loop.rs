@@ -280,6 +280,13 @@ fn run_configured(
     // window waits for the answer, and by then has it (`portal_appearance::begin`).
     #[cfg(all(target_os = "linux", feature = "dbus"))]
     crate::platform::portal_appearance::begin();
+    // Linux: let an embedder run the loop off the process's main thread (winit's
+    // `with_any_thread`, which X11 and Wayland support); opt-in through RUNE_ANY_THREAD=1.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("RUNE_ANY_THREAD").is_some() {
+        use winit::platform::wayland::EventLoopBuilderExtWayland;
+        builder.with_any_thread(true);
+    }
     let event_loop = builder.build().inspect_err(|_| { let _ = crate::render::shutdown_prewarm(); }).map_err(event_loop_error)?;
     #[cfg(target_os = "linux")]
     crate::platform::text_scale::set_linux_display(
