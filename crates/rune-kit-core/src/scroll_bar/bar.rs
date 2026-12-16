@@ -85,6 +85,9 @@ pub(super) struct Bar {
     pub(super) track: Live<[f32; 4]>,
     /// Local `[0, 0, w, h]` matching `track` for gated overlay press-strip hit elements.
     pub(super) hit_rect: Live<[f32; 4]>,
+    /// The groove the thumb runs in, the track's whole length and the thumb's widest, against the
+    /// edge: where a [`ScrollBarStyle::track_groove`] style paints the track's colour.
+    pub(super) groove: Live<[f32; 4]>,
     /// Where the thumb runs on the track, as wide as it gets. It glides with the thumb's length,
     /// on the same spring, so the thumb stays in it.
     pub(super) slot: Live<[f32; 4]>,
@@ -145,6 +148,7 @@ pub(super) fn kept(area_path: &str) -> Rc<Bar> {
         hit_gate: Cell::new(HitGate::Off),
         track: Live::new([0.0; 4]),
         hit_rect: Live::new([0.0; 4]),
+        groove: Live::new([0.0; 4]),
         slot: Live::new([0.0; 4]),
         slot_hit: Live::new([0.0; 4]),
         thumb: Live::new([0.0; 4]),
@@ -432,6 +436,14 @@ impl Bar {
         self.flowed(turned(&t, [start, t.arrow + top, width, h]), within)
     }
 
+    /// The groove on a track `len` long, in the track's own coordinates.
+    pub(super) fn groove_rect(&self, len: f32) -> [f32; 4] {
+        let style = self.style();
+        let t = style.track;
+        let within = if t.x { len } else { style.strip() };
+        self.flowed(turned(&t, [style.strip() - t.edge - style.widest(), 0.0, style.widest(), len]), within)
+    }
+
     /// An overlay bar stays up while the thumb is held or the pointer is at its edge.
     pub(super) fn hold(&self) {
         self.visibility(BarEvent::Hold);
@@ -618,6 +630,7 @@ impl Bar {
         let near = shows
             && p.is_some_and(|(across, along)| match (t.targeted || t.scroll_only, t.area_reveals) {
                 // A scroll-only thumb holds while the pointer is on it as it shows.
+                _ if t.scroll_only && t.strip_holds => in_strip(across, along) && (self.reach.get().near() || seen),
                 _ if t.scroll_only => on_thumb((across, along)) && (self.reach.get().near() || seen),
                 (true, _) => on_thumb((across, along)),
                 (false, true) => (0.0..=w + gutter).contains(&across) && (0.0..=h_all).contains(&along),
@@ -626,7 +639,8 @@ impl Bar {
                 }
             });
         let arrow_hover = if near || seen { p.map_or(ArrowHit::None, hit_arrow) } else { ArrowHit::None };
-        let on_thumb = p.is_some_and(on_thumb);
+        // A strip-holding bar widens with the pointer anywhere on its strip, as on its thumb.
+        let on_thumb = p.is_some_and(|q| if t.scroll_only && t.strip_holds { in_strip(q.0, q.1) } else { on_thumb(q) });
         let over_track = shows && (near || seen) && p.is_some_and(|(across, along)| in_strip(across, along));
         // The thumb's width and colours don't decide whether the bar is revealed, so they follow
         // the pointer inside the reveal.
@@ -733,6 +747,7 @@ impl Bar {
         let track_r = self.track_rect(at, strip_len);
         self.track.set(track_r);
         self.hit_rect.set([0.0, 0.0, track_r[2], track_r[3]]);
+        self.groove.set(self.groove_rect(strip_len));
         self.arrow_start.set(start_r);
         self.arrow_end.set(end_r);
         let (top, h) = self.pill_at(at, len, shows);
