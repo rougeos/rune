@@ -7,6 +7,9 @@
 //! and a collapsed non-composing caret:
 //! - Hard blink (`BlinkMode::Hard`) alternates between `Visible` and `Hidden` at the platform's
 //!   on/off periods, requesting one render-side wake per transition (`BlinkEffect::WakeAt`).
+//! - Stepped cycle (`BlinkMode::Cycle`, configured via `CaretStyle::cycle`) runs the hard blink's
+//!   discrete wakes through solid, fade-out, hidden and fade-in phases, the fades in a few held
+//!   opacity steps (one wake per step).
 //! - Smooth pulse (`BlinkMode::Pulse`, configured via `CaretStyle::pulse`) eases opacity with a
 //!   cosine curve in `[PULSE_MIN_ALPHA, 1.0]` driven continuously without view rebuilds.
 //!
@@ -41,11 +44,54 @@ pub(crate) fn pulse_alpha(elapsed: f64, period: f64) -> f32 {
     (min + (1.0 - min) * wave).clamp(min, 1.0) as f32
 }
 
+/// The discrete blink a caret follows: solid for `hold` after activity, then `fade_out`, `off`,
+/// `fade_in` and `on` repeating, each fade in `steps` held opacity steps. A plain on/off blink is
+/// `hold = on` with no fades.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct BlinkShape {
+    hold: f64,
+    on: f64,
+    fade_out: f64,
+    off: f64,
+    fade_in: f64,
+    steps: u8,
+}
+
+impl From<CaretBlinkTiming> for BlinkShape {
+    fn from(t: CaretBlinkTiming) -> Self {
+        BlinkShape { hold: t.on, on: t.on, fade_out: 0.0, off: t.off, fade_in: 0.0, steps: 1 }
+    }
+}
+
+impl From<crate::CaretCycle> for BlinkShape {
+    fn from(c: crate::CaretCycle) -> Self {
+        let (on, fade_out, off, fade_in) = c.secs();
+        BlinkShape { hold: fade_in + on, on, fade_out, off, fade_in, steps: c.steps().max(1) }
+    }
+}
+
+impl BlinkShape {
+    fn period(self) -> f64 {
+        self.on + self.fade_out + self.off + self.fade_in
+    }
+
+    /// Whether the shape ever changes the caret's opacity (finite, with some time not solid).
+    fn valid(self) -> bool {
+        let parts = [self.hold, self.on, self.fade_out, self.off, self.fade_in];
+        parts.iter().all(|v| v.is_finite() && *v >= 0.0)
+            && self.hold > 0.0
+            && self.fade_out + self.off + self.fade_in > 0.0
+            && self.period() >= 0.05
+    }
+}
+
 /// How an eligible focused caret animates while idle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum BlinkMode {
     /// Discrete on/off blink using the platform timing (one wake per toggle, zero continuous frames).
     Hard(CaretBlinkTiming),
+    /// Discrete blink with stepped fades from `CaretStyle::cycle` (one wake per step).
+    Cycle(BlinkShape),
     /// Smooth cosine opacity pulse with full-cycle duration `period` in seconds.
     Pulse { period: f64 },
 }
@@ -113,19 +159,22 @@ pub(crate) enum BlinkState {
     /// disabled, `El::caret_blink(false)`, range selection, IME composing, or caret clipped out).
     #[default]
     Inactive,
-    /// Hard blink: caret is painted visible; flips to `Hidden` (or `Resting`) at `due`.
+    /// Hard blink or cycle: caret is painted at `alpha` (above zero); the next step is at `due`.
     Visible {
         target: CaretFingerprint,
         started: f64,
         attempt: Attempt,
         due: f64,
+        alpha: f32,
+        shape: BlinkShape,
     },
-    /// Hard blink: caret is hidden in the off phase; flips to `Visible` (or `Resting`) at `due`.
+    /// Hard blink or cycle: caret is hidden in the off phase; the next step is at `due`.
     Hidden {
         target: CaretFingerprint,
         started: f64,
         attempt: Attempt,
         due: f64,
+        shape: BlinkShape,
     },
     /// Smooth pulse (`CaretStyle::pulse`): opacity animates continuously with cosine easing.
     Pulsing {
@@ -170,26 +219,50 @@ pub(crate) enum BlinkEffect {
 }
 
 enum Phase {
-    Visible { due: f64 },
+    Visible { due: f64, alpha: f32 },
     Hidden { due: f64 },
     Resting,
 }
 
-fn sample_phase(started: f64, now: f64, timing: CaretBlinkTiming) -> Phase {
+fn sample_phase(started: f64, now: f64, shape: BlinkShape) -> Phase {
     let elapsed = (now - started).max(0.0);
     if elapsed + EPS >= IDLE_TIMEOUT_SECS {
         return Phase::Resting;
     }
-    let period = timing.on + timing.off;
     let idle_at = started + IDLE_TIMEOUT_SECS;
-    let cycles = ((elapsed + EPS) / period).floor();
-    let cycle_start = started + cycles * period;
-    let pos = (now - cycle_start).max(0.0);
-    if pos + EPS < timing.on {
-        Phase::Visible { due: (cycle_start + timing.on).min(idle_at) }
-    } else {
-        Phase::Hidden { due: (cycle_start + period).min(idle_at) }
+    let phase = |due: f64, alpha: f32| {
+        let due = due.min(idle_at);
+        if alpha > 0.0 { Phase::Visible { due, alpha } } else { Phase::Hidden { due } }
+    };
+    if elapsed + EPS < shape.hold {
+        return phase(started + shape.hold, 1.0);
     }
+    let period = shape.period();
+    let since = elapsed - shape.hold;
+    let cycles = ((since + EPS) / period).floor();
+    let at = started + shape.hold + cycles * period;
+    let pos = (now - at).max(0.0);
+    let n = f64::from(shape.steps.max(1));
+    // The phases in order, each `(length, fade)`: fade -1 out, +1 in, 0 held (hidden, then solid).
+    let parts = [(shape.fade_out, -1i8, 1.0), (shape.off, 0, 0.0), (shape.fade_in, 1, 0.0), (shape.on, 0, 1.0)];
+    let mut start = 0.0;
+    for (len, fade, held) in parts {
+        if len <= 0.0 || pos + EPS >= start + len {
+            start += len;
+            continue;
+        }
+        let begin = at + start;
+        if fade == 0 {
+            return phase(begin + len, held);
+        }
+        let step = len / n;
+        let k = (((pos - start).max(0.0) + EPS) / step).floor().clamp(0.0, n - 1.0);
+        let level = (k / n) as f32;
+        let alpha = if fade < 0 { 1.0 - level } else { level };
+        return phase(begin + (k + 1.0) * step, alpha);
+    }
+    // Rounding at the very end of a cycle: the next cycle starts with the fade out.
+    phase(at + period, 1.0)
 }
 
 /// Focused-caret blink/pulse state machine owned by `TextInputState`.
@@ -212,28 +285,40 @@ impl CaretBlink {
                     self.state = BlinkState::Inactive;
                     return Effects::none();
                 }
-                match mode {
+                let shape = match mode {
                     BlinkMode::Hard(timing) => {
                         if !timing.on.is_finite() || !timing.off.is_finite() || timing.on <= 0.0 || timing.off <= 0.0 {
                             self.state = BlinkState::Inactive;
                             return Effects::none();
                         }
-                        match self.state {
-                            BlinkState::Resting { target: prev } if prev == target => Effects::none(),
-                            BlinkState::Visible { target: prev, started, attempt, due }
-                                if prev == target && now + EPS >= started =>
-                            {
-                                self.advance_to(target, started, now, timing, Some((true, attempt, due)))
-                            }
-                            BlinkState::Hidden { target: prev, started, attempt, due }
-                                if prev == target && now + EPS >= started =>
-                            {
-                                self.advance_to(target, started, now, timing, Some((false, attempt, due)))
-                            }
-                            _ => self.start_visible(target, now, timing),
-                        }
+                        Some(BlinkShape::from(timing))
                     }
-                    BlinkMode::Pulse { period } => {
+                    BlinkMode::Cycle(shape) => {
+                        if !shape.valid() {
+                            self.state = BlinkState::Inactive;
+                            return Effects::none();
+                        }
+                        Some(shape)
+                    }
+                    BlinkMode::Pulse { .. } => None,
+                };
+                match (mode, shape) {
+                    (_, Some(shape)) => match self.state {
+                        BlinkState::Resting { target: prev } if prev == target => Effects::none(),
+                        BlinkState::Visible { target: prev, started, attempt, due, shape: s, .. }
+                            if prev == target && s == shape && now + EPS >= started =>
+                        {
+                            self.advance_to(target, started, now, shape, Some((true, attempt, due)))
+                        }
+                        BlinkState::Hidden { target: prev, started, attempt, due, shape: s }
+                            if prev == target && s == shape && now + EPS >= started =>
+                        {
+                            self.advance_to(target, started, now, shape, Some((false, attempt, due)))
+                        }
+                        _ => self.start_visible(target, now, shape),
+                    },
+                    (BlinkMode::Hard(_) | BlinkMode::Cycle(_), None) => Effects::none(),
+                    (BlinkMode::Pulse { period }, None) => {
                         if !period.is_finite() || period <= 0.0 {
                             self.state = BlinkState::Inactive;
                             return Effects::none();
@@ -258,12 +343,14 @@ impl CaretBlink {
                 if !now.is_finite() || !timing.on.is_finite() || !timing.off.is_finite() || timing.on <= 0.0 || timing.off <= 0.0 {
                     return Effects::none();
                 }
+                // `timing` says the platform still allows blinking; the step follows the shape the
+                // caret was observed with (the platform's periods, or the element's cycle).
                 match self.state {
-                    BlinkState::Visible { target, started, attempt: a, due }
-                    | BlinkState::Hidden { target, started, attempt: a, due }
+                    BlinkState::Visible { target, started, attempt: a, due, shape, .. }
+                    | BlinkState::Hidden { target, started, attempt: a, due, shape }
                         if a == attempt && now + EPS >= due =>
                     {
-                        self.advance_to(target, started, now, timing, None)
+                        self.advance_to(target, started, now, shape, None)
                     }
                     _ => Effects::none(),
                 }
@@ -271,10 +358,10 @@ impl CaretBlink {
         }
     }
 
-    fn start_visible(&mut self, target: CaretFingerprint, now: f64, timing: CaretBlinkTiming) -> Effects<BlinkEffect> {
-        let due = (now + timing.on).min(now + IDLE_TIMEOUT_SECS);
+    fn start_visible(&mut self, target: CaretFingerprint, now: f64, shape: BlinkShape) -> Effects<BlinkEffect> {
+        let due = (now + shape.hold).min(now + IDLE_TIMEOUT_SECS);
         let attempt = self.seq.next();
-        self.state = BlinkState::Visible { target, started: now, attempt, due };
+        self.state = BlinkState::Visible { target, started: now, attempt, due, alpha: 1.0, shape };
         Effects::one(BlinkEffect::WakeAt(due))
     }
 
@@ -293,16 +380,16 @@ impl CaretBlink {
         target: CaretFingerprint,
         started: f64,
         now: f64,
-        timing: CaretBlinkTiming,
+        shape: BlinkShape,
         existing: Option<(bool, Attempt, f64)>,
     ) -> Effects<BlinkEffect> {
-        match sample_phase(started, now, timing) {
-            Phase::Visible { due } => {
+        match sample_phase(started, now, shape) {
+            Phase::Visible { due, alpha } => {
                 let attempt = match existing {
                     Some((true, prev_attempt, prev_due)) if (prev_due - due).abs() <= EPS => prev_attempt,
                     _ => self.seq.next(),
                 };
-                self.state = BlinkState::Visible { target, started, attempt, due };
+                self.state = BlinkState::Visible { target, started, attempt, due, alpha, shape };
                 Effects::one(BlinkEffect::WakeAt(due))
             }
             Phase::Hidden { due } => {
@@ -310,7 +397,7 @@ impl CaretBlink {
                     Some((false, prev_attempt, prev_due)) if (prev_due - due).abs() <= EPS => prev_attempt,
                     _ => self.seq.next(),
                 };
-                self.state = BlinkState::Hidden { target, started, attempt, due };
+                self.state = BlinkState::Hidden { target, started, attempt, due, shape };
                 Effects::one(BlinkEffect::WakeAt(due))
             }
             Phase::Resting => {
@@ -334,7 +421,8 @@ impl CaretBlink {
     #[inline]
     pub(crate) fn alpha(&self) -> f32 {
         match self.state {
-            BlinkState::Inactive | BlinkState::Visible { .. } | BlinkState::Resting { .. } => 1.0,
+            BlinkState::Inactive | BlinkState::Resting { .. } => 1.0,
+            BlinkState::Visible { alpha, .. } => alpha,
             BlinkState::Hidden { .. } => 0.0,
             BlinkState::Pulsing { alpha, .. } => alpha,
         }
@@ -352,6 +440,16 @@ impl CaretBlink {
     pub(in crate::runtime) fn pulsing_state(&self) -> Option<(CaretFingerprint, f64, f64)> {
         match self.state {
             BlinkState::Pulsing { target, started, period, .. } => Some((target, started, period)),
+            _ => None,
+        }
+    }
+
+    /// The mode a running hard blink or cycle was observed with, as its shape, for the paint
+    /// fast path to observe it again without restarting it.
+    #[inline]
+    pub(in crate::runtime) fn running_mode(&self) -> Option<BlinkMode> {
+        match self.state {
+            BlinkState::Visible { shape, .. } | BlinkState::Hidden { shape, .. } => Some(BlinkMode::Cycle(shape)),
             _ => None,
         }
     }
@@ -387,14 +485,16 @@ impl CaretBlink {
             return None;
         }
         match self.state {
-            BlinkState::Visible { target: prev, started, .. }
-            | BlinkState::Hidden { target: prev, started, .. }
+            BlinkState::Visible { target: prev, started, shape, .. }
+            | BlinkState::Hidden { target: prev, started, shape, .. }
                 if prev == target
                     && (started - expected_started).abs() <= EPS
                     && now + EPS >= started =>
             {
-                match sample_phase(started, now, timing) {
-                    Phase::Visible { due } => Some((1.0, Some(due))),
+                // `timing` says the platform still allows blinking; the steps follow the shape
+                // the caret was observed with.
+                match sample_phase(started, now, shape) {
+                    Phase::Visible { due, alpha } => Some((alpha, Some(due))),
                     Phase::Hidden { due } => Some((0.0, Some(due))),
                     Phase::Resting => Some((1.0, None)),
                 }
@@ -495,9 +595,9 @@ impl CaretBlink {
         let mut h = rune_motion::Fx::default();
         match self.state {
             BlinkState::Inactive => h.write_u8(0),
-            BlinkState::Visible { target, attempt, .. } => {
+            BlinkState::Visible { target, attempt, alpha, .. } => {
                 h.write_u8(1);
-                (target.node.0, target.anchor, target.focus, target.upstream, target.text_len, target.around_hash, target.extra_hash, attempt).hash(&mut h);
+                (target.node.0, target.anchor, target.focus, target.upstream, target.text_len, target.around_hash, target.extra_hash, attempt, alpha.to_bits()).hash(&mut h);
             }
             BlinkState::Hidden { target, attempt, .. } => {
                 h.write_u8(2);
@@ -551,13 +651,15 @@ impl super::super::RuntimeCore {
         &mut self,
         target: CaretFingerprint,
         allow_blink: bool,
-        pulse: Option<std::time::Duration>,
+        style: Option<crate::CaretStyle>,
     ) -> f32 {
+        let (pulse, cycle) = style.map_or((None, None), |st| (st.pulse, st.cycle));
         let mode = (allow_blink && self.caret_blink_eligible())
             .then_some(self.host.system_caret_blink)
             .flatten()
-            .map(|timing| match pulse {
-                Some(period) if !period.is_zero() => BlinkMode::Pulse { period: period.as_secs_f64() },
+            .map(|timing| match (pulse, cycle) {
+                (Some(period), _) if !period.is_zero() => BlinkMode::Pulse { period: period.as_secs_f64() },
+                (_, Some(cycle)) => BlinkMode::Cycle(BlinkShape::from(cycle)),
                 _ => BlinkMode::Hard(timing),
             });
         let Some(mode) = mode else {
