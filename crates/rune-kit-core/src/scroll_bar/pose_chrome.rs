@@ -71,6 +71,13 @@ impl ScrollChromeDriver for NativeBarChromeDriver {
         });
     }
 
+    fn on_gesture_end(&self, now: f64) {
+        self.bar.lift(now);
+        if let Some((x, _)) = &self.horizontal {
+            x.lift(now);
+        }
+    }
+
     fn project_kept_scroll(&self, at: rune::ScrollPos) -> bool {
         self.bar.project_slot(at);
         if let Some((x, _)) = &self.horizontal {

@@ -94,6 +94,8 @@ pub(super) enum Event {
     Hold,
     /// Nothing holds it any more: it fades, or drops at once where the whole area reveals it.
     LetGo { pressed: bool, revealed: bool, area_reveals: bool, now: f64, hold: Duration, fade_tail: f64 },
+    /// A trackpad gesture ended at `now`: a bar still held up from its last scroll holds from now.
+    Lift { now: f64, hold: Duration, fade_tail: f64 },
 }
 
 /// What a step asks the bar to do.
@@ -169,6 +171,7 @@ pub(super) fn step(state: &mut BarState, event: Event) -> Effects<Effect> {
     match event {
         Event::Follow(f) => follow(state, f),
         Event::Hold => hold(state),
+        Event::Lift { now, hold, fade_tail } => lift(state, now, hold, fade_tail),
         Event::LetGo { pressed, revealed, area_reveals, now, hold, fade_tail } => {
             let BarState::Overlay { phase: prev_phase, glide } = *state else { return Effects::none() };
             if pressed || revealed {
@@ -196,6 +199,27 @@ pub(super) fn step(state: &mut BarState, event: Event) -> Effects<Effect> {
             *state = BarState::Overlay { phase, glide };
             Effects::one(Effect::Opacity(opacity))
         }
+    }
+}
+
+/// The fingers lifted: the hold of a bar still at full opacity from its last scroll starts again
+/// from `now`. A bar already fading, hidden or held by the pointer is left as it is (one held by
+/// the pointer starts the new hold when it is let go).
+fn lift(state: &mut BarState, now: f64, hold: Duration, fade_tail: f64) -> Effects<Effect> {
+    let BarState::Overlay { phase, glide } = *state else { return Effects::none() };
+    let h = hold.as_secs_f64();
+    let fade_tail = if fade_tail.is_finite() { fade_tail.max(0.0) } else { 0.0 };
+    match phase {
+        Phase::Pulsing { hold_until, .. } if now < hold_until => {
+            let phase = Phase::Pulsing { hold_until: now + h, until: now + h + fade_tail };
+            *state = BarState::Overlay { phase, glide };
+            Effects::one(Effect::Opacity(Opacity::Pulse { hold }))
+        }
+        Phase::HeldScrolled { hold_until } if now < hold_until => {
+            *state = BarState::Overlay { phase: Phase::HeldScrolled { hold_until: now + h }, glide };
+            Effects::none()
+        }
+        _ => Effects::none(),
     }
 }
 

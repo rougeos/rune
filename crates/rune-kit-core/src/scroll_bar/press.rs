@@ -4,7 +4,7 @@
 
 use rune::{Phase, PointerEvent, ScrollPos};
 
-use super::{ARROW_STEP, Bar, PAGE_DELAY, PAGE_EVERY, Track, offset_along, thumb_along};
+use super::{ARROW_STEP, Bar, PAGE_DELAY, PAGE_EVERY, Track};
 use crate::grip::Grip;
 
 /// How long the thumb rests before the next move counts as a fine nudge (100 ms).
@@ -12,7 +12,8 @@ use crate::grip::Grip;
 pub(super) const NUDGE_REST: f64 = rune_headless::scroll_bar::NUDGE_REST_SECS;
 
 /// What a press on the bar holds: the thumb, caught `grab` points below its top, the track,
-/// paging toward the pointer (-1 up/start, 1 down/end), or an end arrow stepping one line.
+/// paging toward the pointer (-1 up/start, 1 down/end) with the offset its last page went to
+/// (NaN before one, or where pages land at once), or an end arrow stepping one line.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum BarPress {
     Thumb {
@@ -24,7 +25,7 @@ pub(super) enum BarPress {
         cur_to: f32,
         cur_at: f64,
     },
-    Pages { toward: i32 },
+    Pages { toward: i32, to: f32 },
     Arrow { toward: i32 },
 }
 
@@ -47,8 +48,25 @@ pub(super) fn page_step(visible: f32, pitch: f32) -> Option<f32> {
     rune_headless::scroll_bar::page_step(visible, pitch)
 }
 
-fn scroll_page(target: &str, at: ScrollPos, t: Track, toward: i32, tx: &mut rune::Tx) {
+/// Pages the viewport toward `toward`, from `last` (the offset a gliding page is going to) when
+/// it is further that way than the offset now; returns the offset a gliding page goes to.
+fn scroll_page(target: &str, at: ScrollPos, t: Track, toward: i32, last: f32, tx: &mut rune::Tx) -> f32 {
     let a = t.along();
+    if let Some(less) = t.ov.page_less {
+        // AppKit's page: the viewport less `less`, from where the last page is going.
+        let ahead = last.is_finite() && (last - at.offset[a]) * toward as f32 > 0.0;
+        let from = if ahead { last } else { at.offset[a] };
+        let to = (from + (at.viewport[a] - less).max(1.0) * toward as f32).clamp(0.0, at.max[a]);
+        let (x, y) = if t.x { (to, at.offset[1]) } else { (at.offset[0], to) };
+        match t.ov.page_glide {
+            Some(spring) => {
+                tx.scroll_to_with_hand(target, x, y, spring);
+                return to;
+            }
+            None => tx.scroll_bar_to(target, x, y),
+        }
+        return f32::NAN;
+    }
     // Rows under `track_offset(top, ..)` (such as a sticky header) are not in view; page by the
     // visible span below `top` so a page does not jump past unseen rows.
     let visible = (at.viewport[a] - t.top).max(0.0);
@@ -64,6 +82,7 @@ fn scroll_page(target: &str, at: ScrollPos, t: Track, toward: i32, tx: &mut rune
     } else {
         tx.scroll_bar_page(target, toward);
     }
+    f32::NAN
 }
 
 fn scroll_step(target: &str, at: ScrollPos, x: bool, toward: i32, tx: &mut rune::Tx) {
@@ -123,7 +142,7 @@ impl Bar {
         let strip_len = len + 2.0 * t.arrow;
         let a = t.along();
         let min_thumb = t.min_thumb_for(len);
-        let (top, h) = thumb_along(at, len, min_thumb, a, t.pixels);
+        let (top, h) = t.thumb_at(at, len, min_thumb);
         // Down a vertical bar, or along a horizontal one from its start, its right edge right to
         // left.
         let along = match (t.thumb_only, t.x, self.rtl()) {
@@ -173,7 +192,7 @@ impl Bar {
                         d.press_mods().alt
                     };
                     if !on_thumb && jumps == jump_mod {
-                        BarPress::Pages { toward: if y < top { -1 } else { 1 } }
+                        BarPress::Pages { toward: if y < top { -1 } else { 1 }, to: f32::NAN }
                     } else {
                         let (grab, to) = if on_thumb {
                             let travel = len - h;
@@ -185,7 +204,7 @@ impl Bar {
                             (y - exact_top, at.offset[a])
                         } else {
                             let grab = h / 2.0;
-                            let to = offset_along(at, len, y - grab, min_thumb, a, t.pixels);
+                            let to = t.offset_at_thumb(at, len, y - grab, min_thumb);
                             jump_to = Some(to);
                             (grab, to)
                         };
@@ -196,8 +215,9 @@ impl Bar {
                 self.hold();
                 self.widen();
                 match press {
-                    BarPress::Pages { toward } => {
-                        scroll_page(target, at, t, toward, tx);
+                    BarPress::Pages { toward, to } => {
+                        let to = scroll_page(target, at, t, toward, to, tx);
+                        self.step(|g| g.hold(BarPress::Pages { toward, to }));
                         tx.drag_repeat_after(PAGE_DELAY);
                     }
                     BarPress::Arrow { toward } => {
@@ -220,7 +240,7 @@ impl Bar {
                 let mut target_offset = None;
                 let press = self.step(|g| match g.moved(d.window_point()) {
                     Some(BarPress::Thumb { grab, prev_to, prev_at, cur_to, cur_at }) => {
-                        let to = offset_along(at, len, y - *grab, min_thumb, a, t.pixels);
+                        let to = t.offset_at_thumb(at, len, y - *grab, min_thumb);
                         if t.row_pitch <= 0.0 {
                             *prev_to = to;
                             *prev_at = now;
@@ -255,10 +275,19 @@ impl Bar {
                         }
                     }
                     // Paging goes on while held, until the thumb reaches the pointer.
-                    Some(BarPress::Pages { toward }) if tx.drag_repeat() => {
+                    Some(BarPress::Pages { toward, to }) if tx.drag_repeat() => {
                         tx.drag_repeat_after(PAGE_EVERY);
+                        // Where the thumb is going, when a page glides there.
+                        let (top, h) = if to.is_finite() {
+                            let mut going = at;
+                            going.offset[a] = to;
+                            t.thumb_at(going, len, min_thumb)
+                        } else {
+                            (top, h)
+                        };
                         if (toward < 0 && y < top) || (toward > 0 && y > top + h) {
-                            scroll_page(target, at, t, toward, tx);
+                            let to = scroll_page(target, at, t, toward, to, tx);
+                            self.step(|g| g.hold(BarPress::Pages { toward, to }));
                         }
                     }
                     // Line stepping repeats while held over the arrow button.

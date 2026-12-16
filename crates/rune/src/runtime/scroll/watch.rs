@@ -113,6 +113,19 @@ impl RuntimeCore {
         changed
     }
 
+    /// A trackpad gesture ended at `now`: tells each mounted viewport's scroll chrome, which
+    /// may hold its bar from this last event rather than from the last frame that moved.
+    pub(in crate::runtime) fn tell_chrome_gesture_end(&mut self, now: f64) {
+        let lists = self.node_lists();
+        for &i in &lists.on_scroll_offset {
+            let n = &self.tree.nodes[i];
+            if n.hidden() { continue; }
+            if let Some(driver) = n.cold.get().and_then(|c| c.rare.get()).and_then(|r| r.scroll_chrome.as_ref()) {
+                driver.on_gesture_end(now);
+            }
+        }
+    }
+
     /// Calls each viewport's `on_scroll_offset` (and declarative `scroll_chrome`) whose offset or
     /// extent moved, that is new, or whose handler/driver is; true when it called any.
     pub(in crate::runtime) fn tell_scroll_offsets(&mut self, instant: bool) -> bool {

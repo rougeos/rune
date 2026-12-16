@@ -308,7 +308,7 @@ fn build_track(
         .live_opacity(bar.opacity.smooth_with(style.track.enter).rest_with(style.track.leave))
         .a11y_hidden()
         .wheel_scrolls(follows);
-    if style.track.groove && (style.track_fill.is_some() || style.track_hover.is_some()) {
+    if style.track.ov.groove && (style.track_fill.is_some() || style.track_hover.is_some()) {
         track = track.child(
             el().key("track-groove")
                 .absolute(0.0, 0.0)
@@ -460,6 +460,8 @@ mod motion_tests;
 mod pitch_tests;
 #[cfg(test)]
 mod pose_chrome_tests;
+#[cfg(test)]
+mod overlay_tests;
 #[cfg(test)]
 mod strip_tests;
 #[cfg(test)]

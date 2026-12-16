@@ -159,9 +159,8 @@ pub(super) struct Track {
     pub(super) targeted: bool,
     /// Only scrolling shows the bar; the pointer holds it up only over its shown thumb.
     pub(super) scroll_only: bool,
-    /// `scroll_only_strip` and `track_groove` (overlay.rs).
-    pub(super) strip_holds: bool,
-    pub(super) groove: bool,
+    /// The opt-in AppKit overlay settings (overlay.rs).
+    pub(super) ov: super::overlay::Overlay,
     /// How much further down than the viewport's top the track starts, and how far in from the
     /// viewport's end edge its strip ends: a thumb in a column's gutter under a sticky header.
     pub(super) top: f32,
@@ -197,8 +196,7 @@ pub(super) const KIT_TRACK: Track = Track {
     area_reveals: false,
     targeted: false,
     scroll_only: false,
-    strip_holds: false,
-    groove: false,
+    ov: super::overlay::Overlay::NONE,
     top: 0.0,
     end: 0.0,
     hold: HOLD,

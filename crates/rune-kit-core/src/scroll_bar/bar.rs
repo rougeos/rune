@@ -400,13 +400,7 @@ impl Bar {
         let (len, shows) = self.track_len(at);
         let strip_len = if shows { len + 2.0 * style.track.arrow } else { 0.0 };
         let track_len = len.max(0.0);
-        let (top, h) = style.track.pill(thumb_along(
-            at,
-            track_len,
-            style.track.min_thumb_for(track_len),
-            style.track.along(),
-            style.track.pixels,
-        ));
+        let (top, h) = style.track.pill(style.track.thumb_at(at, track_len, style.track.min_thumb_for(track_len)));
         let h = if shows { h } else { 0.0 };
         let (start_r, end_r) = self.arrow_rects(strip_len, shows);
         let track_r = self.track_rect(at, strip_len);
@@ -458,9 +452,20 @@ impl Bar {
             revealed: self.revealed(),
             area_reveals: t.area_reveals,
             now: self.last_now.get(),
-            hold: t.effective_hold(),
+            hold: t.ov.leave_hold.unwrap_or_else(|| t.effective_hold()),
             fade_tail: t.fade_tail(),
         });
+    }
+
+    /// A trackpad gesture over the viewport ended (the fingers lifted) at `now`: under
+    /// [`ScrollBarStyle::hold_from_lift`] a bar still held up from its last scroll holds from now.
+    pub(super) fn lift(&self, now: f64) {
+        let t = self.style().track;
+        if !t.ov.lift_holds {
+            return;
+        }
+        self.last_now.set(now);
+        self.visibility(BarEvent::Lift { now, hold: t.effective_hold(), fade_tail: t.fade_tail() });
     }
 
     /// Steps what the bar shows, carrying out the step's effects: says whether the thumb glides
@@ -601,7 +606,7 @@ impl Bar {
         let p = p.map(|p| (if self.rtl() { at.viewport[0] - p.x } else { p.x }, p.y));
         let p = p.map(|(x, y)| if t.x { (y, x) } else { (x, y) });
         let track_len = len.max(0.0);
-        let (top, h) = thumb_along(at, track_len, t.min_thumb_for(track_len), a, t.pixels);
+        let (top, h) = t.thumb_at(at, track_len, t.min_thumb_for(track_len));
         let in_strip = |across: f32, along: f32| {
             (bar_end - track..=bar_end).contains(&across) && (lo..=lo + strip_len).contains(&along)
         };
@@ -630,7 +635,7 @@ impl Bar {
         let near = shows
             && p.is_some_and(|(across, along)| match (t.targeted || t.scroll_only, t.area_reveals) {
                 // A scroll-only thumb holds while the pointer is on it as it shows.
-                _ if t.scroll_only && t.strip_holds => in_strip(across, along) && (self.reach.get().near() || seen),
+                _ if t.scroll_only && t.ov.strip_holds => in_strip(across, along) && (self.reach.get().near() || seen),
                 _ if t.scroll_only => on_thumb((across, along)) && (self.reach.get().near() || seen),
                 (true, _) => on_thumb((across, along)),
                 (false, true) => (0.0..=w + gutter).contains(&across) && (0.0..=h_all).contains(&along),
@@ -640,7 +645,7 @@ impl Bar {
             });
         let arrow_hover = if near || seen { p.map_or(ArrowHit::None, hit_arrow) } else { ArrowHit::None };
         // A strip-holding bar widens with the pointer anywhere on its strip, as on its thumb.
-        let on_thumb = p.is_some_and(|q| if t.scroll_only && t.strip_holds { in_strip(q.0, q.1) } else { on_thumb(q) });
+        let on_thumb = p.is_some_and(|q| if t.scroll_only && t.ov.strip_holds { in_strip(q.0, q.1) } else { on_thumb(q) });
         let over_track = shows && (near || seen) && p.is_some_and(|(across, along)| in_strip(across, along));
         // The thumb's width and colours don't decide whether the bar is revealed, so they follow
         // the pointer inside the reveal.
@@ -725,7 +730,7 @@ impl Bar {
     fn pill_at(&self, at: ScrollPos, len: f32, shows: bool) -> (f32, f32) {
         let t = self.style().track;
         let track_len = len.max(0.0);
-        let (top, h) = t.pill(thumb_along(at, track_len, t.min_thumb_for(track_len), t.along(), t.pixels));
+        let (top, h) = t.pill(t.thumb_at(at, track_len, t.min_thumb_for(track_len)));
         (top, if shows { h } else { 0.0 })
     }
 
@@ -766,7 +771,7 @@ impl Bar {
             pressed: self.pressed(),
             revealed: self.revealed(),
             now,
-            hold: t.effective_hold(),
+            hold: t.hold_after(at.source),
             fade_tail: t.fade_tail(),
         }));
         self.place_slot(top, h, glides, cut);
