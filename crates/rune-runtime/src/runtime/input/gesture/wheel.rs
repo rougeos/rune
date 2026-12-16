@@ -583,7 +583,7 @@ impl RuntimeCore {
             if ev.cancelled {
                 self.trackpad_lost();
             } else {
-                self.trackpad_ended(self.now_clock());
+                self.trackpad_ended(self.input_clock());
             }
         }
     }
