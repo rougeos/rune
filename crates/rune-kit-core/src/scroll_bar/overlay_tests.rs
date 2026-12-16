@@ -134,3 +134,22 @@ fn whole_points_floor_the_length_and_round_the_place() {
     let exact = ScrollBarStyle::neutral(false).track;
     assert!((exact.thumb_at(at(0.0), 594.0, 26.0).1 - 594.0 * 600.0 / 8400.0).abs() < 1e-3);
 }
+
+#[test]
+fn stretched_past_an_end_the_thumb_shrinks_pinned_to_that_end() {
+    // AppKit's knob, measured on a 600 point list (track 586.5): 728 of content stretched 60 at
+    // the top is 435 long at the top; 12,012 stretched 84 at the bottom stops at the least, 26.
+    let t = ScrollBarStyle::neutral(false).whole_points().shrink_past_ends().track;
+    let at = |offset: f32, content: f32| {
+        let mut p = rune::ScrollPos::default();
+        (p.offset, p.max, p.viewport, p.drawn) = ([0.0, offset], [0.0, content - 600.0], [400.0, 600.0], [400.0, 600.0]);
+        p
+    };
+    assert_eq!(t.thumb_at(at(0.0, 728.0), 586.5, 26.0), (0.0, 483.0));
+    assert_eq!(t.thumb_at(at(-60.0, 728.0), 586.5, 26.0), (0.0, 435.0));
+    assert_eq!(t.thumb_at(at(128.0 + 83.0, 728.0), 586.5, 26.0), (586.5 - 416.0, 416.0));
+    assert_eq!(t.thumb_at(at(11412.0 + 84.0, 12012.0), 586.5, 26.0), (586.5 - 26.0, 26.0));
+    // Without it, the thumb keeps its length past an end.
+    let keep = ScrollBarStyle::neutral(false).whole_points().track;
+    assert_eq!(keep.thumb_at(at(-60.0, 728.0), 586.5, 26.0), (0.0, 483.0));
+}

@@ -30,6 +30,8 @@ pub(super) struct Overlay {
     pub(super) page_glide: Option<Spring>,
     /// The thumb's length floored to whole points and its place rounded to them.
     pub(super) whole_points: bool,
+    /// Stretched past an end, the thumb shrinks by the share the stretch hides, pinned to that end.
+    pub(super) shrink_past_ends: bool,
 }
 
 impl Overlay {
@@ -42,6 +44,7 @@ impl Overlay {
         page_less: None,
         page_glide: None,
         whole_points: false,
+        shrink_past_ends: false,
     };
 }
 
@@ -55,10 +58,26 @@ impl Track {
         if !self.ov.whole_points {
             return super::bar::thumb_along(at, len, min, a, self.pixels);
         }
-        let (shown, max) = (at.viewport[a], at.max[a]);
+        let (shown, max, off) = (at.viewport[a], at.max[a], at.offset[a]);
+        // Stretched past an end (an offset before the start or after the end), the stretch's
+        // points of the viewport show no content.
+        let past = if !self.ov.shrink_past_ends {
+            0.0
+        } else if off < 0.0 {
+            -off
+        } else {
+            (off - max.max(0.0)).max(0.0)
+        };
         // A hair over the floor so a share that is a whole number in exact arithmetic stays one.
-        let l = (len * shown / (shown + max).max(1.0) + 1e-3).floor().max(min.round()).min(len.max(0.0));
-        let top = if max > 0.0 { ((len - l) * (at.offset[a] / max).clamp(0.0, 1.0)).round() } else { 0.0 };
+        let l = (len * (shown - past).max(0.0) / (shown + max).max(1.0) + 1e-3).floor().max(min.round()).min(len.max(0.0));
+        let top = if past > 0.0 {
+            // Pinned to the end it is stretched past.
+            if off < 0.0 { 0.0 } else { len - l }
+        } else if max > 0.0 {
+            ((len - l) * (off / max).clamp(0.0, 1.0)).round()
+        } else {
+            0.0
+        };
         (top, l)
     }
 
@@ -69,7 +88,10 @@ impl Track {
         if !self.ov.whole_points {
             return super::bar::offset_along(at, len, top, min, a, self.pixels);
         }
-        let travel = len - self.thumb_at(at, len, min).1;
+        // The thumb's travel at its length in place, not shrunk past an end.
+        let mut inside = at;
+        inside.offset[a] = at.offset[a].clamp(0.0, at.max[a].max(0.0));
+        let travel = len - self.thumb_at(inside, len, min).1;
         if travel <= 0.0 {
             return at.offset[a];
         }
@@ -166,6 +188,15 @@ impl ScrollBarStyle {
     /// visible share of the track floored to a point, its place rounded to one.
     pub fn whole_points(mut self) -> Self {
         self.track.ov.whole_points = true;
+        self
+    }
+
+    /// With [`Self::whole_points`], a list stretched past an end shrinks its thumb as AppKit's
+    /// knob does: by the share of the viewport the stretch leaves empty (its length the track
+    /// times what content still shows over the content's length, floored, never under the least
+    /// length), held against the end it is stretched past, while pulled and while it springs back.
+    pub fn shrink_past_ends(mut self) -> Self {
+        self.track.ov.shrink_past_ends = true;
         self
     }
 }
