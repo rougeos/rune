@@ -20,6 +20,11 @@ pub trait ScrollChromeDriver: 'static {
     /// reveal, or observer event. Returns whether live geometry was published.
     fn project_kept_scroll(&self, _at: crate::ScrollPos) -> bool { false }
 
+    /// A trackpad gesture ended at `now` (the fingers lifted, or the system cancelled it): the
+    /// last event of a scroll that may have stopped moving the content earlier. Does nothing
+    /// unless the driver keeps time from a gesture's last event.
+    fn on_gesture_end(&self, _now: f64) {}
+
     /// Static vertical thumb projection metrics `(min_thumb_pt, device_pixels, clear_border_pt)`.
     fn vertical_thumb_metrics(&self, _now: f64) -> Option<(f32, f32, f32)> {
         None

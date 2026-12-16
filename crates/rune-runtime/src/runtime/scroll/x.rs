@@ -587,6 +587,7 @@ impl RuntimeCore {
     fn finish_wheel(&mut self, cancelled: bool) {
         let now = self.now_clock();
         self.scroll.wheel_ended_at(now, cancelled);
+        self.tell_chrome_gesture_end(now);
         self.finish_phased_wheel_snaps();
         if (self.scroll.trackpad_momentum() || self.scroll.trackpad_state().is_active()) && !self.wheel_queued(None) {
             if cancelled {
