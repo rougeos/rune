@@ -35,6 +35,11 @@ pub trait ScrollChromeDriver: 'static {
     /// reveal, or observer event. Returns whether live geometry was published.
     fn project_kept_scroll(&self, _at: crate::ScrollPos) -> bool { false }
 
+    /// A trackpad gesture ended at `now` (the fingers lifted, or the system cancelled it): the
+    /// last event of a scroll that may have stopped moving the content earlier. Does nothing
+    /// unless the driver keeps time from a gesture's last event.
+    fn on_gesture_end(&self, _now: f64) {}
+
     /// Snapshots certified vertical native scrollbar parameters if eligible for `PoseOnly` at `now`
     /// (`None` if hidden with no slot, pulsing, gliding, pressed, or non-native).
     fn snapshot_vertical_native(&self, now: f64) -> Option<VerticalNativeBarSnapshot>;

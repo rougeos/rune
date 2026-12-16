@@ -575,6 +575,7 @@ impl RuntimeCore {
     fn finish_wheel(&mut self, cancelled: bool) {
         let now = self.now_clock();
         self.scroll.wheel_ended_at(now, cancelled);
+        self.tell_chrome_gesture_end(now);
         if self.paint.has_active_retained_layers() {
             self.finish_retained_pose_wheel_burst();
         }
