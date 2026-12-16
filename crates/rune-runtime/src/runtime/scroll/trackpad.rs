@@ -621,7 +621,9 @@ impl RuntimeCore {
             return;
         }
         self.wheel_input_begins();
-        let now = self.now_clock();
+        // The event's own time (on macOS the NSEvent's), not when the main thread got to it:
+        // events queued behind a frame would otherwise share a time and skew the release velocity.
+        let now = self.input_clock();
         let live_id = |rt: &Self, id: NodeId, h: bool| {
             rt.tree.slot_of_id(id).is_some_and(|i| rt.is_wheel_scroll_viewport(i, h))
         };

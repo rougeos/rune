@@ -413,7 +413,7 @@ impl RuntimeCore {
         };
         if synth_trackpad {
             if ev.phase == crate::GesturePhase::Began && self.scroll.trackpad_state().is_pan_idle() {
-                self.trackpad_began_synth(self.now_clock());
+                self.trackpad_began_synth(self.input_clock());
             }
             if apply_delta {
                 if self.reduced_motion || self.settled {
@@ -429,7 +429,7 @@ impl RuntimeCore {
                 }
             }
             if ev.phase == crate::GesturePhase::Ended {
-                if ev.cancelled { self.trackpad_lost_synth(); } else { self.trackpad_ended_synth(self.now_clock()); }
+                if ev.cancelled { self.trackpad_lost_synth(); } else { self.trackpad_ended_synth(self.input_clock()); }
             } else if let Some((ended_at, cancelled)) = deferred_end {
                 if cancelled { self.trackpad_lost_synth(); } else { self.trackpad_ended_synth(ended_at); }
             }
@@ -570,7 +570,7 @@ impl RuntimeCore {
         let pending = self.wheel_pending();
         self.scroll.wheel_began_at(now, queued, pending, explicit_momentum);
         if self.scroll.trackpad_momentum() || (self.scroll.physics.has_active() && !self.scroll.wheel_momentum()) {
-            self.trackpad_began(now);
+            self.trackpad_began(self.input_clock());
         }
     }
 
@@ -593,7 +593,7 @@ impl RuntimeCore {
             if cancelled {
                 self.trackpad_lost();
             } else {
-                self.trackpad_ended(now);
+                self.trackpad_ended(self.input_clock());
             }
         }
     }
