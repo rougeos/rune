@@ -1,0 +1,1 @@
+- Add `ScrollBarStyle::track_ends(start, end)`, opt-in: the track leaves `start` more points at its start and `end` more at its end than `track_inset`, as a scroll indicator inset does; the thumb runs, is sized and shrinks past an end on the track between them, the strip's press area moves with it, and a track press still pages by the viewport. Every preset keeps its track.

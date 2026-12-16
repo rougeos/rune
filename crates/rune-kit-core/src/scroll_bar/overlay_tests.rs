@@ -153,3 +153,22 @@ fn stretched_past_an_end_the_thumb_shrinks_pinned_to_that_end() {
     let keep = ScrollBarStyle::neutral(false).whole_points().track;
     assert_eq!(keep.thumb_at(at(-60.0, 728.0), 586.5, 26.0), (0.0, 483.0));
 }
+
+#[test]
+fn track_ends_inset_the_track_at_each_end_and_keep_the_page() {
+    // A 600 point list of 8,400 under a 52 point bar, clearing 7.5 at its rounded bottom.
+    let t = ScrollBarStyle::neutral(false).whole_points().shrink_past_ends().track_inset(3.0).track_ends(52.0, 7.5).track;
+    let mut at = rune::ScrollPos::default();
+    (at.offset, at.max, at.viewport, at.drawn) = ([0.0, 0.0], [0.0, 7800.0], [400.0, 600.0], [400.0, 600.0]);
+    let (len, shows) = super::bar::track_len_with(at, &t, 0.0);
+    assert!(shows);
+    assert_eq!(len, 600.0 - 52.0 - 7.5 - 6.0);
+    assert_eq!(t.start(), 52.0);
+    // The thumb sized on the inset track; stretched past the end it stays on it.
+    assert_eq!(t.thumb_at(at, len, 26.0), (0.0, (len * 600.0 / 8400.0 + 1e-3).floor()));
+    at.offset[1] = 7800.0 + 100.0;
+    let (top, l) = t.thumb_at(at, len, 26.0);
+    assert_eq!(top + l, len, "pinned to the inset end");
+    // Off by default.
+    assert_eq!(ScrollBarStyle::neutral(false).track.start(), 0.0);
+}

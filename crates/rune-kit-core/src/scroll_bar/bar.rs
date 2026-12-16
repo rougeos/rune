@@ -211,9 +211,9 @@ pub(super) fn offset_along(at: ScrollPos, track: f32, top: f32, min: f32, a: usi
 /// The thumb track's length for a viewport at `at` leaving `|corner|` points clear at its far
 /// (`corner > 0`) or start (`corner < 0`) end, and whether a bar shows on it at all.
 pub(super) fn track_len_with(at: ScrollPos, t: &Track, corner: f32) -> (f32, bool) {
-    let (a, c) = (t.along(), corner.abs());
-    let len = at.viewport[a] - t.top - 2.0 * t.inset - c - 2.0 * t.arrow;
-    rune_headless::scroll_bar::track_length(at.viewport[a], at.max[a], t.top, t.inset, c, t.arrow, t.min_thumb_for(len))
+    let (a, c) = (t.along(), corner.abs() + t.ov.ends[1]);
+    let len = at.viewport[a] - t.start() - 2.0 * t.inset - c - 2.0 * t.arrow;
+    rune_headless::scroll_bar::track_length(at.viewport[a], at.max[a], t.start(), t.inset, c, t.arrow, t.min_thumb_for(len))
 }
 
 /// Signed corner clearance `(vertical, horizontal)` when both bars on an [`El::scroll_xy`]
@@ -303,7 +303,7 @@ impl Bar {
             let across = at.viewport[1 - a] - t.end;
             if t.gutter { across } else { across - style.strip() }
         };
-        let along = t.top + t.inset + (-self.corner.get()).max(0.0);
+        let along = t.start() + t.inset + (-self.corner.get()).max(0.0);
         self.flowed(turned(&t, [from, along, style.strip(), len]), at.viewport[0])
     }
 
@@ -609,7 +609,7 @@ impl Bar {
             (hi_a - track, hi_a)
         };
         // Where the strip starts down the viewport.
-        let lo = t.top + t.inset + (-self.corner.get()).max(0.0);
+        let lo = t.start() + t.inset + (-self.corner.get()).max(0.0);
         // Measured from the viewport's start edge, its right when it runs right to left.
         let p = p.map(|p| (if self.rtl() { at.viewport[0] - p.x } else { p.x }, p.y));
         let p = p.map(|(x, y)| if t.x { (y, x) } else { (x, y) });
