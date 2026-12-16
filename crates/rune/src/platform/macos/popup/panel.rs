@@ -122,13 +122,19 @@ pub(super) struct NativePopupPanel {
     view: Retained<NSView>,
     frame: AppKitRect,
     passive: bool,
+    native_shadow: bool,
 }
 
 impl NativePopupPanel {
     /// Creates a hidden borderless non-activating `NSPanel` configured for crisp Retina GPU
     /// rendering with zero focus or app-activation steal.
     #[allow(unsafe_code)]
-    pub(super) fn new(mtm: MainThreadMarker, frame: AppKitRect, passive: bool) -> Option<Self> {
+    pub(super) fn new(
+        mtm: MainThreadMarker,
+        frame: AppKitRect,
+        passive: bool,
+        native_shadow: bool,
+    ) -> Option<Self> {
         let ns_frame = appkit_rect_to_ns(frame);
         let style = NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel;
         // SAFETY: `mtm` proves AppKit main-thread execution; `RunePopupPanel` inherits from
@@ -163,7 +169,7 @@ impl NativePopupPanel {
         panel.setFloatingPanel(true);
         panel.setBecomesKeyOnlyIfNeeded(true);
         panel.setHidesOnDeactivate(true);
-        panel.setHasShadow(true);
+        panel.setHasShadow(native_shadow);
         panel.setOpaque(false);
         panel.setBackgroundColor(Some(&NSColor::clearColor()));
         panel.setIgnoresMouseEvents(passive);
@@ -190,6 +196,7 @@ impl NativePopupPanel {
             view,
             frame,
             passive,
+            native_shadow,
         })
     }
 
@@ -220,11 +227,13 @@ impl NativePopupPanel {
             parent.addChildWindow_ordered(&self.panel, NSWindowOrderingMode::Above);
         }
         self.panel.orderFront(None);
-        self.panel.invalidateShadow();
+        if self.native_shadow {
+            self.panel.invalidateShadow();
+        }
     }
 
     /// Moves and/or resizes the panel atomically in AppKit screen coordinates and refreshes the
-    /// WindowServer drop shadow to match the new bounds.
+    /// WindowServer drop shadow to match the new bounds when `native_shadow` is enabled.
     pub(super) fn set_frame(&mut self, frame: AppKitRect) {
         if self.frame == frame {
             return;
@@ -234,7 +243,9 @@ impl NativePopupPanel {
         self.panel.setFrame_display(ns_rect, false);
         self.view
             .setFrame(NSRect::new(NSPoint::new(0.0, 0.0), ns_rect.size));
-        self.panel.invalidateShadow();
+        if self.native_shadow {
+            self.panel.invalidateShadow();
+        }
     }
 
     /// Detaches this panel from `parent` via `removeChildWindow:`.

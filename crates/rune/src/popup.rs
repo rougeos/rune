@@ -82,9 +82,10 @@ pub use placement::{PopupPlacement, ResolvedPopupPlacement, sanitize_scale_facto
 pub use retry::{
     FrameRetryState, INITIAL_FRAME_RETRY_SECS, MAX_FRAME_RETRY_ATTEMPTS, MAX_FRAME_RETRY_SECS,
 };
-pub(crate) use types::AxisSide;
+pub(crate) use types::{AxisSide, sanitize_shadow_insets};
 pub use types::{
-    MAX_NOTIFICATIONS_PER_HOST, MAX_POPUP_DEPTH, MAX_POPUPS_PER_HOST, PopupAnchorEdge,
+    MAX_NOTIFICATIONS_PER_HOST, MAX_POPUP_DEPTH, MAX_POPUP_SHADOW_INSETS, MAX_POPUPS_PER_HOST,
+    PopupAnchorEdge,
     PopupAnchorRect, PopupConstraintAdjustment, PopupDismissReason, PopupFallbackReason,
     PopupGrabPolicy, PopupGravity, PopupHandle, PopupId, PopupInputKind, PopupNotification,
     PopupOutcome, PopupParent, PopupSerial, PopupSpec,
