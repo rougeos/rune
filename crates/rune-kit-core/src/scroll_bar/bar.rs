@@ -209,11 +209,12 @@ pub(super) fn offset_along(at: ScrollPos, track: f32, top: f32, min: f32, a: usi
 /// (excluding any end arrow buttons), and whether a bar shows on it at all.
 pub(super) fn track_len_with(at: ScrollPos, t: &Track, corner: f32) -> (f32, bool) {
     let a = t.along();
-    let len = at.viewport[a] - t.top - 2.0 * t.inset - corner - 2.0 * t.arrow;
+    let corner = corner + t.ov.ends[1];
+    let len = at.viewport[a] - t.start() - 2.0 * t.inset - corner - 2.0 * t.arrow;
     rune_headless::scroll_bar::track_length(
         at.viewport[a],
         at.max[a],
-        t.top,
+        t.start(),
         t.inset,
         corner,
         t.arrow,
@@ -304,7 +305,7 @@ impl Bar {
         let a = t.along();
         let across = at.viewport[1 - a] - t.end;
         let from = if t.gutter { across } else { across - style.strip() };
-        self.flowed(turned(&t, [from, t.top + t.inset, style.strip(), len]), at.viewport[0])
+        self.flowed(turned(&t, [from, t.start() + t.inset, style.strip(), len]), at.viewport[0])
     }
 
     pub(super) fn thumb_pressed(&self) -> bool {
@@ -601,7 +602,7 @@ impl Bar {
         let track = style.strip();
         let bar_end = w + gutter - t.end;
         // Where the strip starts down the viewport.
-        let lo = t.top + t.inset;
+        let lo = t.start() + t.inset;
         // Measured from the viewport's start edge, its right when it runs right to left.
         let p = p.map(|p| (if self.rtl() { at.viewport[0] - p.x } else { p.x }, p.y));
         let p = p.map(|(x, y)| if t.x { (y, x) } else { (x, y) });
