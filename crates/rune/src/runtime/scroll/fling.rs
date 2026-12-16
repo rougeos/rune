@@ -144,8 +144,8 @@ pub(in crate::runtime) fn step_elastic_coast(
                 }
             }
             CoastBrake::Touch => {
-                let decay = (-SCROLL_DECAY * dt).exp();
-                let next = before + f64::from(v * (1.0 - decay) / SCROLL_DECAY);
+                let decay = (-crate::scroll_physics::scroll_decay() * dt).exp();
+                let next = before + f64::from(v * (1.0 - decay) / crate::scroll_physics::scroll_decay());
                 (next, v * decay)
             }
         };

@@ -1,0 +1,82 @@
+//! Tunable physics of touch and trackpad scrolling: the elastic stretch past a scroll viewport's
+//! ends, the return to the edge, and the momentum deceleration after a fling.
+//!
+//! The defaults are Rune's own (an iOS-like feel). [`ScrollPhysics::APPKIT`] is the classic macOS
+//! model published in WebKit's `ScrollAnimatorMac.mm` (2011): a stretch proportional to the
+//! overscrolled distance, and a return of the form `(x0 + a * v0 * t) * exp(-k * t)` that starts
+//! moving at once and never overshoots the edge. The setting is process-wide and applies on every
+//! platform, so a host can give its apps the same feel everywhere.
+
+use std::sync::RwLock;
+
+/// Scroll physics shared by touch pans, phased trackpad pans and their momentum.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct ScrollPhysics {
+    /// Fraction of the overscrolled distance shown while a finger drags past an edge, near the edge.
+    pub rubber_coeff: f64,
+    /// Asymptote (points) of the stretch for long pulls; `f64::INFINITY` makes the stretch linear.
+    pub rubber_dim: f64,
+    /// Rate (1/s) of the return to the edge (a critically damped spring of this angular frequency).
+    pub rebound_rate: f64,
+    /// Fraction of the scrolling velocity carried into the stretch when momentum crosses an edge.
+    pub rebound_carry: f32,
+    /// Start the return at speed `rebound_rate * stretch` instead of from rest, as AppKit does.
+    pub rebound_kick: bool,
+    /// Exponential momentum deceleration rate (1/s): the speed falls by `exp(-decay * t)`.
+    pub momentum_decay: f32,
+}
+
+impl ScrollPhysics {
+    /// Rune's own physics.
+    pub const RUNE: Self = Self {
+        rubber_coeff: 0.55,
+        rubber_dim: 300.0,
+        rebound_rate: 14.0,
+        rebound_carry: 1.0,
+        rebound_kick: false,
+        momentum_decay: 2.002,
+    };
+
+    /// The classic AppKit model with WebKit's published constants (`rubberbandStiffness` 20,
+    /// `rubberbandAmplitude` 0.31, `rubberbandPeriod` 1.6: stretch = overscroll / 20, return rate
+    /// 20 / 1.6 = 12.5 per second). Momentum decay is not part of that model; 3.6 per second
+    /// matches WebKit's published estimate of a flick's travel (16.7 per-frame deltas at 60 Hz).
+    pub const APPKIT: Self = Self {
+        rubber_coeff: 1.0 / 20.0,
+        rubber_dim: f64::INFINITY,
+        rebound_rate: 12.5,
+        rebound_carry: 0.31,
+        rebound_kick: true,
+        momentum_decay: 3.6,
+    };
+
+    /// Whether momentum crossing an edge needs the split-frame entry (any non-Rune rebound shape).
+    pub(crate) fn shaped_entry(&self) -> bool {
+        self.rebound_kick || self.rebound_carry != 1.0
+    }
+}
+
+impl Default for ScrollPhysics {
+    fn default() -> Self {
+        Self::RUNE
+    }
+}
+
+static PHYSICS: RwLock<ScrollPhysics> = RwLock::new(ScrollPhysics::RUNE);
+
+/// Sets the scroll physics for every window and runtime in the process.
+pub fn set_scroll_physics(physics: ScrollPhysics) {
+    *PHYSICS.write().unwrap_or_else(|e| e.into_inner()) = physics;
+}
+
+/// The scroll physics in effect.
+pub fn scroll_physics() -> ScrollPhysics {
+    *PHYSICS.read().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The momentum deceleration rate in effect (1/s).
+#[inline]
+pub(crate) fn scroll_decay() -> f32 {
+    scroll_physics().momentum_decay
+}

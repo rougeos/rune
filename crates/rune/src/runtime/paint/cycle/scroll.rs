@@ -534,8 +534,8 @@ impl RuntimeCore {
                         y_moving = true;
                     }
                     scroll_mode::ScrollMode::Momentum { v: vel, .. } if vel.abs() > 1.0 => {
-                        let decay = (-SCROLL_DECAY * step_dt).exp();
-                        next_offset += f64::from(vel * (1.0 - decay) / SCROLL_DECAY);
+                        let decay = (-crate::scroll_physics::scroll_decay() * step_dt).exp();
+                        next_offset += f64::from(vel * (1.0 - decay) / crate::scroll_physics::scroll_decay());
                         if next_offset <= 0.0 || next_offset >= st.max { return Err("motion: a scroll"); }
                         next_mode = next_mode.to_momentum(vel * decay);
                         if (next_offset - before).abs() > 1e-6 { source_y = Some(crate::ScrollSource::Momentum); }

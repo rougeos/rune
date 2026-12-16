@@ -112,7 +112,7 @@ pub(in crate::runtime::scroll) fn fling_distance_to(v: f32, stop_vel: f32) -> f6
     if !v.is_finite() || !stop_vel.is_finite() || stop_vel < 0.0 || v.abs() <= stop_vel {
         0.0
     } else {
-        f64::from(v - v.signum() * stop_vel) / f64::from(SCROLL_DECAY)
+        f64::from(v - v.signum() * stop_vel) / f64::from(crate::scroll_physics::scroll_decay())
     }
 }
 

@@ -61,9 +61,10 @@ pub(in crate::runtime) struct TouchScrollStart {
 
 /// Applies the elastic rubber-band curve to raw target offset `to` against `[0.0, max]`.
 pub(in crate::runtime) fn rubber_band(to: f64, max: f64) -> f64 {
+    let p = crate::scroll_physics::scroll_physics();
     let edge = to.clamp(0.0, max);
     let over = to - edge;
-    edge + over * RUBBER_COEFF / (1.0 + over.abs() * RUBBER_COEFF / RUBBER_DIM)
+    edge + over * p.rubber_coeff / (1.0 + over.abs() * p.rubber_coeff / p.rubber_dim)
 }
 
 /// Inverse of [`rubber_band`], recovering the unbanded target offset from a visual offset
@@ -75,8 +76,9 @@ pub(in crate::runtime) fn inv_rubber_band(offset: f64, max: f64) -> f64 {
     if pulled == 0.0 {
         return offset;
     }
-    let abs_p = pulled.abs().min(RUBBER_DIM * 0.99);
-    let over = abs_p / (RUBBER_COEFF * (1.0 - abs_p / RUBBER_DIM));
+    let p = crate::scroll_physics::scroll_physics();
+    let abs_p = pulled.abs().min(p.rubber_dim * 0.99);
+    let over = abs_p / (p.rubber_coeff * (1.0 - abs_p / p.rubber_dim));
     edge + pulled.signum() * over
 }
 
@@ -264,11 +266,22 @@ pub(in crate::runtime) fn step(state: &mut Option<TouchScroll>, event: TouchEven
 
 /// A critically damped edge return, integrated exactly for variable frame times.
 pub(in crate::runtime) fn rebound(offset: f64, velocity: f32, target: f64, dt: f32) -> (f64, f32) {
+    let k = crate::scroll_physics::scroll_physics().rebound_rate;
     let dt = f64::from(dt);
     let displacement = offset - target;
-    let b = f64::from(velocity) + 14.0 * displacement;
-    let decay = (-14.0 * dt).exp();
-    (target + (displacement + b * dt) * decay, ((f64::from(velocity) - 14.0 * b * dt) * decay) as f32)
+    let b = f64::from(velocity) + k * displacement;
+    let decay = (-k * dt).exp();
+    (target + (displacement + b * dt) * decay, ((f64::from(velocity) - k * b * dt) * decay) as f32)
+}
+
+/// The velocity a return to the edge starts with, for a viewport `displacement` points past it
+/// that was moving at `velocity`: Rune's own physics carries the velocity unchanged; a shaped
+/// return ([`crate::ScrollPhysics::APPKIT`]) carries a fraction of it and, with `rebound_kick`,
+/// starts moving back at once, so the motion is `(x0 + carry * v0 * t) * exp(-rate * t)`.
+pub(in crate::runtime) fn rebound_entry(displacement: f64, velocity: f32) -> f32 {
+    let p = crate::scroll_physics::scroll_physics();
+    let kick = if p.rebound_kick { p.rebound_rate * displacement } else { 0.0 };
+    (f64::from(velocity * p.rebound_carry) - kick) as f32
 }
 
 impl RuntimeCore {
@@ -447,6 +460,13 @@ impl RuntimeCore {
                         continue;
                     }
                     if let Some(st) = self.scroll.scrolls.get_mut(&id) {
+                        let (off, max) = if horizontal { (st.x.offset, st.x.max) } else { (st.offset, st.max) };
+                        let edge = off.clamp(0.0, max);
+                        let offset_vel = if off != edge && crate::scroll_physics::scroll_physics().shaped_entry() {
+                            rebound_entry(off - edge, offset_vel)
+                        } else {
+                            offset_vel
+                        };
                         if horizontal { st.x.set_coast(offset_vel) } else { st.mode = st.mode.to_momentum(offset_vel) }
                     }
                 }
@@ -545,9 +565,21 @@ impl RuntimeCore {
                             }
                             if dt > 0.0 || (*offset - before).abs() > 1e-6 { crate::ScrollSource::EdgeReturn } else { crate::ScrollSource::None }
                         } else {
-                            let decay = (-SCROLL_DECAY * dt).exp();
-                            let next = *offset + f64::from(v * (1.0 - decay) / SCROLL_DECAY);
-                            if !allow_rubber && (next < 0.0 || next > max) {
+                            let k = crate::scroll_physics::scroll_decay();
+                            let decay = (-k * dt).exp();
+                            let next = *offset + f64::from(v * (1.0 - decay) / k);
+                            let crossing = allow_rubber && (next < 0.0 || next > max)
+                                && crate::scroll_physics::scroll_physics().shaped_entry();
+                            if crossing {
+                                // Split the frame at the edge: coast up to it, then hand the speed
+                                // there to the shaped return for the rest of the frame.
+                                let edge_to = if next < 0.0 { 0.0 } else { max };
+                                let left = f64::from(k) * (edge_to - *offset) / f64::from(v);
+                                let tau = if left < 1.0 { (-(1.0 - left).ln() / f64::from(k)) as f32 } else { dt };
+                                let tau = tau.clamp(0.0, dt);
+                                let v_edge = v * (-k * tau).exp();
+                                (*offset, v) = rebound(edge_to, rebound_entry(0.0, v_edge), edge_to, dt - tau);
+                            } else if !allow_rubber && (next < 0.0 || next > max) {
                                 *offset = next.clamp(0.0, max);
                                 v = 0.0;
                             } else {
