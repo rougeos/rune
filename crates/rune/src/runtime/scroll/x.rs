@@ -293,7 +293,7 @@ impl RuntimeCore {
             if ev.phase == crate::GesturePhase::Began
                 && matches!(self.scroll.trackpad_state(), scroll_trackpad::State::Idle)
             {
-                self.trackpad_began(self.now_clock());
+                self.trackpad_began(self.input_clock());
             }
             if dx != 0.0 || dy != 0.0 {
                 if self.reduced_motion || self.settled {
@@ -312,7 +312,7 @@ impl RuntimeCore {
                 if ev.cancelled {
                     self.trackpad_lost();
                 } else {
-                    self.trackpad_ended(self.now_clock());
+                    self.trackpad_ended(self.input_clock());
                 }
             }
             return;
@@ -434,7 +434,7 @@ impl RuntimeCore {
         let pending = self.wheel_pending();
         self.scroll.wheel_began_at(now, queued, pending);
         if self.scroll.trackpad_momentum() {
-            self.trackpad_began(now);
+            self.trackpad_began(self.input_clock());
         }
     }
 
@@ -459,7 +459,7 @@ impl RuntimeCore {
             if cancelled {
                 self.trackpad_lost();
             } else {
-                self.trackpad_ended(now);
+                self.trackpad_ended(self.input_clock());
             }
         }
     }
