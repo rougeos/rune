@@ -1,25 +1,17 @@
 use super::*;
 use super::tests::{pixels, rect};
 
-// Apple's continuous corner for r = 1, corner at the origin: three cubics from (0, K) to (K, 0),
-// as Core Animation and SwiftUI draw it.
-const CURVE: [[f32; 2]; 10] = [
-    [0.0, 1.528_664_8], [0.0, 1.088_493_2], [0.0, 0.868_407], [0.074_911_41, 0.631_494],
-    [0.169_06, 0.372_824], [0.372_824, 0.169_06], [0.631_494, 0.074_911_41],
-    [0.868_407, 0.0], [1.088_493_2, 0.0], [1.528_664_8, 0.0],
-];
-
+// The continuous corner at nominal radius r, corner at the origin: a quarter superellipse
+// |x|^n + |y|^n = 1 (n = 2^1.5) of radius 1.25 r, from (0, 1.25 r) to (1.25 r, 0).
 fn polyline(r: f32) -> Vec<[f32; 2]> {
-    let mut points = Vec::new();
-    for c in CURVE[..].windows(4).step_by(3) {
-        for k in 0..64 {
-            let t = k as f32 / 64.0;
-            let b = [(1.0 - t).powi(3), 3.0 * t * (1.0 - t).powi(2), 3.0 * t * t * (1.0 - t), t.powi(3)];
-            points.push(std::array::from_fn(|a| (0..4).map(|j| b[j] * c[j][a]).sum::<f32>() * r));
-        }
-    }
-    points.push(CURVE[9].map(|v| v * r));
-    points
+    let (e, n) = (1.25 * r, 2.0f32.powf(1.5));
+    (0..=256)
+        .map(|k| {
+            let t = k as f32 / 256.0 * std::f32::consts::FRAC_PI_2;
+            let (c, s) = (t.cos(), t.sin());
+            [e - e * c.powf(2.0 / n), e - e * s.powf(2.0 / n)]
+        })
+        .collect()
 }
 
 /// Signed distance (negative inside) from `p`, relative to the corner, to the curve, extended
@@ -40,7 +32,7 @@ fn oracle(p: [f32; 2], line: &[[f32; 2]]) -> f32 {
 }
 
 #[test]
-fn continuous_corners_follow_apples_curve_in_fills_and_clips() {
+fn continuous_corners_follow_the_superellipse_in_fills_and_clips() {
     let Some(gpu) = Gpu::test_headless() else { return };
     let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
     let target = Offscreen::new(&gpu.device, 96, 80);

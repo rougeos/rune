@@ -3,18 +3,20 @@ use crate::render::{CONTINUOUS_K, KIND_GLYPH, KIND_LAYER, KIND_RECT, shader_cons
 use crate::{Color, Cx, El, Env, Live, Runtime, ScrollSpec, TextEdit, TextStyle, col, el, row, text, text_input};
 
 fn sd_continuous_oracle(px: f32, py: f32, hx: f32, hy: f32, r: f32) -> f32 {
-    let [c0, c1, c2, c3] = shader_consts::CONTINUOUS_POLY;
-    let e = CONTINUOUS_K * r;
-    let qx = hx - px.abs();
-    let qy = hy - py.abs();
-    let vx = e - qx;
-    let vy = e - qy;
-    if vx <= 0.0 || vy <= 0.0 {
+    // The superellipse corner (`sd_continuous` in clip.wgsl).
+    let m = hx.min(hy);
+    let pill = r >= m;
+    let e = if pill { m } else { (CONTINUOUS_K * r).min(m) };
+    let n = if pill { shader_consts::CONTINUOUS_PILL_N } else { shader_consts::CONTINUOUS_N };
+    let (qx, qy) = (hx - px.abs(), hy - py.abs());
+    let (vx, vy) = (e - qx, e - qy);
+    if vx <= 0.0 || vy <= 0.0 || e <= 0.0 {
         return (-qx).max(-qy);
     }
-    let u = vy.atan2(vx) * (4.0 / shader_consts::CONTINUOUS_PI) - 1.0;
-    let u2 = u * u;
-    vx.hypot(vy) - e * (c0 + u2 * (c1 + u2 * (c2 + c3 * u2)))
+    let (ax, ay) = (vx / e, vy / e);
+    let f = (ax.powf(n) + ay.powf(n)).powf(1.0 / n);
+    let (gx, gy) = ((ax / f).powf(n - 1.0), (ay / f).powf(n - 1.0));
+    e * (f - 1.0) / gx.hypot(gy).max(1e-6)
 }
 
 fn clip_alpha_oracle(px: f32, py: f32, rect: [f32; 4], radii: Option<[f32; 4]>) -> f32 {

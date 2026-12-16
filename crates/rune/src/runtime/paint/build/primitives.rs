@@ -520,7 +520,15 @@ impl RuntimeCore {
                     let rr = rr * s * sc;
                     [if n.vis_flags.continuous_corners() && rr > 0.0 { -rr } else { rr }; 4]
                 }
-                _ => radii.map(|v| if v != 0.0 { v + g.copysign(v) } else { 0.0 }),
+                // A ring is the shape grown by `g`. A circular corner grows by g; a continuous
+                // one (negative) spans CONTINUOUS_K times its nominal radius, so its nominal
+                // radius grows by g / K, except a pill's, which stays a pill.
+                _ => {
+                    let pill = 0.5 * w.min(h);
+                    radii.map(|v| {
+                        if v > 0.0 { v + g } else if v < 0.0 && -v >= pill { v - g } else if v < 0.0 { v - g / crate::render::CONTINUOUS_K } else { 0.0 }
+                    })
+                }
             };
             if c.a > 0.0 && ol.width > 0.0 {
                 let (gx, ol_uv) = if slant != 0.0 && h > 0.0 {

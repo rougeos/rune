@@ -44,17 +44,28 @@ fn flags_of(p: Prim) -> u32 {
     return u32(p.mat.z + 0.5);
 }
 
-// Rune's rounded rect (crates/rune/src/shaders/clip.wgsl `sd_continuous` / `sd_rounded`):
-// radii tl, tr, br, bl, y down; negative selects Apple's continuous corner.
-const CONTINUOUS_K: f32 = 1.52866483;
+// The continuous corner: a superellipse, |x|^n + |y|^n = 1, the shape CSS draws for
+// `corner-shape: superellipse(K)` with n = 2^K. At a nominal radius r the corner spans
+// e = K_REACH * r from the corner along each edge, with n = 2^1.5; when r reaches half the shorter
+// side (a pill) the corner spans that half with n = 2^1.1, so the ends stay round. For n > 2 the
+// curvature is zero where the corner meets each edge, so the outline's curvature is continuous.
+// The distance is the superellipse norm's level, divided by its gradient's length: exact on the
+// curve, first-order off it (borders and rings a pixel or two wide stay even).
+const CONTINUOUS_K: f32 = 1.25;
+const CONTINUOUS_N: f32 = 2.82842712;
+const CONTINUOUS_PILL_N: f32 = 2.14354693;
 fn sd_continuous(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
-    let e = CONTINUOUS_K * r;
+    let m = min(half.x, half.y);
+    let pill = r >= m;
+    let e = select(min(CONTINUOUS_K * r, m), m, pill);
+    let n = select(CONTINUOUS_N, CONTINUOUS_PILL_N, pill);
     let q = half - abs(p);
     let v = vec2<f32>(e) - q;
-    if (v.x <= 0.0 || v.y <= 0.0) { return max(-q.x, -q.y); }
-    let u = atan2(v.y, v.x) * (4.0 / PI) - 1.0;
-    let u2 = u * u;
-    return length(v) - e * (1.14602295 + u2 * (-0.37573161 + u2 * (0.30796609 - 0.07724354 * u2)));
+    if (v.x <= 0.0 || v.y <= 0.0 || e <= 0.0) { return max(-q.x, -q.y); }
+    let a = v / e;
+    let f = pow(pow(a.x, n) + pow(a.y, n), 1.0 / n);
+    let g = pow(a / f, vec2<f32>(n - 1.0));
+    return e * (f - 1.0) / max(length(g), 1e-6);
 }
 
 fn sd_rrect(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
