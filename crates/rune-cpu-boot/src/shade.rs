@@ -34,19 +34,21 @@ fn mix4(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
 fn scale4(a: [f32; 4], k: f32) -> [f32; 4] {
     a.map(|v| v * k)
 }
-
-/// `sd_continuous`.
+/// The continuous corner, a superellipse: see `sd_continuous` in rune-render's `clip.wgsl`.
 fn sd_continuous(p: [f32; 2], half: [f32; 2], r: f32) -> f32 {
-    let [c0, c1, c2, c3] = shader_consts::CONTINUOUS_POLY;
-    let e = CONTINUOUS_K * r;
+    let m = half[0].min(half[1]);
+    let pill = r >= m;
+    let e = if pill { m } else { (shader_consts::CONTINUOUS_K * r).min(m) };
+    let n = if pill { shader_consts::CONTINUOUS_PILL_N } else { shader_consts::CONTINUOUS_N };
     let q = [half[0] - p[0].abs(), half[1] - p[1].abs()];
     let v = [e - q[0], e - q[1]];
-    if v[0] <= 0.0 || v[1] <= 0.0 {
+    if v[0] <= 0.0 || v[1] <= 0.0 || e <= 0.0 {
         return (-q[0]).max(-q[1]);
     }
-    let u = v[1].atan2(v[0]) * (4.0 / shader_consts::CONTINUOUS_PI) - 1.0;
-    let u2 = u * u;
-    (v[0] * v[0] + v[1] * v[1]).sqrt() - e * (c0 + u2 * (c1 + u2 * (c2 + c3 * u2)))
+    let a = [v[0] / e, v[1] / e];
+    let f = (a[0].powf(n) + a[1].powf(n)).powf(1.0 / n);
+    let g = [(a[0] / f).powf(n - 1.0), (a[1] / f).powf(n - 1.0)];
+    e * (f - 1.0) / (g[0] * g[0] + g[1] * g[1]).sqrt().max(1e-6)
 }
 
 /// `sd_rounded`: radii top-left, top-right, bottom-right, bottom-left (y down); negative is

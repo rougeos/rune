@@ -154,33 +154,45 @@ fn floor_f32(v: f64) -> f32 {
     if f64::from(f) > v { f.next_down() } else { f }
 }
 
-const CONT_G0: f64 = 1.14602295;
 const MIXED_FINE_MAX: f32 =
     shader_consts::CLIP_RADII_LANE_MASK as f32 * shader_consts::CLIP_RADII_FINE_STEP;
 const MIXED_PACK_MAX: f32 =
     shader_consts::CLIP_RADII_LANE_MASK as f32 * shader_consts::CLIP_RADII_COARSE_STEP;
 
-/// Signed distance to `clip.wgsl`'s `sd_continuous` corner (`dx, dy` inward from the box corner).
+/// `clip.wgsl`'s continuous corner for a clip whose corner magnitude is `mag` (already capped at
+/// half the shorter side, `half`): its extent along each edge and its superellipse exponent. A
+/// pill (`mag` at `half`) spans that half with the pill exponent.
 #[inline]
-fn sd_continuous_corner(dx: f64, dy: f64, mag: f64) -> f64 {
-    let e = f64::from(shader_consts::CONTINUOUS_K) * mag;
+fn continuous_shape(mag: f64, half: f64) -> (f64, f64) {
+    if mag >= half {
+        (half, f64::from(shader_consts::CONTINUOUS_PILL_N))
+    } else {
+        ((f64::from(shader_consts::CONTINUOUS_K) * mag).min(half), f64::from(shader_consts::CONTINUOUS_N))
+    }
+}
+
+/// Signed distance to `clip.wgsl`'s `sd_continuous` corner (`dx, dy` inward from the box corner),
+/// of extent `e` and exponent `n` ([`continuous_shape`]).
+#[inline]
+fn sd_continuous_corner(dx: f64, dy: f64, (e, n): (f64, f64)) -> f64 {
     let (vx, vy) = (e - dx, e - dy);
-    if vx <= 0.0 || vy <= 0.0 {
+    if vx <= 0.0 || vy <= 0.0 || e <= 0.0 {
         return (-dx).max(-dy);
     }
-    let u = vy.atan2(vx) * (4.0 / std::f64::consts::PI) - 1.0;
-    let u2 = u * u;
-    vx.hypot(vy) - e * (CONT_G0 + u2 * (-0.37573161 + u2 * (0.30796609 - 0.07724354 * u2)))
+    let (ax, ay) = (vx / e, vy / e);
+    let f = (ax.powf(n) + ay.powf(n)).powf(1.0 / n);
+    let (gx, gy) = ((ax / f).powf(n - 1.0), (ay / f).powf(n - 1.0));
+    e * (f - 1.0) / gx.hypot(gy).max(1e-6)
 }
 
 #[inline]
-fn inv_continuous_axis(d: f64, mag: f64) -> f64 {
-    let e = f64::from(shader_consts::CONTINUOUS_K) * mag;
+fn inv_continuous_axis(d: f64, shape: (f64, f64)) -> f64 {
+    let e = shape.0;
     if d >= e { return 0.0; }
     let (mut lo, mut hi) = (0.0, e);
     for _ in 0..32 {
         let mid = 0.5 * (lo + hi);
-        if sd_continuous_corner(mid, d, mag) > 0.0 { lo = mid; } else { hi = mid; }
+        if sd_continuous_corner(mid, d, shape) > 0.0 { lo = mid; } else { hi = mid; }
     }
     hi
 }
@@ -209,20 +221,21 @@ fn trim_rect_against_rounded_clip(mut next: [f32; 4], clip: [f32; 4], radii: [f3
         let (raw, mag) = (radii[c], corner_mag_f64(clip, radii[c]));
         if mag <= 0.0 { continue; }
         let cont = raw < 0.0;
-        let ext = if cont { mag * f64::from(shader_consts::CONTINUOUS_K) } else { mag };
+        let shape = continuous_shape(mag, f64::from(half_min_side(clip)));
+        let ext = if cont { shape.0 } else { mag };
         let (is_r, is_b) = (c == 1 || c == 2, c == 2 || c == 3);
         let dx = if is_r { f64::from(clip[2]) - f64::from(next[0]) } else { f64::from(next[2]) - f64::from(clip[0]) };
         let dy = if is_b { f64::from(clip[3]) - f64::from(next[1]) } else { f64::from(next[3]) - f64::from(clip[1]) };
         if dx < ext && dy < ext {
-            let out = if cont { sd_continuous_corner(dx, dy, mag) >= 0.0 } else { (ext - dx).powi(2) + (ext - dy).powi(2) >= ext * ext };
+            let out = if cont { sd_continuous_corner(dx, dy, shape) >= 0.0 } else { (ext - dx).powi(2) + (ext - dy).powi(2) >= ext * ext };
             if out { return [0.0; 4]; }
         }
         if dx < ext {
-            let need = if cont { inv_continuous_axis(dx.max(0.0), mag) } else { ext - (ext * ext - (ext - dx).powi(2)).max(0.0).sqrt() };
+            let need = if cont { inv_continuous_axis(dx.max(0.0), shape) } else { ext - (ext * ext - (ext - dx).powi(2)).max(0.0).sqrt() };
             if is_b { next[3] = next[3].min(floor_f32(f64::from(clip[3]) - need)); } else { next[1] = next[1].max(ceil_f32(f64::from(clip[1]) + need)); }
         }
         if dy < ext {
-            let need = if cont { inv_continuous_axis(dy.max(0.0), mag) } else { ext - (ext * ext - (ext - dy).powi(2)).max(0.0).sqrt() };
+            let need = if cont { inv_continuous_axis(dy.max(0.0), shape) } else { ext - (ext * ext - (ext - dy).powi(2)).max(0.0).sqrt() };
             if is_r { next[2] = next[2].min(floor_f32(f64::from(clip[2]) - need)); } else { next[0] = next[0].max(ceil_f32(f64::from(clip[0]) + need)); }
         }
         if clip_is_empty(next) { return [0.0; 4]; }
@@ -236,12 +249,15 @@ fn nudge_overflowing_corner(mut next: [f32; 4], src: [f32; 4], raw_r: f32, c: us
     let mag = corner_mag_f64(src, raw_r);
     if mag <= 0.0 { return next; }
     let (cont, k) = (raw_r < 0.0, f64::from(shader_consts::CONTINUOUS_K));
-    let ext = if cont { mag * k } else { mag };
+    let shape = continuous_shape(mag, f64::from(half_min_side(src)));
+    let ext = if cont { shape.0 } else { mag };
     let (is_r, is_b) = (c == 1 || c == 2, c == 2 || c == 3);
     let in_x = (if is_r { f64::from(src[2]) - f64::from(next[0]) } else { f64::from(next[2]) - f64::from(src[0]) }) < ext;
     let in_y = (if is_b { f64::from(src[3]) - f64::from(next[1]) } else { f64::from(next[3]) - f64::from(src[1]) }) < ext;
     if in_x && in_y {
-        let diag = if cont { 1.0 - CONT_G0 * std::f64::consts::FRAC_1_SQRT_2 } else { 1.0 - std::f64::consts::FRAC_1_SQRT_2 };
+        // Where the curve crosses the diagonal, as a share of the extent: 1 - 2^(-1/n) for the
+        // superellipse, 1 - 1/sqrt(2) for a circle.
+        let diag = if cont { 1.0 - 2f64.powf(-1.0 / shape.1) } else { 1.0 - std::f64::consts::FRAC_1_SQRT_2 };
         let t = ext * diag * (1.0 + 1e-12);
         if is_r { next[2] = next[2].min(floor_f32(f64::from(src[2]) - t)); } else { next[0] = next[0].max(ceil_f32(f64::from(src[0]) + t)); }
         if is_b { next[3] = next[3].min(floor_f32(f64::from(src[3]) - t)); } else { next[1] = next[1].max(ceil_f32(f64::from(src[1]) + t)); }
@@ -275,9 +291,10 @@ fn residual_corner_radius(src_clip: [f32; 4], next_clip: [f32; 4], raw_r: f32, c
     let dy = if is_b { f64::from(src_clip[3]) - f64::from(next_clip[3]) } else { f64::from(next_clip[1]) - f64::from(src_clip[1]) }.max(0.0);
     let (cont, k) = (raw_r < 0.0, f64::from(shader_consts::CONTINUOUS_K));
     if dx == 0.0 && dy == 0.0 { return if cont { -(mag as f32) } else { mag as f32 }; }
-    let ext = if cont { mag * k } else { mag };
+    let shape = continuous_shape(mag, f64::from(half_min_side(src_clip)));
+    let ext = if cont { shape.0 } else { mag };
     if dx >= ext || dy >= ext { return 0.0; }
-    let inside = if cont { sd_continuous_corner(dx, dy, mag) <= 0.0 } else { (ext - dx).powi(2) + (ext - dy).powi(2) <= ext * ext };
+    let inside = if cont { sd_continuous_corner(dx, dy, shape) <= 0.0 } else { (ext - dx).powi(2) + (ext - dy).powi(2) <= ext * ext };
     if inside { return 0.0; }
     let rem = (ext - dx.max(dy)).max(0.0);
     if cont { -((rem / k) as f32) } else { rem as f32 }

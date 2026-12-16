@@ -30,18 +30,24 @@ pub(super) fn sd_slanted(p: [f32; 2], h: [f32; 2], radii: [f32; 4], slant: f32) 
     let c = 1.0 / sqrtf(1.0 + t * t);
     sd([(p[0] + t * p[1]) * c, p[1]], [hx * c, h[1]], radii)
 }
-/// Apple's continuous corner: from (K·r, K·r) inside the corner, the curve lies K·r·g(u) away.
-fn sd_continuous(p: [f32; 2], h: [f32; 2], r: f32) -> f32 {
-    let e = 1.528_664_8 * r;
-    let q = [h[0] - p[0].abs(), h[1] - p[1].abs()];
+/// The continuous corner, a superellipse: see `sd_continuous` in rune-render's `clip.wgsl`.
+const CONTINUOUS_K: f32 = 1.25;
+const CONTINUOUS_N: f32 = 2.828_427_1;
+const CONTINUOUS_PILL_N: f32 = 2.143_546_9;
+fn sd_continuous(p: [f32; 2], half: [f32; 2], r: f32) -> f32 {
+    let m = half[0].min(half[1]);
+    let pill = r >= m;
+    let e = if pill { m } else { (CONTINUOUS_K * r).min(m) };
+    let n = if pill { CONTINUOUS_PILL_N } else { CONTINUOUS_N };
+    let q = [half[0] - p[0].abs(), half[1] - p[1].abs()];
     let v = [e - q[0], e - q[1]];
-    if v[0] <= 0.0 || v[1] <= 0.0 {
+    if v[0] <= 0.0 || v[1] <= 0.0 || e <= 0.0 {
         return (-q[0]).max(-q[1]);
     }
-    let u = atan2f(v[1], v[0]) * (4.0 / std::f32::consts::PI) - 1.0;
-    let u2 = u * u;
-    let g = 1.146_022_9 + u2 * (-0.375_731_6 + u2 * (0.307_966_1 - 0.077_243_54 * u2));
-    sqrtf(v[0] * v[0] + v[1] * v[1]) - e * g
+    let a = [v[0] / e, v[1] / e];
+    let f = (a[0].powf(n) + a[1].powf(n)).powf(1.0 / n);
+    let g = [(a[0] / f).powf(n - 1.0), (a[1] / f).powf(n - 1.0)];
+    e * (f - 1.0) / (g[0] * g[0] + g[1] * g[1]).sqrt().max(1e-6)
 }
 /// Matches WGSL `sign(r) * max(abs(r) - cut, 0.0)`: zero stays zero even when `cut < 0.0`.
 pub(super) fn inset_radius(r: f32, cut: f32) -> f32 {
