@@ -802,7 +802,6 @@ fn shader_consts_and_clip_radii_invariants() {
 
     // Analytic checks on WGSL math constants mirrored into Rust.
     assert_eq!(CONTINUOUS_K.to_bits(), sc::CONTINUOUS_K.to_bits());
-    assert_eq!(sc::CONTINUOUS_PI.to_bits(), std::f32::consts::PI.to_bits());
     let unit_g = |x: f32| (-0.5 * x * x).exp() / (2.0 * std::f32::consts::PI).sqrt();
     let expected_shadow_inside = 3.0 * (unit_g(0.75) + unit_g(2.25));
     assert!((sc::SHADOW_INSIDE - expected_shadow_inside).abs() < 1e-6);

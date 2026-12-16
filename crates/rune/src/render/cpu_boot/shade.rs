@@ -16,7 +16,7 @@ pub(super) use image_sample::{
 pub(super) use shadow::{SHADOW_INSIDE, inset_shadow_row, shadow_cov, shadow_row};
 
 use crate::render::instance::shader_consts;
-use crate::render::{CONTINUOUS_K, Instance, Kind};
+use crate::render::{Instance, Kind};
 
 fn clamp01(x: f32) -> f32 {
     x.clamp(0.0, 1.0)

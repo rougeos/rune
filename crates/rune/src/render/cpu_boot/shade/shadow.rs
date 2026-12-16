@@ -9,7 +9,7 @@ use crate::render::instance::shader_consts;
 pub(in crate::render::cpu_boot) use shader_consts::SHADOW_INSIDE;
 
 fn gaussian(x: f32, sigma: f32) -> f32 {
-    (-(x * x) / (2.0 * sigma * sigma)).exp() / ((2.0 * shader_consts::CONTINUOUS_PI).sqrt() * sigma)
+    (-(x * x) / (2.0 * sigma * sigma)).exp() / ((2.0 * std::f32::consts::PI).sqrt() * sigma)
 }
 
 fn erf(x: f32) -> f32 {
