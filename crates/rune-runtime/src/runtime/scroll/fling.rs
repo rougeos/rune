@@ -124,8 +124,9 @@ fn step_coast_unbounded(pos: f64, v: f32, dt64: f64, brake: CoastBrake) -> (f64,
             }
         }
         CoastBrake::Touch => {
-            let decay = (-SCROLL_DECAY * dt64 as f32).exp();
-            let next = pos + f64::from(v * (1.0 - decay) / SCROLL_DECAY);
+            let k = crate::scroll_physics::scroll_decay();
+            let decay = (-k * dt64 as f32).exp();
+            let next = pos + f64::from(v * (1.0 - decay) / k);
             (next, v * decay)
         }
     }
@@ -140,7 +141,7 @@ fn wall_impact(pos: f64, target: f64, v: f32, dt64: f64, brake: CoastBrake) -> (
     }
     match brake {
         CoastBrake::Touch => {
-            let decay_rate = f64::from(SCROLL_DECAY);
+            let decay_rate = f64::from(crate::scroll_physics::scroll_decay());
             let ratio = (1.0 - (decay_rate * dist) / v64).clamp(1e-12, 1.0);
             let t_hit = (-ratio.ln() / decay_rate).clamp(0.0, dt64);
             (t_hit, (v64 * ratio) as f32)
@@ -246,7 +247,7 @@ fn wall_impact(pos: f64, target: f64, v: f32, dt64: f64, brake: CoastBrake) -> (
             let edge = pos.clamp(0.0, max);
             if pos != edge {
                 let prev_disp = pos - edge;
-                let omega = scroll_touch::TOUCH_REBOUND_OMEGA;
+                let omega = crate::scroll_physics::scroll_physics().rebound_rate;
                 let b = f64::from(v) + omega * prev_disp;
                 let (next_pos, next_v) = scroll_touch::rebound(pos, v, edge, rem as f32);
                 let next_disp = next_pos - edge;
@@ -294,7 +295,9 @@ fn wall_impact(pos: f64, target: f64, v: f32, dt64: f64, brake: CoastBrake) -> (
                         }
                         let post_dt = (rem - t_hit).max(0.0) as f32;
                         if post_dt > 0.0 {
-                            (pos, v) = scroll_touch::rebound(target, v_hit, target, post_dt);
+                            // The speed at the edge enters the return as the physics shapes it
+                            // (`ScrollPhysics::rebound_carry`; Rune's own carries all of it).
+                            (pos, v) = scroll_touch::rebound(target, scroll_touch::rebound_entry(0.0, v_hit), target, post_dt);
                             if (pos - target).abs() < 0.1 && v.abs() < 1.0 {
                                 pos = target;
                                 v = 0.0;

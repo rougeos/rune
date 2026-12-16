@@ -8,6 +8,7 @@
 #[doc(hidden)]
 pub mod a11y;
 pub mod runtime;
+pub mod scroll_physics;
 
 #[doc(hidden)]
 #[allow(unused_imports)]

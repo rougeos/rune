@@ -2,7 +2,8 @@
 use super::*;
 use crate::runtime::scroll_mode::{self, Event as ModeEvent};
 
-/// Scroll momentum decay (iOS normal: 0.998 per ms).
+/// Rune's default scroll momentum decay (iOS normal: 0.998 per ms); the decay in effect is
+/// `crate::scroll_physics::scroll_decay()`.
 #[doc(hidden)] pub const SCROLL_DECAY: f32 = 2.002;
 
 #[inline]
@@ -510,8 +511,8 @@ impl RuntimeCore {
                         let before = st.offset;
                         // Exact for exponential decay, so a long frame carries the same distance as
                         // the short frames it stands for.
-                        let decay = (-SCROLL_DECAY * dt).exp();
-                        st.offset += f64::from(v * (1.0 - decay) / SCROLL_DECAY);
+                        let decay = (-crate::scroll_physics::scroll_decay() * dt).exp();
+                        st.offset += f64::from(v * (1.0 - decay) / crate::scroll_physics::scroll_decay());
                         let edge = st.offset <= 0.0 || st.offset >= st.max;
                         st.mode = if edge {
                             st.let_down = sp.stick_bottom && v < 0.0 && st.max <= 0.5;

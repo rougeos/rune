@@ -112,7 +112,7 @@ use crate::runtime::scroll_touch::DEFAULT_END_COAST_VEL;
     if !v.is_finite() || !stop_vel.is_finite() || stop_vel < 0.0 || v.abs() <= stop_vel {
         0.0
     } else {
-        f64::from(v - v.signum() * stop_vel) / f64::from(SCROLL_DECAY)
+        f64::from(v - v.signum() * stop_vel) / f64::from(crate::scroll_physics::scroll_decay())
     }
 }
 

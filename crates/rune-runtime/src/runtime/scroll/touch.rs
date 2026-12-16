@@ -94,9 +94,10 @@ fn non_finite_unbanded(value: f64, hi: f64) -> f64 {
     if !to.is_finite() {
         return non_finite_stretched(to, hi);
     }
+    let p = crate::scroll_physics::scroll_physics();
     let edge = to.clamp(0.0, hi);
     let over = to - edge;
-    edge + over * RUBBER_COEFF / (1.0 + over.abs() * RUBBER_COEFF / RUBBER_DIM)
+    edge + over * p.rubber_coeff / (1.0 + over.abs() * p.rubber_coeff / p.rubber_dim)
 }
 
 /// Inverse of [`rubber_band`], recovering the unbanded target offset from a visual offset
@@ -112,8 +113,9 @@ fn non_finite_unbanded(value: f64, hi: f64) -> f64 {
     if pulled == 0.0 {
         return offset;
     }
-    let abs_p = pulled.abs().min(RUBBER_DIM * 0.99);
-    let over = abs_p / (RUBBER_COEFF * (1.0 - abs_p / RUBBER_DIM));
+    let p = crate::scroll_physics::scroll_physics();
+    let abs_p = pulled.abs().min(p.rubber_dim * 0.99);
+    let over = abs_p / (p.rubber_coeff * (1.0 - abs_p / p.rubber_dim));
     edge + pulled.signum() * over
 }
 
@@ -163,9 +165,9 @@ impl StretchCurve {
 
     /// Natural angular frequency `omega` (rad/s) for [`rebound_with`].
     #[inline]
-    #[doc(hidden)] pub const fn rebound_omega(self) -> f64 {
+    #[doc(hidden)] pub fn rebound_omega(self) -> f64 {
         match self {
-            Self::Touch => TOUCH_REBOUND_OMEGA,
+            Self::Touch => crate::scroll_physics::scroll_physics().rebound_rate,
             Self::HostTrackpad => HOST_REBOUND_OMEGA,
         }
     }
@@ -375,9 +377,21 @@ impl TouchScroll {
     (target + (displacement + b * dt) * decay, ((f64::from(velocity) - omega * b * dt) * decay) as f32)
 }
 
-/// Critically damped edge return at `TOUCH_REBOUND_OMEGA` (14.0 rad/s).
+/// Critically damped edge return at the scroll physics' rate (`ScrollPhysics::rebound_rate`;
+/// Rune's own is `TOUCH_REBOUND_OMEGA`, 14.0 rad/s).
 #[doc(hidden)] pub fn rebound(offset: f64, velocity: f32, target: f64, dt: f32) -> (f64, f32) {
-    rebound_with(offset, velocity, target, dt, TOUCH_REBOUND_OMEGA)
+    rebound_with(offset, velocity, target, dt, crate::scroll_physics::scroll_physics().rebound_rate)
+}
+
+/// The velocity a return to the edge starts with, for a viewport `displacement` points past it
+/// that was moving at `velocity`: Rune's own physics carries the velocity unchanged; a shaped
+/// return ([`crate::scroll_physics::ScrollPhysics::APPKIT`]) carries a fraction of it and, with
+/// `rebound_kick`, starts moving back at once, so the motion is
+/// `(x0 + carry * v0 * t) * exp(-rate * t)`.
+#[doc(hidden)] pub fn rebound_entry(displacement: f64, velocity: f32) -> f32 {
+    let p = crate::scroll_physics::scroll_physics();
+    let kick = if p.rebound_kick { p.rebound_rate * displacement } else { 0.0 };
+    (f64::from(velocity * p.rebound_carry) - kick) as f32
 }
 
 impl RuntimeCore {
@@ -631,6 +645,13 @@ impl RuntimeCore {
                         continue;
                     }
                     if let Some(st) = self.scroll.scrolls.get_mut(&id) {
+                        let (off, max) = if horizontal { (st.x.offset, st.x.max) } else { (st.offset, st.max) };
+                        let edge = off.clamp(0.0, max);
+                        let offset_vel = if off != edge && crate::scroll_physics::scroll_physics().shaped_entry() {
+                            rebound_entry(off - edge, offset_vel)
+                        } else {
+                            offset_vel
+                        };
                         if horizontal { st.x.set_coast(offset_vel) } else { st.mode = st.mode.to_momentum(offset_vel) }
                     }
                 }

@@ -15,7 +15,7 @@ use crate::present::{
 use crate::runtime::scroll_mode::{self, Event as ModeEvent, ScrollMode};
 use crate::runtime::scroll_nudge::Nudge;
 use crate::runtime::scroll_touch::{TouchScroll, coast_vel_stopped};
-use crate::runtime::{AnimSource, RuntimeCore, SCROLL_DECAY, XMotion};
+use crate::runtime::{AnimSource, RuntimeCore, XMotion};
 
 #[cfg_attr(not(any(target_arch = "wasm32", any(test, feature = "test-helpers"))), allow(dead_code))]
 #[doc(hidden)] pub struct CoastPoseRollback {
@@ -454,8 +454,8 @@ impl PaintRetainedTouchPoseCoreExt for RuntimeCore {
         };
         let (prev_x, prev_y, max_x, max_y) = (st.x.offset, st.offset, st.x.max, st.max);
         let v = if horizontal { st.x.coast() } else { st.coast() };
-        let decay = (-SCROLL_DECAY * dt).exp();
-        let step_delta = f64::from(v * (1.0 - decay) / SCROLL_DECAY);
+        let decay = (-crate::scroll_physics::scroll_decay() * dt).exp();
+        let step_delta = f64::from(v * (1.0 - decay) / crate::scroll_physics::scroll_decay());
         let next_axis = (if horizontal { prev_x } else { prev_y }) + step_delta;
         let next_v = v * decay;
         let axis_max = if horizontal { max_x } else { max_y };
