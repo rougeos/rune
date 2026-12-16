@@ -113,6 +113,10 @@ impl RuntimeCore {
         let rebound_press = self.rebound_press_path(&self.tree.old_tree_view(&old_scratch, &undo));
         let unfroze_ids = std::mem::take(&mut self.edit.selectable.unfroze_ids);
         self.commit.defaults = defaults;
+        // Presence is opt-in: a view that names no default transition of its own gets none.
+        if self.motion.presence_opt_in {
+            self.commit.defaults.default_transition.get_or_insert_with(rune_motion::Transition::none);
+        }
         let reused_count = memo_reused_count;
         if crate::runtime::tooling_hooks::interaction_active() { self.interaction_reused(reused_count); }
         self.edit.caret_watch = caret_read;

@@ -82,6 +82,7 @@ fn build_shared_window_core(p: SharedWindowCoreParams<'_>) -> RuntimeCore {
         core.set_keymap(km);
     }
     core.set_tab_visits_controls(p.tab_visits_controls.unwrap_or(p.defaults.tab_visits_controls));
+    core.motion.set_presence_opt_in(p.defaults.presence_opt_in);
     core.set_max_native_materials(p.defaults.max_native_materials);
     core.set_blur_policy(p.blur_policy.unwrap_or(p.defaults.blur_policy));
     core.set_backdrop_blur_batching(p.backdrop_blur_batching.unwrap_or(p.defaults.backdrop_blur_batching));
