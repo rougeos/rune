@@ -387,6 +387,7 @@ pub(in crate::runtime) fn step(state: &mut State, event: Event) -> Effects<Effec
 impl RuntimeCore {
     /// Fingers touched down for a phased trackpad gesture on a host without OS momentum.
     pub(in crate::runtime) fn trackpad_began(&mut self, now: f64) {
+        self.system_glide_touch();
         let effects = step(self.scroll.trackpad_mut(), Event::Began { now });
         self.apply_trackpad_effects(effects);
     }
@@ -631,7 +632,10 @@ impl RuntimeCore {
                 Effect::ReleaseCatch => self.trackpad_release_catch(),
                 Effect::StartPan { id, horizontal } => self.trackpad_start_pan(id, horizontal),
                 Effect::Pan { id, horizontal: _, travel } => self.touch_scroll_move(id, travel),
-                Effect::End { id, horizontal, velocity } => self.trackpad_end_pan(id, horizontal, velocity),
+                Effect::End { id, horizontal, velocity } => {
+                    let velocity = self.system_glide_lift(id, horizontal, velocity);
+                    self.trackpad_end_pan(id, horizontal, velocity)
+                }
             }
         }
     }
@@ -686,7 +690,7 @@ impl RuntimeCore {
         }
     }
 
-    fn trackpad_start_pan(&mut self, id: NodeId, horizontal: bool) {
+    pub(super) fn trackpad_start_pan(&mut self, id: NodeId, horizontal: bool) {
         if let Some(prev) = self.pointer.touch_scroll()
             && (prev.id() != id || prev.horizontal() != horizontal)
             && let Some(st) = self.scroll.scrolls.get_mut(&prev.id())
@@ -714,7 +718,7 @@ impl RuntimeCore {
         *self.pointer.touch_scroll_mut() = Some(scroll_touch::TouchScroll::Dragging { id, origin, horizontal });
     }
 
-    fn trackpad_end_pan(&mut self, id: NodeId, horizontal: bool, velocity: f32) {
+    pub(super) fn trackpad_end_pan(&mut self, id: NodeId, horizontal: bool, velocity: f32) {
         if self.reduced_motion || self.settled {
             self.interrupt_scroll_coast(Some((id, horizontal)));
             self.snap_at_rest(id, horizontal);

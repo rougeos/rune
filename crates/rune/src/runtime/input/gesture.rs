@@ -66,6 +66,12 @@ impl RuntimeCore {
             self.touch_wheel_event_at(ev, (x, y));
             return;
         }
+        // The platform's momentum moves what the fingers left, past handlers and the gesture
+        // lock (`ScrollPhysics::system_momentum`).
+        if ev.momentum && self.follows_system_momentum() {
+            self.system_momentum_event(ev);
+            return;
+        }
         if !self.pointer.is_touch_input() {
             self.sync_primary_pointer(cx::PrimaryPointer::Hover);
         }

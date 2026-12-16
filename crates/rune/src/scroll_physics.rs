@@ -29,6 +29,12 @@ pub struct ScrollPhysics {
     /// scrolls nothing, as in AppKit (its axis is locked to the dominant one), instead of
     /// scrolling the other axis by its smaller share.
     pub cross_axis_inert: bool,
+    /// With the renderer's own trackpad scrolling on (`App::trackpad_momentum(true)`), the glide
+    /// after the fingers lift follows the platform's momentum events (macOS) instead of one
+    /// computed from the release velocity. Where that glide reaches an end it turns into this
+    /// physics' stretch and return, and the rest of the platform's momentum is ignored. A finger
+    /// drag past an end stretches as without it.
+    pub system_momentum: bool,
 }
 
 impl ScrollPhysics {
@@ -41,6 +47,7 @@ impl ScrollPhysics {
         rebound_kick: false,
         momentum_decay: 2.002,
         cross_axis_inert: false,
+        system_momentum: false,
     };
 
     /// The classic AppKit model with WebKit's published constants (`rubberbandStiffness` 20,
@@ -55,6 +62,7 @@ impl ScrollPhysics {
         rebound_kick: true,
         momentum_decay: 3.6,
         cross_axis_inert: true,
+        system_momentum: false,
     };
 
     /// Whether momentum crossing an edge needs the split-frame entry (any non-Rune rebound shape).

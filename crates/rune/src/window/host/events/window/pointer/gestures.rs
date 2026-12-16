@@ -2,6 +2,16 @@ use super::{DriverBridge, Host, gesture_step, host_events};
 #[cfg(target_os = "windows")]
 use super::map_mods;
 
+/// Whether the scroll event AppKit is dispatching belongs to its momentum after a lift.
+#[cfg(target_os = "macos")]
+fn momentum_phase() -> bool {
+    use objc2_app_kit::{NSApplication, NSEventPhase, NSEventType};
+    let Some(mtm) = objc2::MainThreadMarker::new() else { return false };
+    NSApplication::sharedApplication(mtm)
+        .currentEvent()
+        .is_some_and(|e| e.r#type() == NSEventType::ScrollWheel && e.momentumPhase() != NSEventPhase::None)
+}
+
 impl Host {
     pub(in super::super) fn on_wheel(&mut self, delta: winit::event::MouseScrollDelta, phase: winit::event::TouchPhase) {
         let Some(l) = self.win.as_mut() else { return };
@@ -15,6 +25,30 @@ impl Host {
         let app = &mut *self.app;
         let scale = l.window.scale_factor() as f32;
         let (phase, cancelled) = gesture_step(phase);
+        // winit folds AppKit's momentum phase into the ordinary phase: tell the momentum apart
+        // here when the runtime follows it (`ScrollPhysics::system_momentum`).
+        #[cfg(target_os = "macos")]
+        if matches!(delta, winit::event::MouseScrollDelta::PixelDelta(_))
+            && app.rt().follows_system_momentum()
+            && momentum_phase()
+        {
+            let (dx, dy, _) = crate::runtime::wheel_delta_routed(delta, scale, false, 0.0);
+            let rt = app.rt_mut();
+            let zoom = rt.zoom();
+            if zoom.is_finite() && zoom > 0.0 {
+                rt.wheel_event(
+                    crate::WheelEvent::new(dx / zoom, dy / zoom)
+                        .phase(phase)
+                        .cancelled(cancelled)
+                        .momentum(true)
+                        .precise(true)
+                        .notch(false),
+                );
+            }
+            l.request_redraw();
+            let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
+            return;
+        }
         if app.has_pointer_map() && app.rt().pointer_left() {
             match phase {
                 crate::GesturePhase::Began => app.rt_mut().wheel_began(),
