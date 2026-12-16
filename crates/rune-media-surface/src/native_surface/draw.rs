@@ -13,6 +13,10 @@ pub use rune_image::place::SURFACE_FLAG_INVERT;
 #[cfg(test)]
 pub(crate) const NO_CLIP: [f32; 4] = [-1e6, -1e6, 1e6, 1e6];
 
+/// Color-flag bit in `video.wgsl` (`u.color.y`): the surface's BGRA frames carry premultiplied
+/// alpha ([`NativeSurface::set_premultiplied`]).
+pub const SURFACE_FLAG_PREMULTIPLIED: u32 = 128;
+
 /// A node's video draw in painter order. Geometry is already in device pixels.
 pub type SurfaceDraw = rune_image::place::SurfaceDraw<NativeSurface>;
 

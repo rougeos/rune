@@ -103,7 +103,7 @@ pub mod windows;
 pub(crate) use draw::NO_CLIP;
 #[doc(hidden)]
 pub use draw::SurfaceStamp;
-pub use draw::{SURFACE_FLAG_INVERT, SurfaceDraw};
+pub use draw::{SURFACE_FLAG_INVERT, SURFACE_FLAG_PREMULTIPLIED, SurfaceDraw};
 pub use fence::{FenceWaitMode, ProducerFence};
 pub use gpu_frame::{GpuFrame, GpuFrameContract, GpuFrameHandle};
 pub(crate) use hdr::sanitize_peak_nits;
@@ -188,6 +188,7 @@ struct State {
     completed: u64,
     error: Option<String>,
     mirrored: bool,
+    premultiplied: bool,
     /// The player feeding this surface, pulled once per frame that draws it.
     video: Option<Arc<dyn SurfaceVideoSource>>,
 }
@@ -206,6 +207,7 @@ impl Default for State {
             completed: 0,
             error: None,
             mirrored: false,
+            premultiplied: false,
             video: None,
         }
     }
@@ -326,6 +328,37 @@ impl NativeSurface {
 
     pub fn is_mirrored(&self) -> bool {
         self.state().mirrored
+    }
+
+    /// Say that this surface's BGRA frames carry premultiplied alpha, as a compositor's output
+    /// does (a browser engine's page, another app's window). Straight alpha is the default, as
+    /// CoreVideo and most decoders produce. Opaque pixels draw the same either way; translucent
+    /// ones are un-premultiplied before the transfer decode, so edges and see-through areas keep
+    /// their colour. Video formats (NV12, P010) carry no alpha and ignore it. Clones share the
+    /// flag; a change wakes the app and redraws the current frame.
+    ///
+    /// ```
+    /// let page = rune_media_surface::NativeSurface::new();
+    /// page.set_premultiplied(true);
+    /// assert!(page.is_premultiplied());
+    /// ```
+    pub fn set_premultiplied(&self, premultiplied: bool) {
+        let wake = {
+            let mut s = self.state();
+            if s.premultiplied == premultiplied {
+                return;
+            }
+            s.premultiplied = premultiplied;
+            s.revision = next_revision();
+            s.waker.clone()
+        };
+        if let Some(wake) = wake {
+            wake();
+        }
+    }
+
+    pub fn is_premultiplied(&self) -> bool {
+        self.state().premultiplied
     }
 
     pub fn push_bytes(&self, frame: ByteFrame, frame_id: u64) -> Result<(), String> {

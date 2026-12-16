@@ -165,7 +165,13 @@ fn linear(v: vec3<f32>, color_flags: u32) -> vec3<f32> {
 fn convert(a: vec4<f32>, uv: vec2<f32>) -> vec4<f32> {
     let color_flags = u32(max(u.color.y, 0.0) + 0.5);
     let fmt = u32(max(u.color.x, 0.0) + 0.5);
-    if fmt == 0u { return vec4<f32>(linear(a.rgb, color_flags) * a.a, a.a); }
+    if fmt == 0u {
+        // Premultiplied sources (a compositor's output) are made straight before the transfer
+        // decode, which is defined on straight values.
+        var rgb = a.rgb;
+        if (color_flags & 128u) != 0u { rgb = select(vec3<f32>(0.0), rgb / a.a, a.a > 0.0); }
+        return vec4<f32>(linear(rgb, color_flags) * a.a, a.a);
+    }
     var y = a.r;
     var c: vec2<f32>;
     if fmt == 1u {
