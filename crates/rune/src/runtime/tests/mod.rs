@@ -37,6 +37,7 @@ mod id_pruning;
 mod inline_box;
 mod input_clipboard;
 mod instant_entrances;
+mod presence_opt_in;
 mod layout_hover;
 mod layout_reads;
 mod layout_rows;

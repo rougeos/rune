@@ -53,6 +53,15 @@ impl<S: 'static> App<S> {
         /// navigation off it visits only text fields and lists (and Option-Tab every control, with
         /// [`Cx::option_tab`](crate::Cx::option_tab)).
         tab_visits_controls(on: bool) => runtime.tab_visits_controls;
+        /// Presence is opt-in: an element that sets no [`transition`](crate::El::transition)
+        /// appears whole in the frame it mounts and is gone in the frame it is removed, in every
+        /// commit, instead of fading in and out (`Transition::opacity()`, the default when this is
+        /// off). Elements Rune builds for the app (a scroll bar's wrapper and viewport, a virtual
+        /// list's rows, text) follow it too; an element that sets a transition keeps it. With
+        /// `El::motion(Spring::NONE)` on the root, which every element inherits unless it sets its
+        /// own, nothing moves unless it asks to. Off by default; shared secondary windows
+        /// inherit it.
+        presence_opt_in(on: bool) => runtime.presence_opt_in;
         /// Controls CPU-first startup and GPU handover for this app's window ([`crate::CpuFirst`]).
         ///
         /// Defaults to [`crate::CpuFirst::Auto`], which opens opaque Windows/Linux windows and

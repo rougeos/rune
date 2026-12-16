@@ -1,0 +1,1 @@
+- Add `App::presence_opt_in(true)`: an element that sets no transition appears whole and leaves at once in every commit instead of fading (`Transition::opacity()` stays the default when it is off), the elements Rune builds for an app included, such as the viewport a scroll bar wraps; shared secondary windows inherit it.

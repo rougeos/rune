@@ -18,6 +18,7 @@ pub(crate) struct SharedWindowDefaults {
     pub(crate) trackpad_momentum: Option<bool>,
     pub(crate) in_window_popup_menus: bool,
     pub(crate) tab_visits_controls: bool,
+    pub(crate) presence_opt_in: bool,
     pub(crate) max_native_materials: usize,
     pub(crate) reveal_fps: f32,
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -54,6 +55,7 @@ impl Default for SharedWindowDefaults {
             trackpad_momentum: None,
             in_window_popup_menus: false,
             tab_visits_controls: false,
+            presence_opt_in: false,
             max_native_materials: crate::MAX_NATIVE_MATERIALS,
             reveal_fps: 0.0,
             ambient_period: None,
@@ -86,6 +88,7 @@ impl SharedWindowDefaults {
             trackpad_momentum: app.runtime.trackpad_momentum,
             in_window_popup_menus: app.runtime.in_window_popup_menus,
             tab_visits_controls: app.runtime.tab_visits_controls,
+            presence_opt_in: app.runtime.presence_opt_in,
             max_native_materials: app.runtime.max_native_materials,
             reveal_fps: app.runtime.reveal_fps,
             ambient_period: app.ambient_period,

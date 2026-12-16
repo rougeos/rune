@@ -350,13 +350,14 @@ impl RuntimeCore {
                     && holds.is_empty() && !self.motion.has_retreating_shadows(id) && apply_scratch::is_plain_resting_mount(&nodes[i])
                     && !(reflow && !tx.relayout && !has_parent_virtual && nodes[i].in_flow() && apply_scratch::precedes_reflowing_sibling(&nodes, i, &self.scene))
                 {
-                    apply_scratch::mount_resting_child(&mut self.scene, &mut parent_slots, &nodes, i, scene_rect, fit_ride, &rides_y);
+                    let default_tr = self.motion.presence_opt_in.then(rune_motion::Transition::none);
+                    apply_scratch::mount_resting_child(&mut self.scene, &mut parent_slots, &nodes, i, scene_rect, fit_ride, &rides_y, default_tr);
                     if !slid.is_empty() && nodes[i].parent().is_some_and(|p| slid[p]) { slid[i] = true; }
                     continue;
                 }
                 // Presence belongs to the transition. Layout tuning must not replace
                 // the caller's enter/exit springs when this node mounts or revives.
-                let tr = nodes[i].transition.as_deref().copied().unwrap_or_else(Transition::opacity);
+                let tr = nodes[i].transition.as_deref().copied().unwrap_or_else(|| self.motion.default_transition());
                 let mount_rect = if was_exiting { self.scene.store().target(id, prop::FRAME).unwrap_or(scene_rect) } else { scene_rect };
                 let mut spec = NodeSpec::new(mount_rect).opacity(nodes[i].vis.opacity).radius(Corners(nodes[i].vis.radii())).transition(tr);
                 if let Some(pid) = parent_id { spec = spec.parent(pid); }
@@ -400,7 +401,7 @@ impl RuntimeCore {
             if was_present {
                 // As in SwiftUI, a node leaves with the transition of its last render.
                 if !was_exiting {
-                    self.scene.set_transition(id, nodes[i].transition.as_deref().copied().unwrap_or_else(Transition::opacity));
+                    self.scene.set_transition(id, nodes[i].transition.as_deref().copied().unwrap_or_else(|| self.motion.default_transition()));
                     exits::sync_transition_motion(&mut self.scene, id, &nodes[i]);
                 }
                 let stack_row = (nodes[i].parent().is_some_and(|p| nodes[p].growth.is_some()) && parent_uses_growth)
