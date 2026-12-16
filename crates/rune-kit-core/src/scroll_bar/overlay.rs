@@ -32,6 +32,9 @@ pub(super) struct Overlay {
     pub(super) whole_points: bool,
     /// Stretched past an end, the thumb shrinks by the share the stretch hides, pinned to that end.
     pub(super) shrink_past_ends: bool,
+    /// More inset at the track's start and at its end than [`Track::inset`], each its own: the
+    /// track runs between them (a list under a toolbar, or a rounded corner to clear).
+    pub(super) ends: [f32; 2],
 }
 
 impl Overlay {
@@ -45,6 +48,7 @@ impl Overlay {
         page_glide: None,
         whole_points: false,
         shrink_past_ends: false,
+        ends: [0.0; 2],
     };
 }
 
@@ -96,6 +100,12 @@ impl Track {
             return at.offset[a];
         }
         (top / travel * at.max[a]).clamp(0.0, at.max[a])
+    }
+
+    /// Where the track starts along the viewport, past [`Track::top`] and the start's own inset
+    /// (the inset both ends share is added by the caller).
+    pub(super) fn start(&self) -> f32 {
+        self.top + self.ov.ends[0]
     }
 
     /// The hold after a frame that `source` moved: [`Overlay::glide_hold`] after momentum's,
@@ -197,6 +207,17 @@ impl ScrollBarStyle {
     /// length), held against the end it is stretched past, while pulled and while it springs back.
     pub fn shrink_past_ends(mut self) -> Self {
         self.track.ov.shrink_past_ends = true;
+        self
+    }
+
+    /// Insets the track `start` more points at its start and `end` more at its end than
+    /// [`Self::track_inset`], as a scroll indicator inset does: the thumb runs, is sized and
+    /// shrinks past an end on the track between them, and a press there pages as before (the
+    /// page is still the viewport's, which the content scrolls under). For a list under a bar
+    /// laid over it, or to keep the thumb clear of a rounded corner.
+    pub fn track_ends(mut self, start: f32, end: f32) -> Self {
+        let pos = |v: f32| if v.is_finite() { v.max(0.0) } else { 0.0 };
+        self.track.ov.ends = [pos(start), pos(end)];
         self
     }
 }
