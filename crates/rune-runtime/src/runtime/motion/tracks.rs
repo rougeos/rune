@@ -66,6 +66,9 @@ mod cold;
     /// unmounts at once. On for every window an app opens (`tooling::runtime_for`); a bare
     /// `Runtime` keeps every commit's motion.
     #[doc(hidden)] pub motion_needs_cause: bool,
+    /// Presence is opt-in (`App::presence_opt_in`): an element with no transition of its own
+    /// mounts whole and leaves at once, as with `Transition::none()`, instead of fading.
+    #[doc(hidden)] pub presence_opt_in: bool,
     /// Cached from `TreeState::has_secure_nodes` in `apply_node_flags` so `record_rewind` skips
     /// per-node security checks when the tree contains zero secure nodes.
     #[doc(hidden)] pub has_secure_nodes: bool,
@@ -162,6 +165,7 @@ impl MotionState {
             growth_active: false,
             time_scaled: false,
             motion_needs_cause: false,
+            presence_opt_in: false,
             has_secure_nodes: false,
             non_text_fill_animating: false,
             live_latched: false,
@@ -354,6 +358,18 @@ impl MotionState {
     #[inline]
     #[doc(hidden)] pub fn motion_needs_cause(&self) -> bool {
         self.motion_needs_cause
+    }
+
+    #[inline]
+    #[doc(hidden)] pub fn set_presence_opt_in(&mut self, on: bool) {
+        self.presence_opt_in = on;
+    }
+
+    /// The transition of an element that sets none: a fade (`Transition::opacity()`), or none
+    /// at all when presence is opt-in.
+    #[inline]
+    #[doc(hidden)] pub fn default_transition(&self) -> rune_motion::Transition {
+        if self.presence_opt_in { rune_motion::Transition::none() } else { rune_motion::Transition::opacity() }
     }
 
     #[inline]

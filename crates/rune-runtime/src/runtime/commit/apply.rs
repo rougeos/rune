@@ -434,7 +434,8 @@ impl RuntimeCore {
                     && holds.is_empty() && !self.motion.has_retreating_shadows(id) && apply_scratch::is_plain_resting_mount(&nodes[i])
                     && !(reflow && !tx.relayout && !has_parent_virtual && nodes[i].in_flow() && apply_scratch::precedes_reflowing_sibling(&nodes, types::NodeGeom::curr(&taffy, &next_overrides, &self.tree.exiting_boxes, &[], &next_origins), i, &self.scene))
                 {
-                    apply_scratch::mount_resting_child(&mut self.scene, &mut parent_slots, &nodes, i, scene_rect, fit_ride, &rides_y);
+                    let default_tr = self.motion.presence_opt_in.then(rune_motion::Transition::none);
+                    apply_scratch::mount_resting_child(&mut self.scene, &mut parent_slots, &nodes, i, scene_rect, fit_ride, &rides_y, default_tr);
                     if join_edge { self.join_reflow_edge(&nodes, types::NodeGeom::with_overrides(&taffy, &next_overrides), i); }
                     if !slid.is_empty() && nodes[i].parent().is_some_and(|p| slid[p]) { slid[i] = true; }
                     continue;
@@ -461,7 +462,7 @@ impl RuntimeCore {
             if was_present {
                 // As in SwiftUI, a node leaves with the transition of its last render.
                 if !was_exiting {
-                    self.scene.set_transition(id, nodes[i].transition().unwrap_or_else(Transition::opacity));
+                    self.scene.set_transition(id, nodes[i].transition().unwrap_or_else(|| self.motion.default_transition()));
                     exits::sync_transition_motion(&mut self.scene, id, &nodes[i]);
                 }
                 let stack_row = (nodes[i].parent().is_some_and(|p| nodes[p].growth.is_some()) && parent_uses_growth)

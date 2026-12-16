@@ -131,7 +131,9 @@ impl RuntimeCore {
     #[cold] #[inline(never)]
     pub(super) fn mount_animated_node_cold(&mut self, node: &Node, parent_id: Option<NodeId>, scene_rect: MRect, was_exiting: bool, mount: Mount) {
         let id = node.id;
-        let tr = node.transition().unwrap_or_else(Transition::opacity);
+        // Presence belongs to the transition; with presence opt-in an element that sets none
+        // mounts whole.
+        let tr = node.transition().unwrap_or_else(|| self.motion.default_transition());
         let mount_rect = if was_exiting { self.scene.store().target(id, prop::FRAME).unwrap_or(scene_rect) } else { scene_rect };
         let mut spec = NodeSpec::new(mount_rect).opacity(node.vis.opacity).radius(Corners(node.vis.radii())).transition(tr);
         if let Some(pid) = parent_id { spec = spec.parent(pid); }

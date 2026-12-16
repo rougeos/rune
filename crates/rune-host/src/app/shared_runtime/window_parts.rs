@@ -66,6 +66,7 @@ fn build_shared_window_core(p: SharedWindowCoreParams<'_>) -> RuntimeCore {
     }
     core.set_in_window_popup_menus(p.defaults.in_window_popup_menus);
     core.set_tab_visits_controls(p.defaults.tab_visits_controls);
+    core.motion.set_presence_opt_in(p.defaults.presence_opt_in);
     core.set_max_native_materials(p.defaults.max_native_materials);
     core.set_blur_policy(p.blur_policy.unwrap_or(p.defaults.blur_policy));
     core.set_text_drag_and_drop(p.text_drag_and_drop.unwrap_or(p.defaults.text_drag_and_drop));
