@@ -789,3 +789,91 @@ fn type_size_invariants_preserved() {
     #[cfg(target_pointer_width = "64")]
     assert_eq!(std::mem::size_of::<crate::el::TextSpec>(), 112);
 }
+#[test]
+fn stepped_cycle_holds_fades_in_steps_and_wakes_once_per_step() {
+    struct S {
+        edit: TextEdit,
+        style: CaretStyle,
+    }
+    let ms = Duration::from_millis;
+    // The measured AppKit cycle: 500 ms solid, 150 ms fade out, 200 ms hidden, 150 ms fade in,
+    // each fade in 4 steps; solid for 650 ms after activity.
+    let style = CaretStyle::new().width(2.0).radius(1.0).extent(1.0).cycle(crate::CaretCycle::new(ms(500), ms(150), ms(200), ms(150), 4));
+    let mut edit = TextEdit::new("hello");
+    edit.focused = true;
+    let mut rt = Runtime::new(
+        S { edit, style },
+        |s: &S, _| {
+            col().size(220.0, 60.0).child(
+                text_input(&s.edit, TextStyle::new(13.0, 400.0).lh(18.0))
+                    .key("field")
+                    .size(200.0, 40.0)
+                    .caret(CARET_COLOR, SEL_COLOR)
+                    .caret_style(s.style)
+                    .on_edit(|s: &mut S| &mut s.edit),
+            )
+        },
+        (220.0, 60.0),
+        Env::new(true, 1.0),
+    );
+    rt.window_focus(true);
+    rt.frame(0.0);
+    let q = single_caret(&rt);
+    assert_eq!(q.rect[3], 18.0, "extent 1.0 spans the whole 18 pt line box");
+    assert_eq!(q.rect[2], 2.0);
+    assert_eq!(q.radii, [1.0; 4]);
+    assert!(!rt.animating, "a stepped cycle never animates continuously");
+    let alpha = |rt: &Runtime<S>| find_caret_instances(rt).first().map_or(0.0, |q| q.fill[3]);
+    // (time since activity, expected opacity), sampled inside each step.
+    let expect = [
+        (0.30, 1.0),
+        (0.64, 1.0),
+        (0.66, 1.0),
+        (0.70, 0.75),
+        (0.74, 0.5),
+        (0.78, 0.25),
+        (0.81, 0.0),
+        (0.99, 0.0),
+        (1.01, 0.0),
+        (1.04, 0.25),
+        (1.08, 0.5),
+        (1.12, 0.75),
+        (1.16, 1.0),
+        (1.64, 1.0),
+        (1.70, 0.75),
+        (1.90, 0.0),
+    ];
+    let mut t = 0.0;
+    for (at, want) in expect {
+        rt.frame(at - t);
+        t = at;
+        assert!((alpha(&rt) - want).abs() < 1e-3, "at {at} s: opacity {} expected {want}", alpha(&rt));
+        assert!(!rt.animating);
+        assert!(rt.wake_deadline().is_some(), "each step arms the next wake");
+    }
+    // Typing makes it solid at once and restarts the hold.
+    rt.key(KeyEvent::from(Key::Text("x".into())));
+    rt.frame(0.0);
+    assert!((alpha(&rt) - 1.0).abs() < 1e-4);
+    rt.frame(0.6);
+    assert!((alpha(&rt) - 1.0).abs() < 1e-4, "solid for 650 ms after a key");
+    rt.frame(0.1);
+    assert!((alpha(&rt) - 0.75).abs() < 1e-3);
+    // A platform that asks for no blinking keeps it solid.
+    rt.set_system_caret_blink(None);
+    rt.frame(0.1);
+    assert!((alpha(&rt) - 1.0).abs() < 1e-4);
+    assert_eq!(rt.wake_deadline(), None);
+}
+
+#[test]
+fn caret_cycle_rounds_and_clamps() {
+    let ms = Duration::from_millis;
+    let c = crate::CaretCycle::new(Duration::from_micros(500_400), ms(150), Duration::from_secs(90), ms(0), 0);
+    assert_eq!(c.on(), ms(500));
+    assert_eq!(c.off(), crate::CaretCycle::MAX_PHASE);
+    assert_eq!(c.steps(), 1);
+    assert_eq!(c.period(), ms(500 + 150 + 60_000));
+    assert_eq!(CaretStyle::new().extent(3.0).sanitized().extent, Some(1.0));
+    assert_eq!(CaretStyle::new().extent(f32::NAN).sanitized().extent, None);
+}

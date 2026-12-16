@@ -273,7 +273,9 @@ impl PaintCycleStepTickCoreExt for RuntimeCore {
                     }
                     (
                         cp.target,
-                        crate::runtime::selection::blink::BlinkMode::Hard(timing),
+                        // The shape the blink runs with (an element's cycle, or the platform's
+                        // periods), so observing it continues the blink instead of restarting it.
+                        self.edit.caret_blink.running_mode().unwrap_or(crate::runtime::selection::blink::BlinkMode::Hard(timing)),
                         cp.node,
                         inval,
                     )
