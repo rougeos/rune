@@ -622,7 +622,10 @@ impl RuntimeCore {
                 Some(scroll_x::WheelOwner::Horizontal(id)) if live_id(self, *id, true) => Some(*id),
                 _ => None,
             };
-            let Some(id) = latched.or_else(|| self.scroll_at_axis_from(x, y, true, start)) else {
+            let Some(id) = latched
+                .or_else(|| self.bounce_only_at(x, y, true, start))
+                .or_else(|| self.scroll_at_axis_from(x, y, true, start))
+            else {
                 return;
             };
             (id, latched.is_some())
@@ -630,6 +633,7 @@ impl RuntimeCore {
             let held = self.scroll.wheel_vertical_run(now, x, y, dy, mods, true)
                 .filter(|&id| live_id(self, id, false));
             let picked = held.map(|id| (id, true))
+                .or_else(|| self.bounce_only_at(x, y, false, start).map(|id| (id, false)))
                 .or_else(|| self.wheel_target(x, y, dy, start).map(|id| (id, false)))
                 // When already at an end and no outer ancestor has room, pick the innermost
                 // scrollable viewport so pulling past the top or bottom rubber-bands cleanly.

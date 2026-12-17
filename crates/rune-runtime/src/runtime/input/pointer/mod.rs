@@ -2,6 +2,7 @@
 
 use super::*;
 
+#[doc(hidden)] pub mod bounce;
 #[doc(hidden)] pub mod claim;
 #[doc(hidden)] pub mod cursor;
 #[cfg(any(target_os = "ios", any(test, feature = "test-helpers")))]
