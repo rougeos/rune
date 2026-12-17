@@ -125,6 +125,10 @@ impl GestureOwners {
     #[doc(hidden)] pub pos: Option<(f32, f32)>,
     /// A press or blur stopped the waits to report an enter; the pointer's next move restarts them.
     #[doc(hidden)] pub hover_paused: bool,
+    /// Where the pointer rested when the window lost focus: still over the window, with no
+    /// move since. Hover stays off there until the window is focused again or the pointer
+    /// moves, but a wheel or a trackpad gesture lands there, as over an inactive macOS window.
+    #[doc(hidden)] pub blurred_at: Option<(f32, f32)>,
     /// The host starts OS drags, so `drag_out` elements start one (headless tools act as one).
     #[doc(hidden)] pub os_drag: bool,
     /// Whether built-in text drag-and-drop for `text_input` fields is enabled (default `true`).
@@ -236,6 +240,7 @@ impl PointerState {
     #[doc(hidden)] pub fn new() -> Self {
         Self {
             pos: None,
+            blurred_at: None,
             press: Default::default(),
             secondary: Default::default(),
             tint: Default::default(),
