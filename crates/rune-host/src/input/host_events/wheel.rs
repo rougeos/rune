@@ -50,7 +50,7 @@ fn is_pinch_wheel_mods(mods: crate::Mods) -> bool {
     inverted: Option<bool>,
     momentum: Option<bool>,
 ) -> WheelOutcome {
-    match rt.pointer() {
+    match rt.gesture_point() {
         // Off macOS a trackpad pinch is a Ctrl + wheel; exclude Alt/Option so Ctrl+Option+wheel
         // stays an ordinary scroll/pan.
         Some((x, y)) if input.pinch && is_pinch_wheel_mods(input.mods) && momentum != Some(true) && rt.pinch_wheel(x, y, input.dy, input.ticks.get()) => WheelOutcome::Pinched,
@@ -281,7 +281,7 @@ fn wheel_input_from_delta(delta: MouseScrollDelta, phase: crate::GesturePhase, c
     fit_height: bool,
 ) -> bool {
     if document || fit_height { return false; }
-    point.or_else(|| rt.pointer()).is_some_and(|(x, y)| rt.has_magnify_or_rotate(x, y))
+    point.or_else(|| rt.gesture_point()).is_some_and(|(x, y)| rt.has_magnify_or_rotate(x, y))
 }
 
 /// Suppresses Safari's concurrent `Ctrl+wheel` pinch while a trackpad `GestureEvent` is active.
@@ -290,10 +290,10 @@ fn wheel_input_from_delta(delta: MouseScrollDelta, phase: crate::GesturePhase, c
     gesture_active && is_pinch_wheel_mods(mods)
 }
 
-/// Forwards a Safari/WebKit `GestureEvent` (`Began` / `Moved` / `Ended`) at `point` (or `rt.pointer()`).
+/// Forwards a Safari/WebKit `GestureEvent` (`Began` / `Moved` / `Ended`) at `point` (or `rt.gesture_point()`).
 #[cfg(any(target_arch = "wasm32", test, feature = "test-hooks"))]
 #[doc(hidden)] pub fn web_gesture(rt: &mut RuntimeCore, ev: crate::platform::target_hooks::WebGestureEvent) -> bool {
-    let Some((x, y)) = ev.point.or_else(|| rt.pointer()) else { return false };
+    let Some((x, y)) = ev.point.or_else(|| rt.gesture_point()) else { return false };
     let moved = ev.phase == crate::GesturePhase::Moved;
     let d = if ev.scale_delta.is_finite() { ev.scale_delta } else { 0.0 };
     let r = if ev.rotation_deg.is_finite() { ev.rotation_deg } else { 0.0 };
@@ -353,7 +353,7 @@ fn wheel_input_from_delta(delta: MouseScrollDelta, phase: crate::GesturePhase, c
     let target = if rt.pointer_locked() {
         rt.pointer().or(point)
     } else {
-        point.or_else(|| rt.pointer())
+        point.or_else(|| rt.gesture_point())
     };
     let Some((x, y)) = target else {
         return (false, (!fit_height).then_some(false));
@@ -714,7 +714,7 @@ fn wheel_input_from_delta(delta: MouseScrollDelta, phase: crate::GesturePhase, c
     if !dx.is_finite() || !dy.is_finite() {
         return WheelOutcome::Ignored;
     }
-    match rt.pointer() {
+    match rt.gesture_point() {
         Some((x, y)) if is_pinch_wheel_mods(mods) && !momentum && rt.pinch_wheel(x, y, dy, None) => WheelOutcome::Pinched,
         Some((x, y)) => {
             let zoom = rt.zoom();
@@ -753,7 +753,7 @@ fn wheel_input_from_delta(delta: MouseScrollDelta, phase: crate::GesturePhase, c
 /// Translates a winit `PinchGesture` at the current pointer; returns true when delivered.
 #[cfg_attr(any(target_arch = "wasm32", target_os = "ios", target_os = "android"), allow(dead_code))]
 #[doc(hidden)] pub fn magnify(rt: &mut RuntimeCore, delta: f64, phase: crate::GesturePhase, cancelled: bool) -> bool {
-    let Some((x, y)) = rt.pointer() else { return false };
+    let Some((x, y)) = rt.gesture_point() else { return false };
     rt.magnify_event(crate::MagnifyEvent::new(delta as f32).at(x, y).phase(phase).cancelled(cancelled));
     true
 }
@@ -761,7 +761,7 @@ fn wheel_input_from_delta(delta: MouseScrollDelta, phase: crate::GesturePhase, c
 /// Translates a winit `RotationGesture` at the current pointer; returns true when delivered.
 #[cfg_attr(any(target_arch = "wasm32", target_os = "ios", target_os = "android"), allow(dead_code))]
 #[doc(hidden)] pub fn rotate(rt: &mut RuntimeCore, delta: f32, phase: crate::GesturePhase, cancelled: bool) -> bool {
-    let Some((x, y)) = rt.pointer() else { return false };
+    let Some((x, y)) = rt.gesture_point() else { return false };
     rt.rotate_event(crate::RotateEvent::new(delta).at(x, y).phase(phase).cancelled(cancelled));
     true
 }
@@ -769,7 +769,7 @@ fn wheel_input_from_delta(delta: MouseScrollDelta, phase: crate::GesturePhase, c
 /// Translates a winit `DoubleTapGesture` at the current pointer; returns true when delivered.
 #[cfg_attr(any(target_arch = "wasm32", target_os = "ios", target_os = "android"), allow(dead_code))]
 #[doc(hidden)] pub fn smart_magnify(rt: &mut RuntimeCore) -> bool {
-    let Some((x, y)) = rt.pointer() else { return false };
+    let Some((x, y)) = rt.gesture_point() else { return false };
     rt.smart_magnify(x, y);
     true
 }
