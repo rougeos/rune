@@ -56,6 +56,11 @@ impl PointerState {
         {
             return Some(obs.path.as_str());
         }
+        if let Some(obs) = self.key_pressing.as_deref()
+            && obs.id == id
+        {
+            return Some(obs.path.as_str());
+        }
         self.pressing_gone
             .iter()
             .find(|g| g.id == id)
@@ -67,6 +72,12 @@ impl PointerState {
     #[doc(hidden)]
     pub fn mark_pressing_delivered(&mut self, id: u64) {
         if let Some(obs) = self.pressing_observer.as_deref_mut()
+            && obs.id == id
+        {
+            obs.delivered = true;
+            return;
+        }
+        if let Some(obs) = self.key_pressing.as_deref_mut()
             && obs.id == id
         {
             obs.delivered = true;
@@ -87,6 +98,9 @@ impl PointerState {
             .is_some_and(|o| o.id == id)
         {
             self.pressing_observer = None;
+        }
+        if self.key_pressing.as_deref().is_some_and(|o| o.id == id) {
+            self.key_pressing = None;
         }
         if self.pressing_bounds.is_some_and(|(bid, _)| bid == id) {
             self.pressing_bounds = None;

@@ -126,6 +126,12 @@ impl focus_machine::KeyboardState {
         same && held.focus.as_deref() != self.focus.path()
     }
 
+    /// The physical key of the activation key held down (its first press), if any.
+    #[inline]
+    pub(super) fn held_physical(&self) -> Option<PhysicalKeyCode> {
+        match &self.held { Activation::Held(h) => h.physical, Activation::Up => None }
+    }
+
     #[inline]
     #[doc(hidden)] pub fn clear_held(&mut self) {
         self.held = Activation::Up;
@@ -140,6 +146,12 @@ impl focus_machine::KeyboardState {
 }
 
 impl RuntimeCore {
+    /// Whether releasing physical `key` ends the press Space holds: the Space key, or the key
+    /// whose press began it (a layout or a virtual keyboard may give Space another code).
+    fn releases_key_press(&self, key: PhysicalKeyCode) -> bool {
+        self.pointer.key_pressing.is_some() && (key == PhysicalKeyCode::Space || self.kbd.held_physical() == Some(key))
+    }
+
     /// Queue physical input without a logical fallback (also useful for headless drivers).
     /// A modifier key still gets its `Key::Modifier` when modifier keys are on.
     #[doc(hidden)] pub fn physical_input(&mut self, event: PhysicalInput) {
@@ -313,7 +325,10 @@ impl RuntimeCore {
         // The release of a modifier key the app hears needs a frame, in order like a press.
         // So does one while state changed since the last frame (a covered window keeps it
         // changed until it uncovers): the focused handler is the new view's.
-        if self.kbd.modifier_pending(&event, logical_modifier) || busy || self.commit.dirty || self.commit.retained.has_pending_live() {
+        // So does the release of the Space key that holds a control's press (`begin_key_pressing`):
+        // its `false` transition is delivered in that frame.
+        let ends_key_press = matches!(event, PhysicalInput::Key { key, pressed: false, .. } if self.releases_key_press(key));
+        if self.kbd.modifier_pending(&event, logical_modifier) || busy || self.commit.dirty || self.commit.retained.has_pending_live() || ends_key_press {
             self.frame.queue.push(Action::Physical(event, None, logical_modifier));
             return !busy;
         }
@@ -376,6 +391,7 @@ impl RuntimeCore {
                 if !is_mod(key) { self.note_key_down(app, Some(key), logical_key, repeat); }
             }
             PhysicalInput::Key { key, pressed: false, .. } => {
+                if self.releases_key_press(key) { self.end_key_pressing(); }
                 self.kbd.release_held(key);
                 if fallback.as_ref().and_then(|f| f.key.as_ref()).is_none() && !is_mod(key) {
                     let composing = self.composing(app);
@@ -383,6 +399,7 @@ impl RuntimeCore {
                 }
             }
             PhysicalInput::FocusLost => {
+                self.end_key_pressing();
                 self.kbd.key_modifier_state = self.kbd.key_modifier_state.with_alt_graph(false).with_hyper(false).with_xkb_meta(false);
                 self.kbd.key_releases_lost();
                 if self.kbd.keys_lost { self.kbd.focus_lost_sent = true; }

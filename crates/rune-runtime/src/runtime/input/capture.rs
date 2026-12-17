@@ -157,6 +157,9 @@ impl GestureOwners {
     next_pressing_id: u64,
     /// Active `El::on_pressing_change` observer for the current held press.
     #[doc(hidden)] pub pressing_observer: Option<Box<PressingObserver>>,
+    /// The `on_pressing_change` observer of a control Space holds down (`begin_key_pressing`):
+    /// beside the pointer's, so a key press and a pointer press each end on their own release.
+    #[doc(hidden)] pub key_pressing: Option<Box<PressingObserver>>,
     /// `on_pressing_change` handlers whose `false` transition was queued when ownership ended.
     pressing_gone: Vec<PressingGone>,
     pressing_bounds: Option<(u64, bool)>,
@@ -253,6 +256,7 @@ impl PointerState {
             text_hover: Default::default(),
             next_pressing_id: 0,
             pressing_observer: None,
+            key_pressing: None,
             pressing_gone: Vec::new(),
             pressing_bounds: None,
             pressing_pending: Vec::new(),
@@ -690,6 +694,7 @@ impl PointerState {
     #[doc(hidden)] pub fn clear_for_stage(&mut self) {
         self.press = Press::default();
         self.pressing_observer = None;
+        self.key_pressing = None;
         self.pressing_gone.clear();
         self.pressing_bounds = None;
         self.pressing_pending.clear();
