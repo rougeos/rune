@@ -1,0 +1,1 @@
+- Add `ScrollPhysics::release_gain`: a trackpad glide starts at the measured release speed times this (1.0 in every preset, as before). macOS's own glide starts at about 1.7 times an average of the speeds its finger events show, so a physics fitted to it sets the gain there.

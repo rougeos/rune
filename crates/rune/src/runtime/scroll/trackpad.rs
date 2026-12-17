@@ -260,6 +260,17 @@ impl VelocityTrack {
     /// Release speed under `release` (`ScrollPhysics::release`), with the same holds, floor and
     /// cap as [`Self::release_velocity`].
     pub(in crate::runtime) fn release_for(&self, now: f64, release: crate::scroll_physics::Release) -> f32 {
+        let gain = crate::scroll_physics::scroll_physics().release_gain;
+        let v = self.release_measured(now, release);
+        if gain == 1.0 || v == 0.0 || !gain.is_finite() || gain <= 0.0 {
+            return v;
+        }
+        let max = crate::scroll_physics::scroll_physics().max_glide_speed;
+        (v * gain).clamp(-max, max)
+    }
+
+    /// The release speed `release` measures, before [`crate::ScrollPhysics::release_gain`].
+    fn release_measured(&self, now: f64, release: crate::scroll_physics::Release) -> f32 {
         let crate::scroll_physics::Release::Average { weight, min_gap, reset } = release else {
             return self.release_velocity(now);
         };

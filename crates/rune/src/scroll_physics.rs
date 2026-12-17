@@ -33,6 +33,10 @@ pub struct ScrollPhysics {
     pub glide: Glide,
     /// How a trackpad pan's speed at lift is measured from its last movements.
     pub release: Release,
+    /// The glide starts at the measured release speed times this. macOS's trackpad glide starts
+    /// well above the speed its finger events show (about 1.7 times an average of the last
+    /// movements, on recordings of a real trackpad), so a physics fitted to it sets that here.
+    pub release_gain: f32,
     /// The fastest a trackpad glide starts or reaches an end (points per second).
     pub max_glide_speed: f32,
     /// A trackpad gesture that moves mostly along an axis nothing under the pointer can scroll
@@ -104,6 +108,7 @@ impl ScrollPhysics {
         momentum_decay: 2.002,
         glide: Glide::Exponential,
         release: Release::LeastSquares,
+        release_gain: 1.0,
         max_glide_speed: 8000.0,
         cross_axis_inert: false,
         system_momentum: false,
@@ -123,6 +128,7 @@ impl ScrollPhysics {
         momentum_decay: 3.6,
         glide: Glide::Exponential,
         release: Release::LeastSquares,
+        release_gain: 1.0,
         max_glide_speed: 8000.0,
         cross_axis_inert: true,
         system_momentum: false,
@@ -145,6 +151,7 @@ impl ScrollPhysics {
         momentum_decay: 3.6,
         glide: Glide::Cubic { k: 0.063 },
         release: Release::Average { weight: 0.8, min_gap: 0.002, reset: 0.2 },
+        release_gain: 1.0,
         max_glide_speed: 20000.0,
         cross_axis_inert: true,
         system_momentum: false,
