@@ -130,6 +130,7 @@ pub(super) fn prerender_one(
     } else {
         Vec::new()
     };
+    if turn.blur > 0.0 { super::super::backdrop::blur_buffer(&mut px, w, h, turn.blur, wide); }
     Some(Turned { target: t, px, mips })
 }
 
