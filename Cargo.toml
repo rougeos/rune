@@ -188,9 +188,13 @@ sctk-adwaita = { path = "vendor/sctk-adwaita" }
 # a text's shaping, layouts identical). Re-made by `scripts/vendor-parley-engine.sh <version>` when parley is bumped; apps that build
 # Rune patch it too.
 parley_engine = { path = "vendor/parley_engine" }
-# accesskit_consumer exactly as published (vendored only; see `scripts/vendor-accesskit-consumer.sh`).
-# Patched by name, so every AccessKit adapter (the vendored ones and `accesskit_android`) uses it.
-# Apps that build Rune patch it too.
+# accesskit_consumer as published plus `vendor/accesskit_consumer.patch`: `common_filter` finds which
+# ancestors are hidden in one walk to the root, where it walked to the root again at each level of
+# its recursion and for each ancestor `filtered_parent` visited (quadratic in depth, and every
+# adapter calls it several times for each node it adds); results unchanged. Patched by name, so every
+# AccessKit adapter (the vendored ones and `accesskit_android`) uses it. Re-made by
+# `scripts/vendor-accesskit-consumer.sh <version>` when AccessKit is bumped; apps that build Rune
+# patch it too.
 accesskit_consumer = { path = "vendor/accesskit_consumer" }
 
 [workspace.package]
