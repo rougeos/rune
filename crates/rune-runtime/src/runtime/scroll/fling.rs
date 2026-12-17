@@ -124,10 +124,8 @@ fn step_coast_unbounded(pos: f64, v: f32, dt64: f64, brake: CoastBrake) -> (f64,
             }
         }
         CoastBrake::Touch => {
-            let k = crate::scroll_physics::scroll_decay();
-            let decay = (-k * dt64 as f32).exp();
-            let next = pos + f64::from(v * (1.0 - decay) / k);
-            (next, v * decay)
+            let (step, after) = crate::scroll_physics::glide_step(v, dt64 as f32);
+            (pos + step, after)
         }
     }
 }
@@ -141,10 +139,8 @@ fn wall_impact(pos: f64, target: f64, v: f32, dt64: f64, brake: CoastBrake) -> (
     }
     match brake {
         CoastBrake::Touch => {
-            let decay_rate = f64::from(crate::scroll_physics::scroll_decay());
-            let ratio = (1.0 - (decay_rate * dist) / v64).clamp(1e-12, 1.0);
-            let t_hit = (-ratio.ln() / decay_rate).clamp(0.0, dt64);
-            (t_hit, (v64 * ratio) as f32)
+            let t_hit = crate::scroll_physics::glide_time_to(v, dist).map_or(dt64, f64::from).clamp(0.0, dt64);
+            (t_hit, crate::scroll_physics::glide_speed_after(v, t_hit as f32))
         }
         CoastBrake::Linear { decel, shared_t_stop } => {
             let t_stop = linear_t_stop(v64, decel, shared_t_stop);

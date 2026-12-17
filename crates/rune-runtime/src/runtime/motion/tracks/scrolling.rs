@@ -509,16 +509,16 @@ impl RuntimeCore {
                         st.frame_scroll_motion = true;
                         stepped_motion = true;
                         let before = st.offset;
-                        // Exact for exponential decay, so a long frame carries the same distance as
+                        // Exact for the glide's curve, so a long frame carries the same distance as
                         // the short frames it stands for.
-                        let decay = (-crate::scroll_physics::scroll_decay() * dt).exp();
-                        st.offset += f64::from(v * (1.0 - decay) / crate::scroll_physics::scroll_decay());
+                        let (step, after) = crate::scroll_physics::glide_step(v, dt);
+                        st.offset += step;
                         let edge = st.offset <= 0.0 || st.offset >= st.max;
                         st.mode = if edge {
                             st.let_down = sp.stick_bottom && v < 0.0 && st.max <= 0.5;
                             st.mode.to_rest()
                         } else {
-                            st.mode.to_momentum(v * decay)
+                            st.mode.to_momentum(after)
                         };
                         note_offset_source(st, before, crate::ScrollSource::Momentum);
                         if track_hand && dt > 0.0 && (st.offset.clamp(0.0, st.max) - before).abs() > 1e-6 {

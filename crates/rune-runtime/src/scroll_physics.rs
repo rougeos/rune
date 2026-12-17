@@ -25,10 +25,20 @@ pub struct ScrollPhysics {
     pub rebound_kick: bool,
     /// Exponential momentum deceleration rate (1/s): the speed falls by `exp(-decay * t)`.
     pub momentum_decay: f32,
+    /// The shape of the glide after the fingers lift.
+    pub glide: Glide,
     /// A trackpad gesture that moves mostly along an axis nothing under the pointer can scroll
     /// scrolls nothing, as in AppKit (its axis is locked to the dominant one), instead of
     /// scrolling the other axis by its smaller share.
     pub cross_axis_inert: bool,
+}
+
+/// The shape of the glide after the fingers lift (a fling's momentum).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum Glide {
+    /// The speed falls by `exp(-momentum_decay * t)`.
+    Exponential,
 }
 
 impl ScrollPhysics {
@@ -40,6 +50,7 @@ impl ScrollPhysics {
         rebound_carry: 1.0,
         rebound_kick: false,
         momentum_decay: 2.002,
+        glide: Glide::Exponential,
         cross_axis_inert: false,
     };
 
@@ -54,6 +65,7 @@ impl ScrollPhysics {
         rebound_carry: 0.31,
         rebound_kick: true,
         momentum_decay: 3.6,
+        glide: Glide::Exponential,
         cross_axis_inert: true,
     };
 
@@ -85,4 +97,50 @@ pub fn scroll_physics() -> ScrollPhysics {
 #[inline]
 #[doc(hidden)] pub fn scroll_decay() -> f32 {
     scroll_physics().momentum_decay
+}
+
+/// One step of the glide in effect from speed `v` (points per second) over `dt` seconds: the
+/// distance it moves and its speed after.
+#[inline]
+#[doc(hidden)] pub fn glide_step(v: f32, dt: f32) -> (f64, f32) {
+    match scroll_physics().glide {
+        Glide::Exponential => {
+            let k = scroll_decay();
+            let decay = (-k * dt).exp();
+            (f64::from(v * (1.0 - decay) / k), v * decay)
+        }
+    }
+}
+
+/// The distance the glide in effect still covers from speed `v` until its speed falls to
+/// `stop` (points per second); 0 when `v` is already at or under it.
+#[inline]
+#[doc(hidden)] pub fn glide_distance(v: f32, stop: f32) -> f64 {
+    if !v.is_finite() || !stop.is_finite() || stop < 0.0 || v.abs() <= stop {
+        return 0.0;
+    }
+    match scroll_physics().glide {
+        Glide::Exponential => f64::from(v - v.signum() * stop) / f64::from(scroll_decay()),
+    }
+}
+
+/// How long the glide in effect takes from speed `v` to cover `distance` points (same sign as
+/// `v`), or `None` when it never gets that far.
+#[inline]
+#[doc(hidden)] pub fn glide_time_to(v: f32, distance: f64) -> Option<f32> {
+    match scroll_physics().glide {
+        Glide::Exponential => {
+            let k = scroll_decay();
+            let left = f64::from(k) * distance / f64::from(v);
+            (left < 1.0).then(|| (-(1.0 - left).ln() / f64::from(k)) as f32)
+        }
+    }
+}
+
+/// The glide's speed `t` seconds after it was at `v`.
+#[inline]
+#[doc(hidden)] pub fn glide_speed_after(v: f32, t: f32) -> f32 {
+    match scroll_physics().glide {
+        Glide::Exponential => v * (-scroll_decay() * t).exp(),
+    }
 }

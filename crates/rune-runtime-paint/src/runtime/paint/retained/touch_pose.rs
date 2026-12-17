@@ -454,10 +454,8 @@ impl PaintRetainedTouchPoseCoreExt for RuntimeCore {
         };
         let (prev_x, prev_y, max_x, max_y) = (st.x.offset, st.offset, st.x.max, st.max);
         let v = if horizontal { st.x.coast() } else { st.coast() };
-        let decay = (-crate::scroll_physics::scroll_decay() * dt).exp();
-        let step_delta = f64::from(v * (1.0 - decay) / crate::scroll_physics::scroll_decay());
+        let (step_delta, next_v) = crate::scroll_physics::glide_step(v, dt);
         let next_axis = (if horizontal { prev_x } else { prev_y }) + step_delta;
-        let next_v = v * decay;
         let axis_max = if horizontal { max_x } else { max_y };
         if !next_axis.is_finite() || !next_v.is_finite() || next_axis < 0.0 || next_axis > axis_max
         {

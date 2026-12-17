@@ -328,10 +328,10 @@ impl XMotion {
                 }
             }
             XMotion::Momentum(v) if v.abs() > 1.0 => {
-                let decay = (-crate::scroll_physics::scroll_decay() * dt).exp();
-                *offset += f64::from(v * (1.0 - decay) / crate::scroll_physics::scroll_decay());
+                let (step, after) = crate::scroll_physics::glide_step(v, dt);
+                *offset += step;
                 let edge = *offset <= 0.0 || *offset >= max;
-                *self = if edge { XMotion::Rest } else { XMotion::Momentum(v * decay) };
+                *self = if edge { XMotion::Rest } else { XMotion::Momentum(after) };
                 (true, crate::ScrollSource::Momentum, false)
             }
             XMotion::Momentum(_) => {
