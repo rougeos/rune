@@ -669,6 +669,39 @@ impl RuntimeCore {
         }
     }
 
+    /// Space held on focused control `i`: its `El::on_pressing_change` sees `true` now and `false`
+    /// when the key comes up (`end_key_pressing`), as for a pointer press, so a control shows a
+    /// press from the keyboard as it shows one from the pointer (a switch's thumb, a checkbox's
+    /// box). Activation is unchanged: Space still presses on key down.
+    pub(in crate::runtime) fn begin_key_pressing(&mut self, i: usize) {
+        self.end_key_pressing();
+        if !self.allowed(i) || self.node_disabled(i) {
+            return;
+        }
+        let Some(handler) = self.tree.nodes[i].handlers.get().and_then(|h| h.on_pressing_change.clone()) else {
+            return;
+        };
+        let path = self.tree.nodes[i].path.to_string();
+        let id = self.pointer.next_pressing_id();
+        self.pointer.key_pressing = Some(Box::new(capture::PressingObserver {
+            id,
+            path: path.clone(),
+            handler,
+            activation: None,
+            delivered: false,
+        }));
+        self.frame.queue.push_press(Action::PressingChange(path, true, id), None);
+    }
+
+    /// Ends the press Space holds (its key came up, or the window lost the keyboard), queuing
+    /// its single `false` transition.
+    pub(in crate::runtime) fn end_key_pressing(&mut self) {
+        let Some(old) = self.pointer.key_pressing.take() else { return };
+        let capture::PressingObserver { id, path, handler, delivered, .. } = *old;
+        self.pointer.push_pressing_gone(capture::PressingGone { id, path: path.clone(), handler, delivered });
+        self.frame.queue.push_press(Action::PressingChange(path, false, id), None);
+    }
+
     /// Follows a held press whose path shifted across an unkeyed ancestor's sibling change,
     /// rebinding any pending `Action::PressingChange` queued for that press as well.
     pub(in crate::runtime) fn rebind_press_path(&mut self, next: &str) {

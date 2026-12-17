@@ -584,6 +584,8 @@ impl RuntimeCore {
                 return Handled;
             }
             if let Some(f) = self.tree.nodes[i].handlers.on_press.clone() {
+                // Space held shows as a press until the key comes up (`begin_key_pressing`).
+                if space { self.begin_key_pressing(i); }
                 f(app.states(), tx);
                 if self.is_node_local_only(i) { tx.local_only = true; }
                 return Handled;

@@ -153,6 +153,9 @@ pub(in crate::runtime) struct PointerState {
     next_pressing_id: u64,
     /// Active `El::on_pressing_change` observer for the current held press.
     pub(in crate::runtime) pressing_observer: Option<Box<PressingObserver>>,
+    /// The `on_pressing_change` observer of a control Space holds down (`begin_key_pressing`):
+    /// beside the pointer's, so a key press and a pointer press each end on their own release.
+    pub(in crate::runtime) key_pressing: Option<Box<PressingObserver>>,
     /// `on_pressing_change` handlers whose `false` transition was queued when ownership ended.
     pressing_gone: Vec<PressingGone>,
     /// `on_drag` handlers of cancelled drags, kept so the queued cancelled `Up` still reaches them.
@@ -236,6 +239,7 @@ impl PointerState {
             link_hover_gone: Vec::new(),
             next_pressing_id: 0,
             pressing_observer: None,
+            key_pressing: None,
             pressing_gone: Vec::new(),
             drag_gone: Vec::new(),
             hover_delays: Default::default(),
@@ -603,6 +607,11 @@ impl PointerState {
         {
             return Some(obs.path.as_str());
         }
+        if let Some(obs) = self.key_pressing.as_deref()
+            && obs.id == id
+        {
+            return Some(obs.path.as_str());
+        }
         self.pressing_gone
             .iter()
             .find(|g| g.id == id)
@@ -613,6 +622,12 @@ impl PointerState {
     #[inline]
     pub(in crate::runtime) fn mark_pressing_delivered(&mut self, id: u64) {
         if let Some(obs) = self.pressing_observer.as_deref_mut()
+            && obs.id == id
+        {
+            obs.delivered = true;
+            return;
+        }
+        if let Some(obs) = self.key_pressing.as_deref_mut()
             && obs.id == id
         {
             obs.delivered = true;
@@ -632,6 +647,9 @@ impl PointerState {
             .is_some_and(|o| o.id == id)
         {
             self.pressing_observer = None;
+        }
+        if self.key_pressing.as_deref().is_some_and(|o| o.id == id) {
+            self.key_pressing = None;
         }
         if let Some(i) = self.pressing_gone.iter().position(|g| g.id == id) {
             self.pressing_gone.remove(i);
@@ -728,6 +746,7 @@ impl PointerState {
     pub(in crate::runtime) fn clear_for_stage(&mut self) {
         self.press = Press::default();
         self.pressing_observer = None;
+        self.key_pressing = None;
         self.pressing_gone.clear();
         self.end_press_repeat();
         self.secondary = Secondary::Up;
