@@ -59,26 +59,40 @@ pub(in crate::runtime) struct TouchScrollStart {
     pub(in crate::runtime) caught: Option<CaughtScroll>,
 }
 
-/// Applies the elastic rubber-band curve to raw target offset `to` against `[0.0, max]`.
+/// Applies the elastic rubber-band curve to raw target offset `to` against `[0.0, max]`, with
+/// `ScrollPhysics::rubber_dim` as its asymptote.
+#[cfg(test)]
 pub(in crate::runtime) fn rubber_band(to: f64, max: f64) -> f64 {
+    rubber_band_in(to, max, crate::scroll_physics::scroll_physics().rubber_dim)
+}
+
+/// Applies the elastic rubber-band curve to raw target offset `to` against `[0.0, max]`, tending
+/// to `len` points for long pulls (`RuntimeCore::rubber_len`).
+pub(in crate::runtime) fn rubber_band_in(to: f64, max: f64, len: f64) -> f64 {
     let p = crate::scroll_physics::scroll_physics();
     let edge = to.clamp(0.0, max);
     let over = to - edge;
-    edge + over * p.rubber_coeff / (1.0 + over.abs() * p.rubber_coeff / p.rubber_dim)
+    edge + over * p.rubber_coeff / (1.0 + over.abs() * p.rubber_coeff / len)
 }
 
-/// Inverse of [`rubber_band`], recovering the unbanded target offset from a visual offset
+/// [`inv_rubber_band_in`] with `ScrollPhysics::rubber_dim` as the asymptote.
+#[cfg(test)]
+pub(in crate::runtime) fn inv_rubber_band(offset: f64, max: f64) -> f64 {
+    inv_rubber_band_in(offset, max, crate::scroll_physics::scroll_physics().rubber_dim)
+}
+
+/// Inverse of [`rubber_band_in`], recovering the unbanded target offset from a visual offset
 /// against `[0.0, max]` so catching an overscrolled viewport or shifting a virtual-list anchor
 /// stays aligned with zero jump.
-pub(in crate::runtime) fn inv_rubber_band(offset: f64, max: f64) -> f64 {
+pub(in crate::runtime) fn inv_rubber_band_in(offset: f64, max: f64, len: f64) -> f64 {
     let edge = offset.clamp(0.0, max);
     let pulled = offset - edge;
     if pulled == 0.0 {
         return offset;
     }
     let p = crate::scroll_physics::scroll_physics();
-    let abs_p = pulled.abs().min(p.rubber_dim * 0.99);
-    let over = abs_p / (p.rubber_coeff * (1.0 - abs_p / p.rubber_dim));
+    let abs_p = pulled.abs().min(len * 0.99);
+    let over = abs_p / (p.rubber_coeff * (1.0 - abs_p / len));
     edge + pulled.signum() * over
 }
 
@@ -319,10 +333,21 @@ impl RuntimeCore {
     /// overscrolled so resuming a caught rebound continues monotonically with zero backward snap.
     fn touch_pan_origin(&self, id: NodeId, horizontal: bool) -> Option<f64> {
         let rubber = self.allows_rubber_band(id, horizontal);
+        let len = self.rubber_len(id, horizontal);
         self.scroll.scrolls.get(&id).map(|st| {
             let (offset, max) = if horizontal { (st.x.offset, st.x.max) } else { (st.offset, st.max) };
-            if rubber { inv_rubber_band(offset, max) } else { offset }
+            if rubber { inv_rubber_band_in(offset, max, len) } else { offset }
         })
+    }
+
+    /// The length a pull past an end of viewport `id` on `horizontal` stretches towards
+    /// (`ScrollPhysics::rubber_length`): `rubber_dim`, or the viewport's own length.
+    pub(in crate::runtime) fn rubber_len(&self, id: NodeId, horizontal: bool) -> f64 {
+        let port = self.tree.node_index.get(&id).map_or(0.0, |&i| {
+            let l = &self.tree.nodes[i].local;
+            f64::from(if horizontal { l.w } else { l.h })
+        });
+        crate::scroll_physics::rubber_len(port)
     }
 
     /// A touch went down: it stops the momentum of the viewports under it and holds the
@@ -433,7 +458,8 @@ impl RuntimeCore {
                 }
                 TouchEffect::Fling { id, horizontal, velocity, touch_origin } => {
                     if self.is_touch_viewport_hidden(id) { continue; }
-                    let clamped = f64::from(velocity.clamp(-8000.0, 8000.0));
+                    let cap = crate::scroll_physics::scroll_physics().max_glide_speed;
+                    let clamped = f64::from(velocity.clamp(-cap, cap));
                     let Some(offset_vel) = self.scroll.scrolls.get(&id).map(|st| {
                         if horizontal { st.x.toward(clamped) as f32 } else { -clamped as f32 }
                     }) else { continue };
@@ -475,14 +501,16 @@ impl RuntimeCore {
                 TouchEffect::Pan { id, origin, horizontal, d } => {
                     if self.is_touch_viewport_hidden(id) { continue; }
                     let allow_rubber = self.allows_rubber_band(id, horizontal);
+                    let len = self.rubber_len(id, horizontal);
                     let (track_hand, now) = (self.tracks_hand_scroll_hover(), self.now_clock());
                     let Some(st) = self.scroll.scrolls.get_mut(&id) else { continue };
+                    st.rubber_len[usize::from(!horizontal)] = len;
                     let toward = if horizontal { st.x.toward(f64::from(d)) } else { -f64::from(d) };
                     let (offset, max) = st.axis(horizontal);
                     let before = *offset;
                     let raw = origin + toward;
                     let clamped = raw.clamp(0.0, max);
-                    *offset = if allow_rubber { rubber_band(raw, max) } else { clamped };
+                    *offset = if allow_rubber { rubber_band_in(raw, max, len) } else { clamped };
                     let moved = (*offset - before).abs() > 1e-6;
                     let axis = if horizontal { 0 } else { 1 };
                     st.clear_fling_axis(axis);
@@ -503,6 +531,7 @@ impl RuntimeCore {
                 TouchEffect::Hold { id, horizontal, overflow } => {
                     if self.is_touch_viewport_hidden(id) { continue; }
                     let allow_rubber = self.allows_rubber_band(id, horizontal);
+                    let len = self.rubber_len(id, horizontal);
                     let trackpad_hold = match self.scroll.trackpad_state() {
                         scroll_trackpad::State::Panning { id: tp_id, horizontal: tp_h, .. } => {
                             tp_id == id && tp_h == horizontal
@@ -519,7 +548,7 @@ impl RuntimeCore {
                     let correction = {
                         let Some(st) = self.scroll.scrolls.get_mut(&id) else { continue };
                         let (offset, old_max) = st.axis(horizontal);
-                        let old_raw = inv_rubber_band(*offset, old_max);
+                        let old_raw = inv_rubber_band_in(*offset, old_max, len);
                         let max = overflow.max(0.0);
                         // Direct finger drag stays rubber-banded under reduced motion so
                         // pull-to-refresh still sees overscroll; synthesized trackpad holds,
@@ -531,7 +560,7 @@ impl RuntimeCore {
                         // Bounds can expand or shrink past the elastic edge mid-drag (for
                         // example, a page joining below while held in bottom overscroll). Rebase
                         // the raw pan origin so the next move continues from the held offset.
-                        let correction = inv_rubber_band(*offset, max) - old_raw;
+                        let correction = inv_rubber_band_in(*offset, max, len) - old_raw;
                         if horizontal { st.x.max = max; } else { st.max = max; }
                         let _ = mode::step(&mut st.mode, ModeEvent::Hold);
                         correction

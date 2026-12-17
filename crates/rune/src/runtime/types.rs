@@ -252,6 +252,9 @@ pub(crate) struct ScrollState {
     pub(super) paint_exact_y: f64,
     /// Tree node index of this viewport during the current paint walk (`None` when concealed/unpainted).
     pub(super) paint_scroll_idx: Option<usize>,
+    /// The viewport's length on `[x, y]` when a hand last pulled it, for `ScrollPhysics::
+    /// rubber_length` (0 before; `scroll_physics::rubber_len` turns it into the stretch's length).
+    pub(super) rubber_len: [f64; 2],
 }
 
 impl ScrollState {

@@ -606,7 +606,8 @@ impl ScrollState {
     pub(in crate::runtime) fn shift_anchor(&mut self, delta: f64, touch: scroll_touch::TouchHold, overscroll_y: crate::OverscrollBehavior) -> f64 {
         if delta == 0.0 || !delta.is_finite() { return 0.0; }
         let before = self.offset;
-        let (next, origin_delta) = shift_axis_offset(before, &mut self.max, delta, touch, overscroll_y);
+        let len = crate::scroll_physics::rubber_len(self.rubber_len[1]);
+        let (next, origin_delta) = shift_axis_offset(before, &mut self.max, delta, touch, overscroll_y, len);
         self.offset = next;
         let actual = self.offset - before;
         if actual.abs() > 1e-6 {
@@ -626,7 +627,8 @@ impl ScrollState {
     pub(in crate::runtime) fn shift_anchor_x(&mut self, delta: f64, touch: scroll_touch::TouchHold, overscroll_x: crate::OverscrollBehavior) -> f64 {
         if delta == 0.0 || !delta.is_finite() { return 0.0; }
         let before = self.x.offset;
-        let (next, origin_delta) = shift_axis_offset(before, &mut self.x.max, delta, touch, overscroll_x);
+        let len = crate::scroll_physics::rubber_len(self.rubber_len[0]);
+        let (next, origin_delta) = shift_axis_offset(before, &mut self.x.max, delta, touch, overscroll_x, len);
         self.x.offset = next;
         if (self.x.offset - before).abs() > 1e-6 {
             self.note_source(crate::ScrollSource::Programmatic);
@@ -673,16 +675,16 @@ impl ScrollState {
 
 /// Computes `(next_offset, touch_origin_delta)` for a virtual-list anchor shift on one axis,
 /// clamping flush to `[0.0, max]` when `overscroll` is [`crate::OverscrollBehavior::None`].
-fn shift_axis_offset(before: f64, max: &mut f64, delta: f64, touch: scroll_touch::TouchHold, overscroll: crate::OverscrollBehavior) -> (f64, f64) {
+fn shift_axis_offset(before: f64, max: &mut f64, delta: f64, touch: scroll_touch::TouchHold, overscroll: crate::OverscrollBehavior, len: f64) -> (f64, f64) {
     let allow_rubber = overscroll.allows_rubber_band();
     match touch {
         scroll_touch::TouchHold::Active => {
             let next_max = if *max > 0.0 { (*max + delta).max(0.0) } else { 0.0 };
-            let old_raw = scroll_touch::inv_rubber_band(before, *max);
+            let old_raw = scroll_touch::inv_rubber_band_in(before, *max, len);
             let to = old_raw + delta;
             *max = next_max;
             if allow_rubber {
-                (scroll_touch::rubber_band(to, next_max), delta)
+                (scroll_touch::rubber_band_in(to, next_max, len), delta)
             } else {
                 let clamped = to.clamp(0.0, next_max);
                 (clamped, clamped - old_raw)
