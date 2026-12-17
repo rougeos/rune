@@ -24,6 +24,8 @@ pub(super) mod wheel;
 pub(super) mod x;
 
 #[cfg(test)]
+mod bounce_tests;
+#[cfg(test)]
 mod end_padding_tests;
 #[cfg(test)]
 mod overscroll_tests;

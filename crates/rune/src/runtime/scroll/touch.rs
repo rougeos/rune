@@ -331,8 +331,10 @@ impl RuntimeCore {
     /// caught it instead. Returns both the vertical viewport and any viewport caught mid-coast
     /// or mid-rebound before its motion is halted.
     pub(in crate::runtime) fn touch_scroll_start(&mut self, x: f32, y: f32) -> TouchScrollStart {
-        let across = self.scroll_at_axis(x, y, true).and_then(|id| self.touch_pan_origin(id, true).map(|o| (id, o)));
-        let vertical = self.scroll_at(x, y);
+        let across = self.bounce_only_at(x, y, true, crate::runtime::gesture_dispatch::WheelStart::Unknown)
+            .or_else(|| self.scroll_at_axis(x, y, true))
+            .and_then(|id| self.touch_pan_origin(id, true).map(|o| (id, o)));
+        let vertical = self.bounce_only_at(x, y, false, crate::runtime::gesture_dispatch::WheelStart::Unknown).or_else(|| self.scroll_at(x, y));
         if let Some(id) = vertical && let Some(st) = self.scroll.scrolls.get_mut(&id) {
             st.fold_slack();
         }
@@ -357,7 +359,7 @@ impl RuntimeCore {
     /// with the vertical one. Returns the viewport and whether it moves horizontally.
     pub(in crate::runtime) fn touch_scroll_pan(&mut self, x: f32, y: f32, horizontal: bool, vertical: Option<NodeId>) -> (Option<NodeId>, bool) {
         let across = horizontal
-            .then(|| self.scroll_at_axis(x, y, true))
+            .then(|| self.bounce_only_at(x, y, true, crate::runtime::gesture_dispatch::WheelStart::Unknown).or_else(|| self.scroll_at_axis(x, y, true)))
             .flatten()
             .and_then(|id| self.touch_pan_origin(id, true).map(|o| (id, o)));
         let held = vertical.and_then(|id| self.touch_pan_origin(id, false).map(|o| (id, o)));

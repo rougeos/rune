@@ -392,6 +392,14 @@ impl RuntimeCore {
                 return None;
             }
         }
+        if precise
+            && rubber_band
+            && dx.abs() > dy.abs()
+            && let Some(b) = self.bounce_only_at(ev.x, ev.y, true, start)
+            && self.viewport_overscroll(b, true).allows_rubber_band()
+        {
+            return Some((self.scroll.wheel_lock.repick(gesture, Some(b)), dx, dy));
+        }
         let across = self.wheel_x_target(ev.x, ev.y, dx, dy, start);
         if dx.abs() > dy.abs() && across.is_none() {
             if let Some(edge) = self.scroll_at_axis_from(ev.x, ev.y, true, start) {

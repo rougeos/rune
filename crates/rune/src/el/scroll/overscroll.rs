@@ -91,5 +91,22 @@ impl El {
                 e.cold_mut().scroll_edges.overscroll_y = behavior;
             }
         };
+        /// A precise trackpad drag or a touch drag sideways stretches a scroll viewport's content
+        /// and springs it back, with the curve of its ends, even when the content fits its width
+        /// (UIKit's `alwaysBounceHorizontal`). Such a viewport takes the drag rather than handing
+        /// it to an enclosing one. Wheel notches don't bounce, no scroll bar shows (there is
+        /// nothing to scroll), and [`OverscrollBehavior::None`] or a window without
+        /// rubber-banding still turns the stretch off. Off by default.
+        [fn(e)] always_bounce_x / set_always_bounce_x(on: bool) => {
+            if e.cold.scroll_edges.always_bounce[0] != on {
+                e.cold_mut().scroll_edges.always_bounce[0] = on;
+            }
+        };
+        /// [`El::always_bounce_x`] for the vertical axis (UIKit's `alwaysBounceVertical`).
+        [fn(e)] always_bounce_y / set_always_bounce_y(on: bool) => {
+            if e.cold.scroll_edges.always_bounce[1] != on {
+                e.cold_mut().scroll_edges.always_bounce[1] = on;
+            }
+        };
     }
 }

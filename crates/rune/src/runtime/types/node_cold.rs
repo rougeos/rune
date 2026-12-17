@@ -211,6 +211,7 @@ impl crate::cold::Empty for NodeRare {
             overscroll_x: crate::el::OverscrollBehavior::Auto,
             overscroll_y: crate::el::OverscrollBehavior::Auto,
             keyboard_dismiss: crate::el::KeyboardDismissMode::None,
+            always_bounce: [false; 2],
         },
         wheel_scrolls: None,
         stick_bottom_stop: None,

@@ -672,9 +672,19 @@ pub(crate) struct ScrollEdges {
     pub(crate) overscroll_y: OverscrollBehavior,
     /// Soft-keyboard dismissal policy on touch drags (`El::keyboard_dismiss_mode`).
     pub(crate) keyboard_dismiss: KeyboardDismissMode,
+    /// A drag stretches the content and returns it on each axis, `[x, y]`, even when it fits
+    /// (`El::always_bounce_x`, `El::always_bounce_y`).
+    pub(crate) always_bounce: [bool; 2],
 }
 
 impl ScrollEdges {
+    /// Whether a drag on `horizontal` stretches the content even when it fits
+    /// ([`El::always_bounce_x`], [`El::always_bounce_y`]).
+    #[inline]
+    pub(crate) const fn always_bounces(&self, horizontal: bool) -> bool {
+        self.always_bounce[if horizontal { 0 } else { 1 }]
+    }
+
     /// Configured [`OverscrollBehavior`] on `horizontal` (`true` = X, `false` = Y).
     #[inline]
     pub(crate) const fn overscroll(&self, horizontal: bool) -> OverscrollBehavior {
