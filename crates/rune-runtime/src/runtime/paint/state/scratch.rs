@@ -356,6 +356,7 @@ pub fn highlight_caret_style(h: &crate::text::TextHighlight) -> crate::CaretStyl
         pulse: None,
         cycle: None,
         extent: None,
+        baseline: None,
     }
     .sanitized()
 }
@@ -411,9 +412,25 @@ pub fn caret_vertical_span(
     )
 }
 
+/// The caret's `(top, height)` in device px for [`crate::CaretStyle::baseline`]'s `[above, below]`
+/// points around the line's baseline at `base_y` device px: from the baseline rounded as the
+/// glyphs' is (`glyph_emit`), each end rounded to a whole pixel, so the gap to the text is the
+/// same at every scale.
+#[inline]
+#[doc(hidden)]
+pub fn caret_baseline_span(base_y: f32, around: [f32; 2], scale: f32, s: f32) -> (f32, f32) {
+    let k = scale * s;
+    let base = base_y.round();
+    let top = (base - around[0] * k).round();
+    let bottom = (base + around[1] * k).round();
+    (top, (bottom - top).max(1.0))
+}
+
 /// Computes the painted caret rectangle `[x, y, w, h]` in device pixels from layout origin
 /// `(origin_x, origin_y)` (device px), unscaled layout-space caret top-left `(bb_x0, bb_y0)` and
 /// `line_h`, element scale `scale`, display scale `s`, optional glide `glide_x`, and `style`.
+/// `baseline` is the caret's line's baseline in the same layout space as `bb_y0`, which a
+/// [`crate::CaretStyle::baseline`] span hangs from.
 #[allow(clippy::too_many_arguments)]
 #[inline]
 #[doc(hidden)]
@@ -423,6 +440,7 @@ pub fn caret_pixel_rect(
     bb_x0: f32,
     bb_y0: f32,
     line_h: f32,
+    baseline: Option<f32>,
     scale: f32,
     s: f32,
     glide_x: Option<f32>,
@@ -444,7 +462,10 @@ pub fn caret_pixel_rect(
         cx
     };
     let cy = origin_y + bb_y0 * scale;
-    let (caret_y, caret_h) = caret_vertical_span(cy, line_h * scale, scale, s, style);
+    let (caret_y, caret_h) = match (style.and_then(|st| st.baseline), baseline) {
+        (Some(around), Some(b)) => caret_baseline_span(origin_y + b * scale, around, scale, s),
+        _ => caret_vertical_span(cy, line_h * scale, scale, s, style),
+    };
     [caret_x, caret_y, caret_w, caret_h]
 }
 
