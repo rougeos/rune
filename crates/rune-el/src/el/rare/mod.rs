@@ -612,6 +612,7 @@ impl Empty for ElRare {
             overscroll_y: crate::el::OverscrollBehavior::Auto,
             keyboard_dismiss: crate::el::KeyboardDismissMode::None,
             always_bounce: 0,
+            keep_end: false,
         },
         growth: None, virtual_estimate: None, virtual_axis: None, virtual_grid: None,
         virtual_grid_full_rows: None,

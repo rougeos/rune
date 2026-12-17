@@ -362,6 +362,7 @@ impl RuntimeCore {
             };
             let has_stop =
                 sp.stick_bottom && axes.y() && self.tree.node(i).stick_bottom_stop.is_some();
+            let keep_end = axes.y() && !sp.stick_bottom && self.tree.node(i).scroll_edges.keep_end;
             let mut scrolled_motion = false;
             let Some((was_pinned, was_direct, prev_max, handled_stop)) =
                 self.scroll.scrolls.get_mut(&id).map(|st| {
@@ -375,6 +376,20 @@ impl RuntimeCore {
                     st.user_direct = false;
                     let prev_max = st.max;
                     st.max = overflow.max(0.0);
+                    // `El::keep_end_in_view`: at rest at its end, it stays at its end through a
+                    // change of its extent, in this frame.
+                    if keep_end
+                        && !was_direct
+                        && matches!(st.mode, ScrollMode::Rest(_))
+                        && !st.coast_elastic[1]
+                        && prev_max.is_finite()
+                        && (st.max - prev_max).abs() > 1e-6
+                        && st.offset >= prev_max - 1.0
+                        && st.offset <= prev_max + 1e-6
+                    {
+                        st.offset = st.max;
+                        st.note_source(crate::ScrollSource::Programmatic);
+                    }
                     let was_pinned = st.pinned();
                     (was_pinned, was_direct, prev_max, was_pinned && has_stop)
                 })
