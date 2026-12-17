@@ -219,7 +219,14 @@ impl RuntimeCore {
             let old_g = self.motion.grows.get(&old).map(|g| {
                 ((f64::from(g.h) - prev_d).max(0.0) as f32, g.glide().is_some())
             });
+            // With presence opt-in, a row that leaves at once (no exit effect, no exit time)
+            // gives its space back at once: no hold, and the rows after it don't slide.
+            let leaves_at_once = self.motion.presence_opt_in
+                && scratch.old_finder.find(&self.tree.nodes, old).is_some_and(|oi| {
+                    leaves_at_once(&self.tree.nodes[oi], self.motion.default_transition())
+                });
             if let Some((eff_h, has_glide)) = old_g.filter(|&(h, _)| h > 0.01)
+                && !leaves_at_once
                 && existed
                 && (!cut || live_rows.is_some())
                 && !replaced
@@ -676,6 +683,19 @@ impl RuntimeCore {
         (scratch.opened, scratch.shut, scratch.reopened, scratch.held_folds, scratch.resolved_margins) = (opened, shut, reopened, held_folds, resolved_margins);
         scratch.order = std::mem::replace(&mut stack.order, order);
         self.motion.stacks.insert(cid, stack);
+    }
+}
+
+/// Whether removed node `n` leaves in the frame it is removed: its transition (`default` when it
+/// sets none) has no exit effect, and its exit takes no time.
+fn leaves_at_once(n: &Node, default: rune_motion::Transition) -> bool {
+    let tr = n.transition.as_deref().copied().unwrap_or(default);
+    if tr.removal != rune_motion::Effect::IDENTITY {
+        return false;
+    }
+    match n.transition_motion.as_deref() {
+        Some(&(_, exit)) => exit == rune_motion::Anim::INSTANT,
+        None => tr.springs.exit.duration <= rune_motion::Spring::NONE.duration,
     }
 }
 
