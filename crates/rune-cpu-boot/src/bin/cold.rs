@@ -8,7 +8,7 @@ use rune_paint::{Instance, Kind, NO_CLIP, SpatialNode, is_scissor_clip, unpack_u
 
 use super::super::cache::MAX_LAYER_COORD;
 use super::bounds;
-use super::{Layer, OpenLayer, Show, TOP, Turn, cut};
+use super::{Layer, OpenLayer, Show, TOP, Turn, UPRIGHT, blur_reach, cut, grow};
 
 /// How far from a multiple of 90° a turn may be and still count as one.
 const QUARTER_EPS: f32 = 1e-4;
@@ -74,12 +74,15 @@ fn turned_frame(
     eff_clip: [f32; 4],
     sp_off: [f32; 2],
     turn: Option<([f32; 2], [f32; 2])>,
+    reach: f32,
 ) -> [f32; 4] {
     let outer = match open.last() {
         Some(p) if parent_free => p.frame,
         _ => [0.0, 0.0, viewport.0 as f32, viewport.1 as f32],
     };
     let shown = [outer[0].max(eff_clip[0]), outer[1].max(eff_clip[1]), outer[2].min(eff_clip[2]), outer[3].min(eff_clip[3])];
+    // What lies within a blur's reach of what shows blurs into it.
+    let shown = if reach > 0.0 && shown[2] > shown[0] && shown[3] > shown[1] { grow(shown, reach) } else { shown };
     let local_shown = [shown[0] - sp_off[0], shown[1] - sp_off[1], shown[2] - sp_off[0], shown[3] - sp_off[1]];
     match turn {
         _ if !(local_shown[2] > local_shown[0] && local_shown[3] > local_shown[1]) => [0.0; 4],
@@ -121,10 +124,13 @@ pub(super) fn open_layer(state: &mut PlanState<'_>, index: usize, i: &Instance) 
     let raw_turn = if hidden || i.border[1] == 0.0 { None } else { quarter(i) };
     let sp_moved = sp.sp_off[0] != 0.0 || sp.sp_off[1] != 0.0;
     let sp_unrotated = !hidden && !cache && sp_moved && raw_turn.is_none() && !additive;
+    // A blurred layer paints through a buffer of its own, upright, then blurs it.
+    let blur = if hidden || cache || additive { 0.0 } else { rune_paint::layer_blur_sigma(i.params[2]) };
     let turn = if sp_unrotated { Some(([1.0, 0.0], [0.0, 0.0])) } else { raw_turn };
+    let turn = turn.or((blur > 0.0).then_some(UPRIGHT));
     let free = turn.is_some() || parent_free;
     let frame = if free {
-        turned_frame(state.open.as_slice(), parent_free, state.viewport, sp.eff_clip, sp.sp_off, turn)
+        turned_frame(state.open.as_slice(), parent_free, state.viewport, sp.eff_clip, sp.sp_off, turn, blur_reach(blur))
     } else {
         NO_CLIP
     };
@@ -133,15 +139,24 @@ pub(super) fn open_layer(state: &mut PlanState<'_>, index: usize, i: &Instance) 
     let cache_key = cache.then(|| (unpack_u64_f32(i.radii), unpack_u64_f32(i.uv)));
     let plan_id = state.plans.len() as u32;
     state.marks.push((index as u32, plan_id));
-    state.open.push(OpenLayer { at: state.plans.len(), edges: [i.rect[0], i.rect[1], i.rect[0] + i.rect[2], i.rect[1] + i.rect[3]], clip: sp.eff_clip, limit, cache, turn, free, frame, sp_off: sp.sp_off, sp_unrotated });
+    state.open.push(OpenLayer { at: state.plans.len(), edges: [i.rect[0], i.rect[1], i.rect[0] + i.rect[2], i.rect[1] + i.rect[3]], clip: sp.eff_clip, limit, cache, turn, free, frame, sp_off: sp.sp_off, sp_unrotated, blur, holds: false });
     state.plans.push(Layer { begin: index as u32, end: 0, show, bounds: [0; 4], vis: [0; 4], edges: [0; 4], additive, blend_mode, hole, turn: None, cache: cache_key, cache_ref: None, cpu_effect: false });
 }
 
 #[cold]
 #[inline(never)]
 fn close_turned_layer(state: &mut PlanState<'_>, index: usize, o: OpenLayer, cs: [f32; 2], pivot: [f32; 2]) {
-    let (e, f, viewport) = (o.edges, o.frame, state.viewport);
+    let (e, viewport) = (o.edges, state.viewport);
+    // A backdrop root that isn't turned or blurred paints through a buffer of its own all the
+    // same, cut to what of it shows (in its own coordinates).
+    let f = if o.free { o.frame } else {
+        let c = [o.clip[0].max(o.limit[0]), o.clip[1].max(o.limit[1]), o.clip[2].min(o.limit[2]), o.clip[3].min(o.limit[3])];
+        let c = [c[0].max(0.0), c[1].max(0.0), c[2].min(viewport.0 as f32), c[3].min(viewport.1 as f32)];
+        [c[0] - o.sp_off[0], c[1] - o.sp_off[1], c[2] - o.sp_off[0], c[3] - o.sp_off[1]]
+    };
     let raw_t = [e[0].max(f[0]), e[1].max(f[1]), e[2].min(f[2]), e[3].min(f[3])];
+    // Its contents blur out as far as the blur reaches.
+    let raw_t = if raw_t[2] > raw_t[0] && raw_t[3] > raw_t[1] { grow(raw_t, blur_reach(o.blur)) } else { raw_t };
     let l = &mut state.plans[o.at];
     l.end = index as u32;
     if !(raw_t[2] > raw_t[0] && raw_t[3] > raw_t[1]) { l.show = Show::Hidden; return; }
@@ -162,7 +177,7 @@ fn close_turned_layer(state: &mut PlanState<'_>, index: usize, o: OpenLayer, cs:
     let shown = [raw_s[0].floor(), raw_s[1].floor(), raw_s[2].ceil(), raw_s[3].ceil()];
     if !shown.iter().all(|v| v.is_finite() && v.abs() <= MAX_LAYER_COORD) { l.show = Show::Hidden; return; }
     l.bounds = [shown[0] as i32, shown[1] as i32, shown[2] as i32, shown[3] as i32];
-    l.turn = Some(Turn { cs, pivot, target: [t[0] as i32, t[1] as i32, t[2] as i32, t[3] as i32], offset: o.sp_off, unrotated: o.sp_unrotated });
+    l.turn = Some(Turn { cs, pivot, target: [t[0] as i32, t[1] as i32, t[2] as i32, t[3] as i32], offset: o.sp_off, unrotated: o.sp_unrotated, blur: o.blur });
     let child_blends = !l.blend_mode.is_normal();
     if let Some(p) = state.open.last_mut() {
         if !p.cache { union_edges(&mut p.edges, turned[0], turned[1], turned[2], turned[3]); }
@@ -174,7 +189,8 @@ fn close_turned_layer(state: &mut PlanState<'_>, index: usize, o: OpenLayer, cs:
 pub(super) fn close_layer(state: &mut PlanState<'_>, index: usize) {
     let Some(o) = state.open.pop() else { return };
     state.marks.push((index as u32, o.at as u32));
-    if let Some((cs, pivot)) = o.turn {
+    let root = o.holds && o.turn.is_none() && !o.cache && state.plans[o.at].show == Show::Render;
+    if let Some((cs, pivot)) = o.turn.or(root.then_some(UPRIGHT)) {
         close_turned_layer(state, index, o, cs, pivot);
         return;
     }

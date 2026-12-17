@@ -102,7 +102,24 @@ struct OpenLayer {
     frame: [f32; 4],
     sp_off: [f32; 2],
     sp_unrotated: bool,
+    /// The layer's own blur (`El::blur`), device pixels.
+    blur: f32,
+    /// It holds a backdrop blur and draws as a layer of its own: it is that blur's backdrop root,
+    /// so it paints into a buffer of its own, where the blur reads it (`raster::turn`).
+    holds: bool,
 }
+
+/// How far a layer blur of `sigma` reaches: what lies that far outside the contents blurs into
+/// them, and they blur that far out.
+pub(crate) fn blur_reach(sigma: f32) -> f32 {
+    if sigma > 0.0 { (3.0 * sigma).ceil() + 2.0 } else { 0.0 }
+}
+
+pub(crate) fn grow(r: [f32; 4], d: f32) -> [f32; 4] { [r[0] - d, r[1] - d, r[2] + d, r[3] + d] }
+
+/// The identity turn: a layer drawn through a buffer of its own without turning, because it
+/// blurs (`El::blur`) or is the backdrop root of a backdrop blur.
+pub(crate) const UPRIGHT: ([f32; 2], [f32; 2]) = ([1.0, 0.0], [0.0, 0.0]);
 
 /// How a layer scope draws, as `Renderer::prepare_layers` decides.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -160,6 +177,8 @@ pub struct Turn {
     pub(crate) offset: [f32; 2],
     /// `true` when prerendered solely for a non-zero spatial offset (`border[1] == 0.0`).
     pub(crate) unrotated: bool,
+    /// The layer's own blur, device pixels, applied to the buffer before it composites.
+    pub blur: f32,
 }
 
 /// `Renderer::prepare_layers`' planning walk, for the layers this painter draws (no blur, turns
@@ -201,14 +220,22 @@ fn plan_layers_inner(
         match i.kind() {
             Some(Kind::Layer) => cold::open_layer(&mut state, index, i),
             Some(Kind::LayerEnd) => cold::close_layer(&mut state, index),
-            _ => if let Some(o) = state.open.last_mut() && !o.cache {
-                let (x0, y0, x1, y1) = if i.spatial_id() != 0 {
-                    bounds::spatial_layer_bounds(state.spatial_nodes, i)
-                } else {
-                    i.layer_bounds_non_scope()
-                };
-                cold::union_edges(&mut o.edges, x0, y0, x1, y1);
-            },
+            _ => {
+                // A backdrop blur reads the nearest scope drawn as a layer of its own (its
+                // backdrop root), as the GPU's does.
+                if i.kind() == Some(Kind::BackdropBlur) {
+                    let plans = &*state.plans;
+                    if let Some(r) = state.open.iter_mut().rev().find(|o| plans[o.at].show != Show::Flat) { r.holds = true; }
+                }
+                if let Some(o) = state.open.last_mut() && !o.cache {
+                    let (x0, y0, x1, y1) = if i.spatial_id() != 0 {
+                        bounds::spatial_layer_bounds(state.spatial_nodes, i)
+                    } else {
+                        i.layer_bounds_non_scope()
+                    };
+                    cold::union_edges(&mut o.edges, x0, y0, x1, y1);
+                }
+            }
         }
     }
     if !state.open.is_empty() {

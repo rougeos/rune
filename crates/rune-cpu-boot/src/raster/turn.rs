@@ -65,6 +65,7 @@ pub(super) fn prerender_one(
         effect_hook,
     };
     super::run_with_cache(&part, &part_bins, &mut Target::new(&mut px, w, h), &all, exec, wide, ctx);
+    if turn.blur > 0.0 { super::super::backdrop::blur_buffer(&mut px, w, h, turn.blur, wide); }
     Some(Turned { target: t, px })
 }
 

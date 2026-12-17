@@ -523,11 +523,15 @@ impl<'a> Scene<'a> {
                 .hard_instance_needs_gpu_cause()
                 .or(Some((NeedsGpu::LinearBlend, None)));
         }
-        // How many layer scopes are open: a backdrop blur inside one reads that layer's target.
+        // How many layer scopes are open, and how many of them draw as a layer of their own (a
+        // blur, or below full opacity): a backdrop blur reads the nearest such scope, which this
+        // painter paints into a buffer of its own (`raster::turn`); one inside layers that are
+        // all drawn straight into their parent is still painted unblurred.
         let mut depth = 0u32;
+        let mut roots: u64 = 0;
         self.instances.iter().enumerate().find_map(|(idx, i)| {
             let why = match i.kind() {
-                Some(Kind::Layer) if i.params[2] != 0.0 => NeedsGpu::LayerBlur,
+                Some(Kind::Layer) if i.params[2] != 0.0 && (i.params[3] == 1.0 || i.layer_blend() == rune_core::Blend::PlusLighter) => NeedsGpu::LayerBlur,
                 Some(Kind::Layer) if i.params[3] == rune_paint::LAYER_SHADER_PARAM => NeedsGpu::ElementShader,
                 Some(Kind::Layer) if i.params[3] == rune_paint::LAYER_MASK_PARAM => NeedsGpu::LayerMask,
                 Some(Kind::Layer) if i.params[3] == rune_paint::LAYER_MOTION_BLUR_PARAM => NeedsGpu::LayerMotionBlur,
@@ -535,9 +539,14 @@ impl<'a> Scene<'a> {
                 Some(Kind::Layer) if i.params[3] == rune_paint::LAYER_DROP_SHADOW_PARAM => NeedsGpu::LayerDropShadow,
                 // A general affine, perspective, or non-quarter turn needs the GPU's resampling.
                 Some(Kind::Layer) if i.is_affine_layer() || i.is_perspective_layer() || (i.border[1] != 0.0 && bin::quarter(i).is_none()) || ((!i.layer_filter().is_linear() || i.layer_mips()) && (i.border[1] != 0.0 || i.params[3] == 1.0)) || (i.layer_blend() == rune_core::Blend::PlusLighter && i.spatial_id() != 0 && { let off = self.spatial_node(i.spatial_id()).offset; off[0] != 0.0 || off[1] != 0.0 }) => NeedsGpu::TurnedLayer,
-                Some(Kind::Layer) => { depth += 1; return None; }
+                Some(Kind::Layer) => {
+                    let root = i.params[2] != 0.0 || i.fill[3] < 1.0;
+                    if depth < 64 { roots = (roots & !(1 << depth)) | ((root as u64) << depth); }
+                    depth += 1;
+                    return None;
+                }
                 Some(Kind::LayerEnd) => { depth = depth.saturating_sub(1); return None; }
-                Some(Kind::BackdropBlur) if depth > 0 => NeedsGpu::BackdropBlur,
+                Some(Kind::BackdropBlur) if depth > 0 && roots & (u64::MAX >> (64 - depth.min(64))) == 0 => NeedsGpu::BackdropBlur,
                 Some(Kind::Effect) if self.compositor && !self.cpu_effects => NeedsGpu::Effect,
                 // Slug's rays (coverage 1), missing outline store, or absent/empty bitmap glyph pages.
                 Some(Kind::Glyph) if self.glyph_needs_gpu(i) => NeedsGpu::OutlineGlyph,

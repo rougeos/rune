@@ -141,7 +141,6 @@ impl Level {
     }
 
     /// A linear-filtered sample at `uv`, clamped to the edge, as the pyramid's sampler takes it.
-    #[cfg(test)]
     fn sample(&self, uv: [f32; 2]) -> [f32; 4] {
         bilinear(uv, self.w, self.h, |x, y| self.texel(x, y))
     }
@@ -177,7 +176,6 @@ fn tap(x: &Axis, y: &Axis, texel: impl Fn(u32, u32) -> [f32; 4]) -> [f32; 4] {
     mix(mix(texel(x.i0, y.i0), texel(x.i1, y.i0), x.f), mix(texel(x.i0, y.i1), texel(x.i1, y.i1), x.f), y.f)
 }
 
-#[cfg(test)]
 fn bilinear(uv: [f32; 2], w: u32, h: u32, texel: impl Fn(u32, u32) -> [f32; 4]) -> [f32; 4] {
     let (x, y) = (uv[0] * w as f32 - 0.5, uv[1] * h as f32 - 0.5);
     let (fx0, fy0) = (x.floor(), y.floor());
@@ -702,6 +700,34 @@ impl BlurScratch {
             self.gauge.set(bytes);
         }
     }
+}
+
+/// A layer's own blur (`El::blur`) with the backdrop blur's pyramid: `px`, premultiplied B, G,
+/// R, A bytes of a `w` by `h` buffer whose edges lie past the blur's reach of what it holds,
+/// blurred by `sigma` device pixels in place.
+pub(crate) fn blur_buffer(px: &mut [u8], w: u32, h: u32, sigma: f32, exec: &dyn Exec) {
+    let mut whole: Instance = bytemuck::Zeroable::zeroed();
+    whole.rect = [0.0, 0.0, w as f32, h as f32];
+    whole.params[0] = sigma;
+    let Some(rec) = plan(&whole, (w, h)) else { return };
+    let mut scratch = BlurScratch::default();
+    scratch.begin_frame();
+    {
+        let src: &[u8] = px;
+        scratch.compute(0, &rec, (w, h), exec, |x, y| {
+            let at = (y as usize * w as usize + x as usize) * 4;
+            [src[at + 2] as f32 / 255.0, src[at + 1] as f32 / 255.0, src[at] as f32 / 255.0, src[at + 3] as f32 / 255.0]
+        });
+    }
+    let Some(b) = scratch.current().valid_for(0) else { return };
+    let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+    for (y, row) in px.chunks_exact_mut(w as usize * 4).enumerate() {
+        for (x, p) in row.chunks_exact_mut(4).enumerate() {
+            let c = b.up.sample([(x as f32 + 0.5 - b.place[0]) / b.place[2], (y as f32 + 0.5 - b.place[1]) / b.place[3]]);
+            p.copy_from_slice(&[q(c[2]), q(c[1]), q(c[0]), q(c[3])]);
+        }
+    }
+    scratch.end_frame();
 }
 
 /// Evaluates `fs_down`'s 13 taps along one scanline, reusing the 8 overlapping taps from `tx - 1`
