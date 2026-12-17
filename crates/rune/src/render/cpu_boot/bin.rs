@@ -91,7 +91,20 @@ struct OpenLayer {
     turn: Option<([f32; 2], [f32; 2])>,
     free: bool,
     frame: [f32; 4],
+    /// The layer's own blur (`El::blur`), device pixels.
+    blur: f32,
+    /// It holds a backdrop blur and draws as a layer of its own: it is that blur's backdrop root,
+    /// so it paints into a buffer of its own, where the blur reads it (`raster::turn`).
+    holds: bool,
 }
+
+/// How far a layer blur of `sigma` reaches: what lies that far outside the contents blurs into
+/// them, and they blur that far out.
+pub(in crate::render) fn blur_reach(sigma: f32) -> f32 {
+    if sigma > 0.0 { (3.0 * sigma).ceil() + 2.0 } else { 0.0 }
+}
+
+fn grow(r: [f32; 4], d: f32) -> [f32; 4] { [r[0] - d, r[1] - d, r[2] + d, r[3] + d] }
 
 /// How a layer scope draws, as `Renderer::prepare_layers` decides.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -140,7 +153,13 @@ pub(in crate::render) struct Turn {
     pub pivot: [f32; 2],
     /// The upright contents' pixels `[x0, y0, x1, y1)`, which may reach outside the window.
     pub target: [i32; 4],
+    /// The layer's own blur, device pixels, applied to the buffer before it composites.
+    pub blur: f32,
 }
+
+/// The identity turn: a layer drawn through a buffer of its own without turning, because it
+/// blurs (`El::blur`) or is the backdrop root of a backdrop blur.
+const UPRIGHT: ([f32; 2], [f32; 2]) = ([1.0, 0.0], [0.0, 0.0]);
 
 /// How far from a multiple of 90° a turn may be and still count as one.
 const QUARTER_EPS: f32 = 1e-4;
@@ -244,7 +263,9 @@ fn plan_layers_inner(
             let hole = if cache { [0.0; 4] } else { i.radii };
             let flat = !cache && i.layer_fade_stops().is_none() && opacity == 1.0 && !additive && !additive_parent && blend_mode.is_normal() && !isolated && i.fade[3] == 0
                 && is_scissor_clip(i.clip, i.fade) && hole[3] == 0.0;
-            let turn = if hidden { None } else { quarter(i) };
+            // A blurred layer paints through a buffer of its own, upright, then blurs it.
+            let blur = if hidden || cache || additive { 0.0 } else { rune_paint::layer_blur_sigma(i.params[2]) };
+            let turn = if hidden { None } else { quarter(i).or((blur > 0.0).then_some(UPRIGHT)) };
             let free = turn.is_some() || parent_free;
             let frame = if free {
                 let outer = match open.last() {
@@ -252,6 +273,8 @@ fn plan_layers_inner(
                     _ => [0.0, 0.0, viewport.0 as f32, viewport.1 as f32],
                 };
                 let shown = [outer[0].max(i.clip[0]), outer[1].max(i.clip[1]), outer[2].min(i.clip[2]), outer[3].min(i.clip[3])];
+                // What lies within the blur's reach of what shows blurs into it.
+                let shown = grow(shown, blur_reach(blur));
                 match turn {
                     _ if !(shown[2] > shown[0] && shown[3] > shown[1]) => [0.0; 4],
                     Some((cs, pivot)) => turn_rect(shown, [cs[0], -cs[1]], pivot),
@@ -264,7 +287,7 @@ fn plan_layers_inner(
             let plan_id = plans.len() as u32;
             scope.insert(index as u32, plan_id);
             marks.push((index as u32, plan_id));
-            open.push(OpenLayer { at: plans.len(), edges: [i.rect[0], i.rect[1], i.rect[0] + i.rect[2], i.rect[1] + i.rect[3]], clip: i.clip, limit, cache, turn, free, frame });
+            open.push(OpenLayer { at: plans.len(), edges: [i.rect[0], i.rect[1], i.rect[0] + i.rect[2], i.rect[1] + i.rect[3]], clip: i.clip, limit, cache, turn, free, frame, blur, holds: false });
             plans.push(Layer { begin: index as u32, end: 0, show, bounds: [0; 4], vis: [0; 4], edges: [0; 4], additive, blend_mode, hole, turn: None, cache: cache_key, cache_ref: None });
         }
         Some(Kind::LayerEnd) => {
@@ -272,9 +295,17 @@ fn plan_layers_inner(
             scope.insert(index as u32, o.at as u32);
             marks.push((index as u32, o.at as u32));
             let e = o.edges;
-            if let Some((cs, pivot)) = o.turn {
-                let f = o.frame;
+            // A backdrop root that isn't turned or blurred paints through a buffer of its own all
+            // the same, cut to what of it shows.
+            let root = o.holds && o.turn.is_none() && !o.cache && plans[o.at].show == Show::Render;
+            if let Some((cs, pivot)) = o.turn.or(root.then_some(UPRIGHT)) {
+                let f = if o.free { o.frame } else {
+                    let c = [o.clip[0].max(o.limit[0]), o.clip[1].max(o.limit[1]), o.clip[2].min(o.limit[2]), o.clip[3].min(o.limit[3])];
+                    [c[0].max(0.0), c[1].max(0.0), c[2].min(viewport.0 as f32), c[3].min(viewport.1 as f32)]
+                };
                 let raw_t = [e[0].max(f[0]), e[1].max(f[1]), e[2].min(f[2]), e[3].min(f[3])];
+                // Its contents blur out as far as the blur reaches.
+                let raw_t = if raw_t[2] > raw_t[0] && raw_t[3] > raw_t[1] { grow(raw_t, blur_reach(o.blur)) } else { raw_t };
                 let l = &mut plans[o.at];
                 l.end = index as u32;
                 if !(raw_t[2] > raw_t[0] && raw_t[3] > raw_t[1]) { l.show = Show::Hidden; continue; }
@@ -292,7 +323,7 @@ fn plan_layers_inner(
                 }
                 let shown = [raw_s[0].floor(), raw_s[1].floor(), raw_s[2].ceil(), raw_s[3].ceil()];
                 l.bounds = [shown[0] as i32, shown[1] as i32, shown[2] as i32, shown[3] as i32];
-                l.turn = Some(Turn { cs, pivot, target: [t[0] as i32, t[1] as i32, t[2] as i32, t[3] as i32] });
+                l.turn = Some(Turn { cs, pivot, target: [t[0] as i32, t[1] as i32, t[2] as i32, t[3] as i32], blur: o.blur });
                 let child_blends = !l.blend_mode.is_normal();
                 if let Some(p) = open.last_mut() {
                     if !p.cache { union(&mut p.edges, turned[0], turned[1], turned[2], turned[3]); }
@@ -342,10 +373,17 @@ fn plan_layers_inner(
                 if child_blends && plans[p.at].show == Show::Flat { plans[p.at].show = Show::Render; }
             }
         }
-        _ => if let Some(o) = open.last_mut() {
-            if o.cache { continue; }
-            let (x0, y0, x1, y1) = i.layer_bounds_non_scope();
-            union(&mut o.edges, x0, y0, x1, y1);
+        _ => {
+            // A backdrop blur reads the nearest scope drawn as a layer of its own (its backdrop
+            // root), as the GPU's does.
+            if i.kind() == Some(Kind::BackdropBlur) && let Some(r) = open.iter_mut().rev().find(|o| plans[o.at].show != Show::Flat) {
+                r.holds = true;
+            }
+            if let Some(o) = open.last_mut() {
+                if o.cache { continue; }
+                let (x0, y0, x1, y1) = i.layer_bounds_non_scope();
+                union(&mut o.edges, x0, y0, x1, y1);
+            }
         }
         }
     }

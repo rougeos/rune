@@ -645,6 +645,34 @@ impl BlurScratch {
     }
 }
 
+/// A layer's own blur (`El::blur`) with the backdrop blur's pyramid: `px`, premultiplied B, G,
+/// R, A bytes of a `w` by `h` buffer whose edges lie past the blur's reach of what it holds,
+/// blurred by `sigma` device pixels in place.
+pub(super) fn blur_buffer(px: &mut [u8], w: u32, h: u32, sigma: f32, exec: &dyn Exec) {
+    let mut whole: Instance = bytemuck::Zeroable::zeroed();
+    whole.rect = [0.0, 0.0, w as f32, h as f32];
+    whole.params[0] = sigma;
+    let Some(rec) = plan(&whole, (w, h)) else { return };
+    let mut scratch = BlurScratch::default();
+    scratch.begin_frame();
+    {
+        let src: &[u8] = px;
+        scratch.compute(0, &rec, (w, h), exec, |x, y| {
+            let at = (y as usize * w as usize + x as usize) * 4;
+            [src[at + 2] as f32 / 255.0, src[at + 1] as f32 / 255.0, src[at] as f32 / 255.0, src[at + 3] as f32 / 255.0]
+        });
+    }
+    let Some(b) = scratch.current().valid_for(0) else { return };
+    let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+    for (y, row) in px.chunks_exact_mut(w as usize * 4).enumerate() {
+        for (x, p) in row.chunks_exact_mut(4).enumerate() {
+            let c = b.up.sample([(x as f32 + 0.5 - b.place[0]) / b.place[2], (y as f32 + 0.5 - b.place[1]) / b.place[3]]);
+            p.copy_from_slice(&[q(c[2]), q(c[1]), q(c[0]), q(c[3])]);
+        }
+    }
+    scratch.end_frame();
+}
+
 /// `fs_down`'s 13 taps, `s` sampling at a texel offset, summed in canonical shader order.
 fn down13(s: impl Fn([f32; 2]) -> [f32; 4]) -> [f32; 4] {
     crate::render::backdrop_blur::jimenez_down13([
