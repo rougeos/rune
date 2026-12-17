@@ -16,17 +16,25 @@ pub struct ScrollPhysics {
     /// Fraction of the overscrolled distance shown while a finger drags past an edge, near the edge.
     pub rubber_coeff: f64,
     /// Asymptote (points) of the stretch for long pulls; `f64::INFINITY` makes the stretch linear.
+    /// With [`RubberLength::Viewport`] it is used only for a viewport with no length.
     pub rubber_dim: f64,
+    /// What the stretch's asymptote is: `rubber_dim`, or the viewport's own length on that axis.
+    pub rubber_length: RubberLength,
     /// Rate (1/s) of the return to the edge (a critically damped spring of this angular frequency).
     pub rebound_rate: f64,
     /// Fraction of the scrolling velocity carried into the stretch when momentum crosses an edge.
     pub rebound_carry: f32,
     /// Start the return at speed `rebound_rate * stretch` instead of from rest, as AppKit does.
     pub rebound_kick: bool,
-    /// Exponential momentum deceleration rate (1/s): the speed falls by `exp(-decay * t)`.
+    /// Exponential momentum deceleration rate (1/s): the speed falls by `exp(-decay * t)`
+    /// ([`Glide::Exponential`]).
     pub momentum_decay: f32,
     /// The shape of the glide after the fingers lift.
     pub glide: Glide,
+    /// How a trackpad pan's speed at lift is measured from its last movements.
+    pub release: Release,
+    /// The fastest a trackpad glide starts or reaches an end (points per second).
+    pub max_glide_speed: f32,
     /// A trackpad gesture that moves mostly along an axis nothing under the pointer can scroll
     /// scrolls nothing, as in AppKit (its axis is locked to the dominant one), instead of
     /// scrolling the other axis by its smaller share.
@@ -39,6 +47,43 @@ pub struct ScrollPhysics {
 pub enum Glide {
     /// The speed falls by `exp(-momentum_decay * t)`.
     Exponential,
+    /// A cubic ease-out: from speed `v0` the glide runs `v0 (1 - t / T)^3` for
+    /// `T = k * v0^(1/3)` seconds (`v0` in points per second) and covers `v0 T / 4` points. The
+    /// cube root of the speed falls by `1 / k` per second, so a step needs only the current
+    /// speed.
+    Cubic {
+        /// Seconds of glide per cube root of the launch speed.
+        k: f32,
+    },
+}
+
+/// How a trackpad pan's speed at lift is measured.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum Release {
+    /// The least-squares slope of the movements in the last 60 ms.
+    LeastSquares,
+    /// An exponential average of each movement's speed (its distance over the time since the
+    /// one before), in order.
+    Average {
+        /// The newest movement's share of the average.
+        weight: f32,
+        /// Movements closer than this (seconds) to the last one counted are not counted on their
+        /// own; their distance is counted with the next one.
+        min_gap: f64,
+        /// A movement after a pause longer than this (seconds) starts the average over.
+        reset: f64,
+    },
+}
+
+/// What the stretch past an end tends to for long pulls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum RubberLength {
+    /// [`ScrollPhysics::rubber_dim`].
+    Fixed,
+    /// The viewport's own length on the pulled axis, so a pull stretches a short view less.
+    Viewport,
 }
 
 impl ScrollPhysics {
@@ -46,11 +91,14 @@ impl ScrollPhysics {
     pub const RUNE: Self = Self {
         rubber_coeff: 0.55,
         rubber_dim: 300.0,
+        rubber_length: RubberLength::Fixed,
         rebound_rate: 14.0,
         rebound_carry: 1.0,
         rebound_kick: false,
         momentum_decay: 2.002,
         glide: Glide::Exponential,
+        release: Release::LeastSquares,
+        max_glide_speed: 8000.0,
         cross_axis_inert: false,
     };
 
@@ -61,11 +109,36 @@ impl ScrollPhysics {
     pub const APPKIT: Self = Self {
         rubber_coeff: 1.0 / 20.0,
         rubber_dim: f64::INFINITY,
+        rubber_length: RubberLength::Fixed,
         rebound_rate: 12.5,
         rebound_carry: 0.31,
         rebound_kick: true,
         momentum_decay: 3.6,
         glide: Glide::Exponential,
+        release: Release::LeastSquares,
+        max_glide_speed: 8000.0,
+        cross_axis_inert: true,
+        system_momentum: false,
+    };
+
+    /// How a native macOS list (`NSScrollView`) draws a trackpad flick, a pull past an end and its
+    /// return: a cubic glide (`k` 0.063) launched from an average of the finger's speed (newest
+    /// movement weighted 0.8, movements under 2 ms apart counted with the next, a pause over
+    /// 0.2 s starting over), up to 20,000 points per second; a stretch of `c x / (1 + c x / H)`
+    /// with `c` 0.075 and `H` the viewport's length; and the return of [`Self::APPKIT`]. The
+    /// launch is the least certain part: it follows the documented average, not a recording of
+    /// the drawn glide under a real trackpad.
+    pub const APPKIT_NATIVE: Self = Self {
+        rubber_coeff: 0.075,
+        rubber_dim: f64::INFINITY,
+        rubber_length: RubberLength::Viewport,
+        rebound_rate: 12.5,
+        rebound_carry: 0.31,
+        rebound_kick: true,
+        momentum_decay: 3.6,
+        glide: Glide::Cubic { k: 0.063 },
+        release: Release::Average { weight: 0.8, min_gap: 0.002, reset: 0.2 },
+        max_glide_speed: 20000.0,
         cross_axis_inert: true,
     };
 
@@ -109,7 +182,19 @@ pub fn scroll_physics() -> ScrollPhysics {
             let decay = (-k * dt).exp();
             (f64::from(v * (1.0 - decay) / k), v * decay)
         }
+        Glide::Cubic { k } => {
+            let (k, u) = (f64::from(k), cbrt_speed(v));
+            let after = (u - f64::from(dt) / k).max(0.0);
+            let sign = f64::from(v.signum());
+            (sign * k * (u.powi(4) - after.powi(4)) / 4.0, (sign * after.powi(3)) as f32)
+        }
     }
+}
+
+/// The cube root of a speed's magnitude.
+#[inline]
+fn cbrt_speed(v: f32) -> f64 {
+    f64::from(v.abs()).cbrt()
 }
 
 /// The distance the glide in effect still covers from speed `v` until its speed falls to
@@ -121,6 +206,10 @@ pub fn scroll_physics() -> ScrollPhysics {
     }
     match scroll_physics().glide {
         Glide::Exponential => f64::from(v - v.signum() * stop) / f64::from(scroll_decay()),
+        Glide::Cubic { k } => {
+            let (u, s) = (cbrt_speed(v), cbrt_speed(stop));
+            f64::from(v.signum()) * f64::from(k) * (u.powi(4) - s.powi(4)) / 4.0
+        }
     }
 }
 
@@ -134,6 +223,16 @@ pub fn scroll_physics() -> ScrollPhysics {
             let left = f64::from(k) * distance / f64::from(v);
             (left < 1.0).then(|| (-(1.0 - left).ln() / f64::from(k)) as f32)
         }
+        Glide::Cubic { k } => {
+            let k = f64::from(k);
+            let u = cbrt_speed(v);
+            let d = distance * f64::from(v.signum());
+            if d <= 0.0 {
+                return Some(0.0);
+            }
+            let rest = u.powi(4) - 4.0 * d / k;
+            (rest >= 0.0).then(|| (k * (u - rest.sqrt().sqrt())) as f32)
+        }
     }
 }
 
@@ -142,5 +241,45 @@ pub fn scroll_physics() -> ScrollPhysics {
 #[doc(hidden)] pub fn glide_speed_after(v: f32, t: f32) -> f32 {
     match scroll_physics().glide {
         Glide::Exponential => v * (-scroll_decay() * t).exp(),
+        Glide::Cubic { k } => {
+            let after = (cbrt_speed(v) - f64::from(t) / f64::from(k)).max(0.0);
+            (f64::from(v.signum()) * after.powi(3)) as f32
+        }
+    }
+}
+
+/// [`Release::Average`] over `samples`, `(time, cumulative travel)` oldest first: points per
+/// second, or 0 when no two samples are far enough apart.
+#[doc(hidden)] pub fn average_release(samples: impl Iterator<Item = (f64, f32)>, weight: f32, min_gap: f64, reset: f64) -> f64 {
+    let w = f64::from(weight);
+    let mut anchor: Option<(f64, f64)> = None;
+    let mut avg: Option<f64> = None;
+    for (t, x) in samples {
+        let x = f64::from(x);
+        let Some((ta, xa)) = anchor else {
+            anchor = Some((t, x));
+            continue;
+        };
+        let dt = t - ta;
+        if dt < min_gap {
+            continue;
+        }
+        let v = (x - xa) / dt;
+        avg = Some(match avg {
+            Some(a) if dt <= reset => w * v + (1.0 - w) * a,
+            _ => v,
+        });
+        anchor = Some((t, x));
+    }
+    avg.unwrap_or(0.0)
+}
+
+/// The length the stretch past an end tends to, given the viewport's length `port` on that axis.
+#[inline]
+#[doc(hidden)] pub fn rubber_len(port: f64) -> f64 {
+    let p = scroll_physics();
+    match p.rubber_length {
+        RubberLength::Viewport if port > 0.0 => port,
+        _ => p.rubber_dim,
     }
 }

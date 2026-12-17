@@ -26,7 +26,8 @@ const VELOCITY_WINDOW: f64 = 0.06;
 #[doc(hidden)] pub const FLING_HOLD: f64 = 0.10;
 /// Minimum release speed (points per second) required to engage momentum coasting.
 const MIN_COAST_VELOCITY: f32 = 40.0;
-/// Maximum release speed (points per second), matching `TouchEffect::Fling`.
+/// Rune's default maximum release speed (points per second); the one in effect is
+/// `ScrollPhysics::max_glide_speed` (the host trackpad's path keeps this one).
 #[doc(hidden)] pub const MAX_COAST_VELOCITY: f32 = 8000.0;
 /// Minimum opposite-sign travel (points) from the running extremum required to trim prior
 /// history as a genuine reversal rather than finger-lift micro-jitter.
@@ -55,7 +56,7 @@ fn delta_sign(delta: f32) -> i8 {
 
 #[cfg(any(test, feature = "test-helpers"))]
 use super::scroll_touch::{RUBBER_COEFF, RUBBER_DIM};
-#[doc(hidden)] pub use super::scroll_touch::inv_rubber_band;
+#[doc(hidden)] pub use super::scroll_touch::{inv_rubber_band, inv_rubber_band_in};
 
 /// Fixed-capacity `Copy` ring buffer of `(time, cumulative_travel)` samples for touch,
 /// trackpad, and drag velocity tracking. Estimates release velocity with shifted-time ordinary
@@ -257,8 +258,24 @@ impl VelocityTrack {
         if !slope.is_finite() || slope.abs() < f64::from(MIN_COAST_VELOCITY) {
             0.0
         } else {
-            slope.clamp(f64::from(-MAX_COAST_VELOCITY), f64::from(MAX_COAST_VELOCITY)) as f32
+            let max = f64::from(crate::scroll_physics::scroll_physics().max_glide_speed);
+            slope.clamp(-max, max) as f32
         }
+    }
+
+    /// Release speed under `release` (`ScrollPhysics::release`), with the same holds, floor and
+    /// cap as [`Self::release_velocity`].
+    #[doc(hidden)] pub fn release_for(&self, now: f64, release: crate::scroll_physics::Release) -> f32 {
+        let crate::scroll_physics::Release::Average { weight, min_gap, reset } = release else {
+            return self.release_velocity(now);
+        };
+        if !now.is_finite() || self.len < 2 || now - self.t[self.back_idx(0)] >= FLING_HOLD {
+            return 0.0;
+        }
+        let samples = (0..self.len as usize).rev().map(|k| (self.t[self.back_idx(k)], self.x[self.back_idx(k)]));
+        let v = crate::scroll_physics::average_release(samples, weight, min_gap, reset);
+        let max = f64::from(crate::scroll_physics::scroll_physics().max_glide_speed);
+        if !v.is_finite() || v.abs() < f64::from(MIN_COAST_VELOCITY) { 0.0 } else { v.clamp(-max, max) as f32 }
     }
 }
 
@@ -398,7 +415,7 @@ impl requests::ScrollTables {
             Effects::one(Effect::ReleaseCatch)
         }
         (PanState::Panning { id, horizontal, vel, .. }, Event::Ended { now }) => {
-            let velocity = vel.release_velocity(now);
+            let velocity = vel.release_for(now, crate::scroll_physics::scroll_physics().release);
             state.pan = PanState::Idle;
             Effects::one(Effect::End { id, horizontal, velocity })
         }
@@ -693,14 +710,16 @@ impl RuntimeCore {
 
     fn trackpad_catch(&mut self) {
         if let Some(scroll_touch::TouchScroll::Coasting { id, horizontal, .. }) = self.pointer.touch_scroll() {
+            let len = self.rubber_len(id, horizontal);
             if let Some(st) = self.scroll.scrolls.get_mut(&id) {
+                st.rubber_len[usize::from(!horizontal)] = len;
                 let origin = if horizontal {
                     st.x.motion = XMotion::Rest;
-                    inv_rubber_band(st.x.offset, st.x.max)
+                    inv_rubber_band_in(st.x.offset, st.x.max, len)
                 } else {
                     st.fold_slack();
                     st.halt();
-                    inv_rubber_band(st.offset, st.max)
+                    inv_rubber_band_in(st.offset, st.max, len)
                 };
                 *self.pointer.touch_scroll_mut() = Some(scroll_touch::TouchScroll::Held { id, origin, horizontal, curve: scroll_touch::StretchCurve::Touch });
             } else {
@@ -754,17 +773,19 @@ impl RuntimeCore {
                 st.halt();
             }
         }
+        let len = self.rubber_len(id, horizontal);
         let Some(st) = self.scroll.scrolls.get_mut(&id) else {
             *self.pointer.touch_scroll_mut() = None;
             return;
         };
+        st.rubber_len[usize::from(!horizontal)] = len;
         let origin = if horizontal {
             st.x.motion = XMotion::Rest;
-            inv_rubber_band(st.x.offset, st.x.max)
+            inv_rubber_band_in(st.x.offset, st.x.max, len)
         } else {
             st.fold_slack();
             st.mode = st.mode.to_rest();
-            inv_rubber_band(st.offset, st.max)
+            inv_rubber_band_in(st.offset, st.max, len)
         };
         *self.pointer.touch_scroll_mut() = Some(scroll_touch::TouchScroll::Dragging { id, origin, horizontal, curve: scroll_touch::StretchCurve::Touch });
     }

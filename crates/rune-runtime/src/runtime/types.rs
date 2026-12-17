@@ -268,6 +268,9 @@ impl GlideTo {
     #[doc(hidden)] pub paint_exact_y: f64,
     /// Tree node index of this viewport during the current paint walk (`None` when concealed/unpainted).
     #[doc(hidden)] pub paint_scroll_idx: Option<usize>,
+    /// The viewport's length on `[x, y]` when a hand last pulled it, for `ScrollPhysics::
+    /// rubber_length` (0 before; `scroll_physics::rubber_len` turns it into the stretch's length).
+    #[doc(hidden)] pub rubber_len: [f64; 2],
 }
 
 impl ScrollState {
