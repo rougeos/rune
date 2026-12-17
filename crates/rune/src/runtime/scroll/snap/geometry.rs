@@ -105,15 +105,11 @@ pub(in crate::runtime::scroll) fn proximity_threshold(snap_type: ScrollSnapType,
     }
 }
 
-/// Exact natural coast distance (points) of Rune's exponential decay (`SCROLL_DECAY`, stopping at
-/// `stop_vel` points/sec) for an initial offset velocity `v` (points/sec).
+/// Exact natural coast distance (points) of the glide in effect (stopping at `stop_vel`
+/// points/sec) for an initial offset velocity `v` (points/sec).
 #[inline]
 pub(in crate::runtime::scroll) fn fling_distance_to(v: f32, stop_vel: f32) -> f64 {
-    if !v.is_finite() || !stop_vel.is_finite() || stop_vel < 0.0 || v.abs() <= stop_vel {
-        0.0
-    } else {
-        f64::from(v - v.signum() * stop_vel) / f64::from(crate::scroll_physics::scroll_decay())
-    }
+    crate::scroll_physics::glide_distance(v, stop_vel)
 }
 
 /// Exact natural coast distance (points) under constant linear deceleration `decel` (`pt/s²`)

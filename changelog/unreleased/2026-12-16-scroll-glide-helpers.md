@@ -1,0 +1,1 @@
+- Add `ScrollPhysics::glide` and the `Glide` enum (only `Glide::Exponential` for now, the curve every preset already used): the glide after a fling is stepped, projected for snapping and split at an edge through one set of helpers instead of the exponential being written out at each site. No change in behaviour.

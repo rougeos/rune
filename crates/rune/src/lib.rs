@@ -496,7 +496,7 @@ pub use runtime::{
     child_path, is_live_commit, path_segment, register_thread_rest_hook, register_thread_trim_hook,
     runtime_commit_generation, runtime_slot, runtime_slot_with_trim, scroll_watch_state,
 };
-pub use scroll_physics::{ScrollPhysics, scroll_physics, set_scroll_physics};
+pub use scroll_physics::{Glide, ScrollPhysics, scroll_physics, set_scroll_physics};
 pub use session_lock::{SessionLockEvent, SessionLockHandle, session_lock_supported};
 pub use shape::{
     Area, DEFAULT_DIAGRAM_PATH_TOLERANCE, DEFAULT_MITER_LIMIT, DiagramPaintKind, DiagramPathKey,

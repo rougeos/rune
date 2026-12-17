@@ -567,26 +567,24 @@ impl RuntimeCore {
                             }
                             if dt > 0.0 || (*offset - before).abs() > 1e-6 { crate::ScrollSource::EdgeReturn } else { crate::ScrollSource::None }
                         } else {
-                            let k = crate::scroll_physics::scroll_decay();
-                            let decay = (-k * dt).exp();
-                            let next = *offset + f64::from(v * (1.0 - decay) / k);
+                            let (step, after) = crate::scroll_physics::glide_step(v, dt);
+                            let next = *offset + step;
                             let crossing = allow_rubber && (next < 0.0 || next > max)
                                 && crate::scroll_physics::scroll_physics().shaped_entry();
                             if crossing {
                                 // Split the frame at the edge: coast up to it, then hand the speed
                                 // there to the shaped return for the rest of the frame.
                                 let edge_to = if next < 0.0 { 0.0 } else { max };
-                                let left = f64::from(k) * (edge_to - *offset) / f64::from(v);
-                                let tau = if left < 1.0 { (-(1.0 - left).ln() / f64::from(k)) as f32 } else { dt };
+                                let tau = crate::scroll_physics::glide_time_to(v, edge_to - *offset).unwrap_or(dt);
                                 let tau = tau.clamp(0.0, dt);
-                                let v_edge = v * (-k * tau).exp();
+                                let v_edge = crate::scroll_physics::glide_speed_after(v, tau);
                                 (*offset, v) = rebound(edge_to, rebound_entry(0.0, v_edge), edge_to, dt - tau);
                             } else if !allow_rubber && (next < 0.0 || next > max) {
                                 *offset = next.clamp(0.0, max);
                                 v = 0.0;
                             } else {
                                 *offset = next;
-                                v *= decay;
+                                v = after;
                                 if *offset >= 0.0 && *offset <= max && coast_vel_stopped(v, touch_origin) {
                                     v = 0.0;
                                 }
