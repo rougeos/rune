@@ -152,6 +152,7 @@ impl RuntimeCore {
             self.release_hover_hold();
         }
         self.pointer.pos = Some((x, y));
+        self.pointer.blurred_at = None;
         self.pointer.telemetry.last_metrics = self.pointer.telemetry.active.and_then(|t| t.metrics);
         self.autoscroll_moved(x, y);
         let in_vp = self.in_viewport(x, y);
@@ -569,6 +570,7 @@ impl RuntimeCore {
         }
         self.pointer.cursor_override = None;
         self.pointer.hook_pointer = None;
+        self.pointer.blurred_at = None;
         self.pointer.long_press.disarm_mouse();
         self.stop_drag_edge_scroll();
         self.wheel_lost();
@@ -597,6 +599,13 @@ impl RuntimeCore {
     #[inline]
     pub fn pointer(&self) -> Option<(f32, f32)> {
         self.pointer.pos()
+    }
+
+    /// Where a wheel or a trackpad gesture lands: the pointer, or, while the window is
+    /// inactive and the pointer has not moved, where it rested when the window lost focus.
+    #[inline]
+    pub(crate) fn gesture_point(&self) -> Option<(f32, f32)> {
+        self.pointer.pos().or(self.pointer.blurred_at)
     }
 
     /// Native overlay regions from the most recent frame, in logical view points (`[x0, y0, x1, y1]`).

@@ -27,7 +27,7 @@ pub(crate) const fn delta_pinch_enabled(is_macos: bool) -> bool {
 /// Translates a host-neutral wheel input (window points) into runtime pinch-wheel, `WheelEvent`,
 /// or pointer-less phase begin/end notifications, scaled into view points.
 pub(crate) fn wheel_core(rt: &mut RuntimeCore, input: WheelInput) -> WheelOutcome {
-    match rt.pointer() {
+    match rt.gesture_point() {
         // Off macOS a trackpad pinch is a Ctrl + wheel; exclude Alt/Option so Ctrl+Option+wheel
         // stays an ordinary scroll/pan.
         Some((x, y)) if input.pinch && is_pinch_wheel_mods(input.mods) && rt.pinch_wheel(x, y, input.dy, input.ticks.get()) => WheelOutcome::Pinched,
@@ -234,7 +234,7 @@ pub(crate) fn web_gesture_start(
     fit_height: bool,
 ) -> bool {
     if document || fit_height { return false; }
-    point.or_else(|| rt.pointer()).is_some_and(|(x, y)| rt.has_magnify_or_rotate(x, y))
+    point.or_else(|| rt.gesture_point()).is_some_and(|(x, y)| rt.has_magnify_or_rotate(x, y))
 }
 
 /// Suppresses Safari's concurrent `Ctrl+wheel` pinch while a trackpad `GestureEvent` is active.
@@ -243,10 +243,10 @@ pub(crate) fn web_wheel_suppressed_by_gesture(mods: crate::Mods, gesture_active:
     gesture_active && is_pinch_wheel_mods(mods)
 }
 
-/// Forwards a Safari/WebKit `GestureEvent` (`Began` / `Moved` / `Ended`) at `point` (or `rt.pointer()`).
+/// Forwards a Safari/WebKit `GestureEvent` (`Began` / `Moved` / `Ended`) at `point` (or `rt.gesture_point()`).
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn web_gesture(rt: &mut RuntimeCore, ev: crate::platform::web_math::pointer_telemetry::WebGestureEvent) -> bool {
-    let Some((x, y)) = ev.point.or_else(|| rt.pointer()) else { return false };
+    let Some((x, y)) = ev.point.or_else(|| rt.gesture_point()) else { return false };
     let moved = ev.phase == crate::GesturePhase::Moved;
     let d = if ev.scale_delta.is_finite() { ev.scale_delta } else { 0.0 };
     let r = if ev.rotation_deg.is_finite() { ev.rotation_deg } else { 0.0 };
@@ -269,7 +269,7 @@ pub(crate) fn web_wheel(
     document: bool,
     fit_height: bool,
 ) -> (bool, Option<bool>) {
-    let Some((x, y)) = rt.pointer() else {
+    let Some((x, y)) = rt.gesture_point() else {
         return (false, (!fit_height).then_some(false));
     };
     // A page's pinch is the browser's zoom; elsewhere unclaimed Ctrl+wheel (without Alt/Option)
@@ -470,7 +470,7 @@ pub(crate) fn wheel_precise_step(
     if !dx.is_finite() || !dy.is_finite() {
         return WheelOutcome::Ignored;
     }
-    match rt.pointer() {
+    match rt.gesture_point() {
         Some((x, y)) if is_pinch_wheel_mods(mods) && !momentum && rt.pinch_wheel(x, y, dy, None) => WheelOutcome::Pinched,
         Some((x, y)) => {
             let zoom = rt.zoom();
@@ -509,7 +509,7 @@ pub(crate) fn wheel_precise_step(
 /// Translates a winit `PinchGesture` at the current pointer; returns true when delivered.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn magnify(rt: &mut RuntimeCore, delta: f64, phase: crate::GesturePhase, cancelled: bool) -> bool {
-    let Some((x, y)) = rt.pointer() else { return false };
+    let Some((x, y)) = rt.gesture_point() else { return false };
     rt.magnify_event(crate::MagnifyEvent::new(delta as f32).at(x, y).phase(phase).cancelled(cancelled));
     true
 }
@@ -517,7 +517,7 @@ pub(crate) fn magnify(rt: &mut RuntimeCore, delta: f64, phase: crate::GesturePha
 /// Translates a winit `RotationGesture` at the current pointer; returns true when delivered.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn rotate(rt: &mut RuntimeCore, delta: f32, phase: crate::GesturePhase, cancelled: bool) -> bool {
-    let Some((x, y)) = rt.pointer() else { return false };
+    let Some((x, y)) = rt.gesture_point() else { return false };
     rt.rotate_event(crate::RotateEvent::new(delta).at(x, y).phase(phase).cancelled(cancelled));
     true
 }
@@ -525,7 +525,7 @@ pub(crate) fn rotate(rt: &mut RuntimeCore, delta: f32, phase: crate::GesturePhas
 /// Translates a winit `DoubleTapGesture` at the current pointer; returns true when delivered.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn smart_magnify(rt: &mut RuntimeCore) -> bool {
-    let Some((x, y)) = rt.pointer() else { return false };
+    let Some((x, y)) = rt.gesture_point() else { return false };
     rt.smart_magnify(x, y);
     true
 }

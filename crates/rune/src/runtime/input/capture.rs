@@ -124,6 +124,10 @@ pub(in crate::runtime) struct PointerState {
     pub(in crate::runtime) pos: Option<(f32, f32)>,
     /// A press or blur stopped the waits to report an enter; the pointer's next move restarts them.
     pub(in crate::runtime) hover_paused: bool,
+    /// Where the pointer rested when the window lost focus: still over the window, with no
+    /// move since. Hover stays off there until the window is focused again or the pointer
+    /// moves, but a wheel or a trackpad gesture lands there, as over an inactive macOS window.
+    pub(in crate::runtime) blurred_at: Option<(f32, f32)>,
     /// The host starts OS drags, so `drag_out` elements start one (headless tools act as one).
     pub(in crate::runtime) os_drag: bool,
     /// Distinct bits for currently held named mouse buttons (Primary..Forward), for
@@ -221,6 +225,7 @@ impl PointerState {
     pub(in crate::runtime) fn new() -> Self {
         Self {
             pos: None,
+            blurred_at: None,
             press: Default::default(),
             secondary: Default::default(),
             tint: Default::default(),

@@ -118,7 +118,12 @@ impl RuntimeCore {
         let changed = self.host.window_focused != Some(focused);
         if changed {
             // Refocused, the pointer where it was hovers again; blurred, it waits for a move.
-            if focused && self.host.window_focused == Some(false) { self.pointer.hover_paused = false; self.pointer.hover_dirty = true; }
+            if focused && self.host.window_focused == Some(false) {
+                self.pointer.hover_paused = false;
+                self.pointer.hover_dirty = true;
+                if self.pointer.pos.is_none() { self.pointer.pos = self.pointer.blurred_at; }
+                self.pointer.blurred_at = None;
+            }
             // A selection takes its active or inactive pair (`El::selection_style`): a focused
             // field's, or a selectable text's.
             if self.host.window_focused.is_some()
@@ -162,7 +167,11 @@ impl RuntimeCore {
             // grip (or the focus callback clears the app's drag state).
             if !focused {
                 self.dismiss_popup_menu_fallback(app);
+                // The pointer has not left: a scroll over the inactive window still lands
+                // where it rests (`PointerState::blurred_at`), and focus brings its hover back.
+                let rest = self.pointer.pos.filter(|&(x, y)| self.in_viewport(x, y));
                 self.cancel_pointer();
+                self.pointer.blurred_at = rest;
                 self.kbd.held = physical_dispatch::Activation::Up;
             }
             if self.commit.commits == 0 || self.commit.dirty || self.tree.nodes.get(self.app_root()).is_some_and(|n| n.handlers.on_window_focus.is_some()) {
