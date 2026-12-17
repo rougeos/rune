@@ -53,8 +53,8 @@ impl SelectionStyle {
 /// ([`El::caret_style`](crate::El::caret_style)).
 ///
 /// Defaults match Rune's built-in caret (`width: 1.5` pt, `inset: 0.0` pt, `radius: 0.0` pt,
-/// `pulse: None`, `cycle: None`, i.e. standard on/off blinking, and `extent: None`, i.e. 80% of
-/// the line box). Non-finite or out-of-range values are clamped via [`Self::sanitized`] when
+/// `pulse: None`, `cycle: None`, i.e. standard on/off blinking, `extent: None`, i.e. 80% of
+/// the line box, and `baseline: None`, i.e. centred on the line box). Non-finite or out-of-range values are clamped via [`Self::sanitized`] when
 /// applied to an element.
 ///
 /// ```
@@ -92,6 +92,14 @@ pub struct CaretStyle {
     /// Share of the line box the caret spans before [`Self::inset`] (default `None`: `0.8`, the
     /// built-in 10% top and bottom margin; `1.0` spans the whole line box). Clamped to `0.05..=1.0`.
     pub extent: Option<f32>,
+    /// The caret's span as `[above, below]` logical points from the line's drawn baseline (default
+    /// `None`: centred on the line box by [`Self::extent`]). Its ends are snapped to device pixels
+    /// from the baseline the glyphs are drawn on, so the caret keeps the same place against the
+    /// text at every display scale; [`Self::extent`] and [`Self::inset`] are then ignored. Applies
+    /// where the renderer lays out the text (fields, editable text); an app-laid-out field
+    /// (`El::text_geometry`) and positioned text keep the centred caret. Each clamped to
+    /// `0.0..=1024.0`.
+    pub baseline: Option<[f32; 2]>,
 }
 
 /// A caret blink cycle with fades ([`CaretStyle::cycle`]). After any activity (focus, typing, a
@@ -204,6 +212,7 @@ impl CaretStyle {
         pulse: None,
         cycle: None,
         extent: None,
+        baseline: None,
     };
 
     /// Creates the default caret style (`width: 1.5`, `inset: 0.0`, `radius: 0.0`, `pulse: None`).
@@ -254,6 +263,14 @@ impl CaretStyle {
         self
     }
 
+    /// Spans `above` points over the line's drawn baseline and `below` under it, snapped to
+    /// device pixels from the glyphs' baseline ([`Self::baseline`]).
+    #[inline]
+    pub const fn baseline(mut self, above: f32, below: f32) -> Self {
+        self.baseline = Some([above, below]);
+        self
+    }
+
     /// Sets the optional smooth pulse period (`None` uses standard on/off blinking).
     #[inline]
     pub const fn with_pulse(mut self, period: Option<std::time::Duration>) -> Self {
@@ -267,6 +284,7 @@ impl CaretStyle {
     /// - `radius`: `0.0..=64.0` pt (negative, `-0.0`, or non-finite becomes `0.0`).
     /// - `pulse`: zero becomes `None`; positive durations clamp to `100 ms..=120 s`.
     /// - `extent`: `0.05..=1.0` (non-finite becomes `None`).
+    /// - `baseline`: each side `0.0..=1024.0` pt (non-finite becomes `None`; negative `0.0`).
     #[inline]
     pub fn sanitized(self) -> Self {
         let clean_nonneg = |v: f32, max: f32| {
@@ -291,7 +309,11 @@ impl CaretStyle {
             }
         });
         let extent = self.extent.filter(|e| e.is_finite()).map(|e| e.clamp(0.05, 1.0));
-        Self { width, inset, radius, pulse, cycle: self.cycle, extent }
+        let baseline = self
+            .baseline
+            .filter(|b| b.iter().all(|v| v.is_finite()))
+            .map(|b| b.map(|v| v.clamp(0.0, Self::MAX_INSET)));
+        Self { width, inset, radius, pulse, cycle: self.cycle, extent, baseline }
     }
 
     /// Whether every field matches [`Self::DEFAULT`] bit-for-bit.
@@ -301,7 +323,16 @@ impl CaretStyle {
     }
 
     #[inline]
-    pub(crate) fn bits(self) -> (u32, u32, u32, Option<std::time::Duration>, Option<CaretCycle>, Option<u32>) {
-        (self.width.to_bits(), self.inset.to_bits(), self.radius.to_bits(), self.pulse, self.cycle, self.extent.map(f32::to_bits))
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn bits(self) -> (u32, u32, u32, Option<std::time::Duration>, Option<CaretCycle>, Option<u32>, Option<[u32; 2]>) {
+        (
+            self.width.to_bits(),
+            self.inset.to_bits(),
+            self.radius.to_bits(),
+            self.pulse,
+            self.cycle,
+            self.extent.map(f32::to_bits),
+            self.baseline.map(|b| b.map(f32::to_bits)),
+        )
     }
 }

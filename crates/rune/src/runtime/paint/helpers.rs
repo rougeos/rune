@@ -17,6 +17,7 @@ pub(in crate::runtime) fn highlight_caret_style(h: &crate::text::TextHighlight) 
         pulse: None,
         cycle: None,
         extent: None,
+        baseline: None,
     }
     .sanitized()
 }
@@ -70,9 +71,24 @@ pub(in crate::runtime) fn caret_vertical_span(
     (cy + base_inset + extra, (base_h - 2.0 * extra).max(base_h.min(1.0)))
 }
 
+/// The caret's `(top, height)` in device px for [`crate::CaretStyle::baseline`]'s `[above, below]`
+/// points around the line's baseline at `base_y` device px: from the baseline rounded as the
+/// glyphs' is (`glyph_emit`), each end rounded to a whole pixel, so the gap to the text is the
+/// same at every scale.
+#[inline]
+pub(in crate::runtime) fn caret_baseline_span(base_y: f32, around: [f32; 2], scale: f32, s: f32) -> (f32, f32) {
+    let k = scale * s;
+    let base = base_y.round();
+    let top = (base - around[0] * k).round();
+    let bottom = (base + around[1] * k).round();
+    (top, (bottom - top).max(1.0))
+}
+
 /// Computes the painted caret rectangle `[x, y, w, h]` in device pixels from layout origin
 /// `(origin_x, origin_y)` (device px), unscaled layout-space caret top-left `(bb_x0, bb_y0)` and
 /// `line_h`, element scale `scale`, display scale `s`, optional glide `glide_x`, and `style`.
+/// `baseline` is the caret's line's baseline in the same layout space as `bb_y0`, which a
+/// [`crate::CaretStyle::baseline`] span hangs from.
 #[allow(clippy::too_many_arguments)]
 #[inline]
 pub(in crate::runtime) fn caret_pixel_rect(
@@ -81,6 +97,7 @@ pub(in crate::runtime) fn caret_pixel_rect(
     bb_x0: f32,
     bb_y0: f32,
     line_h: f32,
+    baseline: Option<f32>,
     scale: f32,
     s: f32,
     glide_x: Option<f32>,
@@ -98,7 +115,10 @@ pub(in crate::runtime) fn caret_pixel_rect(
         cx
     };
     let cy = origin_y + bb_y0 * scale;
-    let (caret_y, caret_h) = caret_vertical_span(cy, line_h * scale, scale, s, style);
+    let (caret_y, caret_h) = match (style.and_then(|st| st.baseline), baseline) {
+        (Some(around), Some(b)) => caret_baseline_span(origin_y + b * scale, around, scale, s),
+        _ => caret_vertical_span(cy, line_h * scale, scale, s, style),
+    };
     [caret_x, caret_y, caret_w, caret_h]
 }
 
@@ -138,12 +158,14 @@ pub(in crate::runtime) fn input_caret(n: &Node, inset: [f32; 4], r: [f32; 4], sc
         x -= single_line_scroll(scrolls, &n.path, input, content, layout, s, (x1 - x0) / scale.max(1e-4)) * scale;
     }
     let width_pt = style.map_or(crate::CaretStyle::DEFAULT_WIDTH, |st| st.width);
-    let bb = layout.caret(caret_index(e, content), e.affinity, width_pt * s);
+    let at = caret_index(e, content);
+    let bb = layout.caret(at, e.affinity, width_pt * s);
+    let baseline = style.and_then(|st| st.baseline).and_then(|_| layout.line_baseline(at, e.affinity));
     let (cx, cy) = (x + bb.x0 as f32 * scale, y + bb.y0 as f32 * scale);
     let line_h = if bb.y1 > bb.y0 { (bb.y1 - bb.y0) as f32 } else { spec.style.line_px() * s };
     let h = line_h * scale;
     let glide_x = gliding.then(|| pixel_snap::text_glide(r[0]));
-    let caret_rect = caret_pixel_rect(x, y, bb.x0 as f32, bb.y0 as f32, line_h, scale, s, glide_x, style);
+    let caret_rect = caret_pixel_rect(x, y, bb.x0 as f32, bb.y0 as f32, line_h, baseline, scale, s, glide_x, style);
     // The candidate window opens under the clause being converted, its left edge at the
     // clause's start, as it does in a native field; else at the caret.
     let area = if let Some((ta, tb)) = e.preedit_target() {

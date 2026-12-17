@@ -64,7 +64,8 @@ impl RuntimeCore {
         let bb = flow.caret(byte, affinity, width_pt * s);
         let line_h = if bb.y1 > bb.y0 { (bb.y1 - bb.y0) as f32 } else { spec.style.line_px() * s };
         let glide_x = gliding.then(|| pixel_snap::text_glide(r0));
-        helpers::caret_pixel_rect(origin[0], origin[1], bb.x0 as f32, bb.y0 as f32, line_h, tk, s, glide_x, style)
+        let baseline = style.and_then(|st| st.baseline).and_then(|_| flow.line_baseline(byte, affinity));
+        helpers::caret_pixel_rect(origin[0], origin[1], bb.x0 as f32, bb.y0 as f32, line_h, baseline, tk, s, glide_x, style)
     }
 
     /// Walks focused field primary/secondary selections and secondary carets for node `n`, invoking

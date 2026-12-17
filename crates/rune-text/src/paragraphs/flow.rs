@@ -238,6 +238,28 @@ impl<'a> TextFlow<'a> {
         }
     }
 
+    /// The alphabetic baseline in device px of the visual line holding content byte `at` on
+    /// `side`, in the space of [`Self::caret`]; on a blank line, the base font's baseline.
+    #[doc(hidden)]
+    pub fn line_baseline(self, at: usize, side: parley::layout::Affinity) -> Option<f32> {
+        if let TextFlow::Custom(c) = self { return c.line_baseline(at, side); }
+        if let TextFlow::Columns(cl) = self {
+            let y_off = cl.column_for_byte(at, side).map_or(0.0, |col| col.y_offset);
+            let c = parley::editing::Cursor::from_byte_index(&cl.layout, at, side);
+            return cursor::line_baseline(&c, &cl.layout).map(|b| y_off + b);
+        }
+        let p = self.piece_at(at);
+        if p.is_blank() {
+            // No glyph sets an empty line's baseline: the base font's, as `first_baseline` and
+            // the highlight geometry take it.
+            let TextFlow::Paragraphs(pl) = self else { return None };
+            let b = p.y + pl.blank_box[0];
+            return b.is_finite().then_some(b);
+        }
+        let c = parley::editing::Cursor::from_byte_index(p.layout, p.shaped(at), side);
+        cursor::line_baseline(&c, p.layout).map(|b| p.y + b)
+    }
+
     /// The caret a press at `(x, y)` puts down.
     #[doc(hidden)] pub fn hit(self, x: f32, y: f32) -> Hit {
         if let TextFlow::Custom(c) = self { return c.hit(x, y); }
