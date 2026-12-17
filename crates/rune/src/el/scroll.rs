@@ -225,6 +225,20 @@ impl El {
             edges.anchor = false;
             edges.no_anchor = true;
         };
+        /// On a vertical scroll viewport, keep its end in view: a viewport at rest at its end
+        /// (within a point of it) when its own height or its content's height changes is at its
+        /// new end in the frame laid out with the change, with no glide and no slack (a field
+        /// under a transcript growing a line, a window resized, a row landing at the end). A
+        /// viewport scrolled away from its end keeps its offset, as without this; one that a hand
+        /// moves, a glide or momentum carries, or an app scrolls in that frame is left to it.
+        /// Unlike [`ScrollSpec::stick_bottom`] it holds no room and follows no growth by motion.
+        ///
+        /// ```
+        /// # use rune::{ScrollSpec, col};
+        /// let thread = col().scroll(ScrollSpec::default()).keep_end_in_view();
+        /// # let _ = thread;
+        /// ```
+        [el(e)] keep_end_in_view() => e.cold_mut().scroll_edges.keep_end = true;
     }
 
     /// On a scroll viewport, called with whether it shows its bottom (within a point): once
@@ -675,6 +689,9 @@ pub(crate) struct ScrollEdges {
     /// A drag stretches the content and returns it on each axis, `[x, y]`, even when it fits
     /// (`El::always_bounce_x`, `El::always_bounce_y`).
     pub(crate) always_bounce: [bool; 2],
+    /// A vertical viewport at rest at its end stays at its end when its own height or its
+    /// content's changes (`El::keep_end_in_view`).
+    pub(crate) keep_end: bool,
 }
 
 impl ScrollEdges {
