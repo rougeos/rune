@@ -470,8 +470,10 @@ impl Renderer {
         if self.layer_stats().targets > 0 {
             self.add_format(device, format);
         }
+        let live = self.begin_see_through(view, format);
         self.encode_layers_with_backdrop(encoder, hook);
         self.draw_target_range_with(encoder, view, format, load, range, hook);
+        drop(live);
 
         self.set_srgb_blend(prev_srgb);
         self.set_fade_stops(prev_fade_stops);
@@ -612,6 +614,7 @@ impl Renderer {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("subtree capture"),
         });
+        let live = self.begin_see_through(&view, target_format);
         self.encode_layers(&mut encoder);
         self.draw_target_range_with(
             &mut encoder,
@@ -621,6 +624,7 @@ impl Renderer {
             0..self.count,
             &mut |_, _| {},
         );
+        drop(live);
         readback.copy_from(&mut encoder, &texture);
         self.submit(queue, encoder);
 

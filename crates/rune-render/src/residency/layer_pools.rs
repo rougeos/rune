@@ -366,6 +366,15 @@ impl Renderer {
                 blur.add_evictable(alloc, 0, 1);
             }
         }
+        // The window copy of blurs inside layers that only move or fade (`layers::see_through`).
+        let copy = self.see_through_bytes();
+        if copy > 0 {
+            if self.layers.see_through.roots.is_empty() {
+                blur.add_evictable(copy, 0, 1);
+            } else {
+                blur.add_pinned(copy, copy, 1);
+            }
+        }
         if let Some(bb) = &self.backdrop_blur {
             let (pyr_bytes, pyr_allocs, persist, persist_used, persist_allocs) =
                 bb.residency_bytes();

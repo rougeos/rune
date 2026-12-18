@@ -214,13 +214,24 @@ impl Renderer {
         #[cfg(any(test, feature = "test-hooks"))]
         self.layers.tiled.drawn_instances.store(0, std::sync::atomic::Ordering::Relaxed);
         self.flush_uploads(encoder);
+        #[cfg(any(test, feature = "test-hooks"))]
+        self.layers.blur_atlas.reset_encode_counters();
+        self.encode_layers_loop(encoder, timestamps, hook, damage_rects, None)
+    }
+
+    /// The layer passes, deepest first: every layer but the see-through subtrees the frame's pass
+    /// draws (`only: None`), or just the subtree `only` names (its first index and one past its last).
+    pub(crate) fn encode_layers_loop(&self, encoder: &mut wgpu::CommandEncoder, timestamps: Option<&wgpu::RenderPassTimestampWrites<'_>>, hook: &mut EffectBackdropHook<'_>, damage_rects: Option<&[[u32; 4]]>, only: Option<(usize, usize)>) -> bool {
         // Layer passes only carry `beginning_of_pass_write_index`: never pass an empty
         // `RenderPassTimestampWrites { beginning: None, end: None }` on continuation draws.
         let begin_ts = timestamps.filter(|t| t.beginning_of_pass_write_index.is_some());
         let mut first = true;
         let mut recorded_targets: Vec<(Arc<TargetEncodeSync>, u64)> = Vec::new();
-        #[cfg(any(test, feature = "test-hooks"))]
-        self.layers.blur_atlas.reset_encode_counters();
+        let include = |index: usize| match only {
+            Some((begin, end)) => index >= begin && index < end,
+            None => !self.is_deferred(index),
+        };
+        let chain = |index: usize| only.is_some() && self.layers.see_through.chain.get(index).copied().unwrap_or(false);
 
         let encode_mask = damage_rects.filter(|_| !self.layers.plan.is_empty()).map(|rects| {
             layer_encode_mask(
@@ -280,7 +291,7 @@ impl Renderer {
 
         for depth in (0..=max_depth).rev() {
         for (index, l) in self.layers.plan.iter().enumerate().rev() {
-            if node_depth[index] != depth { continue; }
+            if node_depth[index] != depth || !include(index) { continue; }
             let disposition = self.layers.planner.dispositions.get(index).copied().unwrap_or(Disposition::Skip);
             if matches!(disposition, Disposition::ScrollFadeBlur { .. }) {
                 if encode_mask.as_ref().is_none_or(|m| m[index]) {
@@ -322,7 +333,8 @@ impl Renderer {
             if !matches!(disposition, Disposition::Render { .. }) { continue; }
             if encode_mask.as_ref().is_some_and(|m| !m[index]) { continue; }
             let Some(target) = &self.layers.targets[index] else { continue };
-            if target.skip_render { continue; }
+            // A see-through layer shows the window behind it, which moves under it.
+            if target.skip_render && !chain(index) { continue; }
             let rect = disposition.rect();
             let draw_view = target.shader.as_ref().filter(|s| s.active()).map_or(&target.view, |s| &s.view);
             self.layer_encode_passes.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -377,7 +389,9 @@ impl Renderer {
             target.encode_sync.on_record(seq);
             recorded_targets.push((Arc::clone(&target.encode_sync), seq));
         }
-        self.encode_blur_atlas_depth(encoder, depth, &mut first, begin_ts, &mut recorded_targets);
+        if only.is_none() {
+            self.encode_blur_atlas_depth(encoder, depth, &mut first, begin_ts, &mut recorded_targets);
+        }
         }
         if !recorded_targets.is_empty() {
             self.layers.encode_tracker.record_encoder(encoder, recorded_targets);
@@ -434,6 +448,9 @@ impl Renderer {
             }
             assert!(l.end < range.end, "draw_range must not split a layer scope");
             self.draw_plain(pass, format, cursor..l.begin, target, true, hook);
+            if target.is_none() && self.is_see_through_root(index) {
+                self.draw_see_through_root(pass, format, index, hook);
+            }
             let disposition = self.layers.planner.dispositions.get(index).copied().unwrap_or(Disposition::Skip);
             if let (Disposition::Render { .. } | Disposition::Cached { .. }, Some(t)) = (disposition, &self.layers.targets[index]) {
                 let blend_mode = if !l.blend_mode.is_normal() {

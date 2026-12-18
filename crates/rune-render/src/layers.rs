@@ -18,6 +18,7 @@ pub mod policy;
 mod prepare;
 pub mod rest;
 pub mod scan;
+pub mod see_through;
 pub mod slab;
 pub mod tiles;
 pub use hooks::register_layer_effects;
@@ -107,6 +108,9 @@ pub struct Layers {
     /// Snapshot of renderer/stream inputs `plan` was built against (`None` if empty or unclosed).
     pub plan_guard: Option<PlanGuard>,
     pub descriptor_commit: DescriptorCommit,
+    /// Backdrop blurs inside layers that only move, turn or fade, drawn over the window behind
+    /// them ([`see_through`]).
+    pub see_through: see_through::SeeThrough,
     /// Per-renderer `rune.render.layers_cpu` heap-breakdown lease (auto-released on `Drop`).
     pub(crate) layers_cpu_gauge: procwatch::Lease,
     /// Per-renderer `rune.render.staging_cpu` heap-breakdown lease (`Mutex` allows `&self` resync).
@@ -534,6 +538,7 @@ impl Default for Layers {
             top_scopes: Vec::new(),
             plan_guard: None,
             descriptor_commit: DescriptorCommit::default(),
+            see_through: see_through::SeeThrough::default(),
             layers_cpu_gauge: procwatch::Lease::empty(&rest::LAYERS_CPU_GAUGE),
             staging_cpu_gauge: std::sync::Mutex::new(procwatch::Lease::empty(&rest::STAGING_CPU_GAUGE)),
             #[cfg(any(test, feature = "test-hooks"))]

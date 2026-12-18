@@ -73,6 +73,12 @@ impl Renderer {
             d.drawn = Some(Err("clear"));
             return false;
         }
+        // A blur that reads the window through moving layers reads beyond any rectangle.
+        if !self.layers.see_through.roots.is_empty() {
+            d.armed.clear(); d.loop_armed = false;
+            d.drawn = Some(Err("see-through"));
+            return false;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if slots && d.retained.target_size() == Some((dst.width(), dst.height())) {
             d.present_baseline.mark_hooked();

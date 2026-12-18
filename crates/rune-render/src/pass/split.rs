@@ -321,9 +321,34 @@ impl<'a, 'p> ActivePass<'a, 'p> {
         size: [u32; 2],
         copy: Option<&'c [[f32; 4]]>,
     ) -> Option<SplitPlan<'r, 'c>> {
-        let bd = renderer.backdrops.iter().find(|b| b.format == format)?;
         let ActivePass::Owned(owned) = self else { return None };
-        let src_tex = owned.view.texture();
+        plan_split_from(renderer, owned.view.texture(), format, origin, size, copy)
+    }
+}
+
+/// Whether a pass the renderer owns, drawing into `target` in `format`, can split to copy `copy`
+/// (window device pixels) at a frame `origin` and `size`: what [`ActivePass::split_raw`] needs.
+pub(crate) fn can_split_from(
+    renderer: &Renderer,
+    target: &wgpu::Texture,
+    format: wgpu::TextureFormat,
+    origin: [f32; 2],
+    size: [u32; 2],
+    copy: Option<&[[f32; 4]]>,
+) -> bool {
+    plan_split_from(renderer, target, format, origin, size, copy).is_some()
+}
+
+fn plan_split_from<'r, 'c>(
+    renderer: &'r Renderer,
+    src_tex: &wgpu::Texture,
+    format: wgpu::TextureFormat,
+    origin: [f32; 2],
+    size: [u32; 2],
+    copy: Option<&'c [[f32; 4]]>,
+) -> Option<SplitPlan<'r, 'c>> {
+    {
+        let bd = renderer.backdrops.iter().find(|b| b.format == format)?;
         let bd_size = [bd.texture.width(), bd.texture.height()];
         let src_size = [size[0].min(src_tex.width()), size[1].min(src_tex.height())];
         let plan = blit::plan_copy(copy, origin, src_size, bd.origin, bd_size);
@@ -339,7 +364,9 @@ impl<'a, 'p> ActivePass<'a, 'p> {
         }
         Some(SplitPlan { bd, bd_size, src_size, size, plan, path })
     }
+}
 
+impl<'a, 'p> ActivePass<'a, 'p> {
     #[cold]
     #[inline(never)]
     pub(crate) fn diagnose_split_failure(

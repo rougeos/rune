@@ -151,6 +151,7 @@ impl Renderer {
             surface_positions.extend((0..s.len()).map(|i| s.before_instance(i)));
         }
         let staging = self.uploads.staging(device, queue);
+        self.prepare_see_through_gpu(device, &staging);
         let layer_fmt = self.layer_format();
         if self.backdrop_blur.is_none() {
             let mut blur = match self.harvest_warmed_backdrop_blur() {
@@ -450,6 +451,9 @@ impl Renderer {
                     target.is_some(),
                     Some(regions),
                     |encoder, backdrop| {
+                        if let Some(layer) = target {
+                            self.underlay_see_through(encoder, backdrop, layer, regions);
+                        }
                         encoded = blur.encode_batch(
                             encoder,
                             &self.layers.encode_tracker,

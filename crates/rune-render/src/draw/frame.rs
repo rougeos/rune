@@ -139,6 +139,7 @@ impl Renderer {
                 }
             }
         }
+        let _live = self.begin_see_through(view, self.format);
         let layers_wrote_begin = self.encode_layers_timed_inner(encoder, ts.as_ref(), hook);
         let pass_ts = ts.and_then(|mut t| {
             if layers_wrote_begin {
@@ -283,6 +284,9 @@ impl Renderer {
         rune_staging::track_encoder(encoder);
         #[cfg(feature = "media")]
         let timestamps = timestamps.or_else(|| self.surfaces.as_ref().and_then(|s| s.timestamp_writes()));
+        // Backdrop blurs need the frame pass owned (below); only then can it draw see-through layers.
+        let blurs = self.has_backdrop_blur();
+        let _live = blurs.then(|| self.begin_see_through(view, self.format));
         let layers_wrote_begin = self.encode_layers_timed_inner(encoder, timestamps.as_ref(), &mut |_, _| {});
         let timestamps = timestamps.and_then(|mut t| {
             if layers_wrote_begin { t.beginning_of_pass_write_index = None; }
@@ -291,7 +295,6 @@ impl Renderer {
         if owns_ring {
             self.frame_draw_counters.mark_timestamps_written();
         }
-        let blurs = self.has_backdrop_blur();
         let raw_range = 0..self.count;
         let range = self.cleared_range(view, &load, self.format, raw_range.clone());
         self.frame_draw_counters.add_pass();

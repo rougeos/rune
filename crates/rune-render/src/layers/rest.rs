@@ -213,7 +213,10 @@ impl Renderer {
                 &mut l.retained.iter().chain(l.tiled.retained.iter().map(|rt| &rt.target)).map(Self::target_bytes),
             ),
             pool("layer-spare", &mut l.spare.iter().map(Self::target_bytes)),
-            pool("backdrops", &mut self.backdrops.iter().map(|b| texture_bytes(&b.texture))),
+            pool(
+                "backdrops",
+                &mut self.backdrops.iter().map(|b| texture_bytes(&b.texture)).chain(Some(self.see_through_bytes()).filter(|&b| b > 0)),
+            ),
             pool(
                 "glyph-atlas",
                 &mut std::iter::once(self.atlas.as_ref()).chain(self.atlas_pages.iter().map(|p| p.0.as_ref())).map(texture_bytes),
@@ -268,6 +271,12 @@ impl Renderer {
                 None => rect,
             });
         }
+        if let Some(r) = self.see_through_reads() {
+            reads = Some(match reads {
+                Some(b) => [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[2]), b[3].max(r[3])],
+                None => r,
+            });
+        }
         let b = reads.unwrap_or([0, 0, 1, 1]);
         let need = [b[2].saturating_sub(b[0]), b[3].saturating_sub(b[1])]
             .map(|v| v.max(1).next_multiple_of(pass::BACKDROP_STEP));
@@ -298,12 +307,14 @@ impl Renderer {
     /// left it in `self.extra`. Unused copies age out via [`pass::BackdropRetention`], unbinding
     /// their `BackdropBlur` source bind groups so `wgpu` releases the GPU textures.
     pub fn prepare_backdrops(&mut self, device: &wgpu::Device, viewport: (u32, u32), cull_root_blurs: bool) {
+        self.plan_see_through(viewport);
         if self.effects.is_empty() && self.backdrops.is_empty() {
             self.backdrop_used = false;
             return;
         }
         let bb_hooked = backdrop_blur::hooks::get().is_some();
-        let mut main_used = false;
+        // A blur reading the window behind its layers needs the frame's own copy too.
+        let mut main_used = !self.layers.see_through.roots.is_empty();
         let mut layer_used = false;
         for &(at, ref i) in &self.effects {
             let is_blur = i.kind() == Some(Kind::BackdropBlur);
@@ -472,6 +483,7 @@ impl Renderer {
         // the lightweight `BackdropBlur` shell when a blur was active on screen (two-step contract).
         let had_active_blur = self.has_backdrop_blur();
         self.backdrops.clear();
+        self.layers.see_through.release(all);
         if let Some(blur) = &mut self.backdrop_blur {
             backdrop_blur::hooks::give_back(blur);
         }
@@ -589,6 +601,7 @@ impl Renderer {
         self.layers.forget_descriptors();
         if !self.backdrop_used {
             self.backdrops.clear();
+            self.layers.see_through.release(false);
             if let Some(blur) = &mut self.backdrop_blur {
                 backdrop_blur::hooks::give_back(blur);
             }

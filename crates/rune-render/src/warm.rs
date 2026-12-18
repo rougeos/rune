@@ -237,6 +237,7 @@ impl Renderer {
         self.cancel_lcd_build();
         self.layers.clear_all();
         self.backdrops.clear();
+        self.layers.see_through.release(true);
         let dropped_blur = self.backdrop_blur.take();
         drop(dropped_blur);
         self.drop_shader_modules();
