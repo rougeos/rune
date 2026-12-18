@@ -7,6 +7,9 @@
 
 use std::sync::Mutex;
 
+mod keep;
+pub(super) use keep::Window;
+
 use super::raster::{Exec, f16_bits_to_f32x4, f32x4_to_f16_bits};
 use super::shade::{Clip, sd_rounded};
 use crate::render::Instance;
@@ -307,6 +310,8 @@ pub(super) struct BlurScratch {
     down_xs: Vec<[Axis; 5]>,
     down_ys: Vec<[Axis; 5]>,
     up_axes: UpAxes,
+    /// Results kept across frames, for records whose pixels did not change (`keep.rs`).
+    keep: keep::Keep,
     gauge: procwatch::Lease,
     #[cfg_attr(
         not(any(target_os = "windows", target_os = "linux", target_os = "macos", test)),
@@ -340,6 +345,7 @@ impl Default for BlurScratch {
             down_xs: Vec::new(),
             down_ys: Vec::new(),
             up_axes: UpAxes::default(),
+            keep: keep::Keep::default(),
             gauge: procwatch::Lease::empty(&CPU_BLUR_GAUGE),
             used_since_trim: false,
             peak_down_levels: 0,
@@ -354,6 +360,32 @@ impl BlurScratch {
     /// releasing its capacity or marking the scratch active.
     pub(super) fn begin_frame(&mut self) {
         self.current.valid = false;
+        self.keep.begin_frame();
+    }
+
+    /// Blurs the window's pixels under `rec` into the slot tagged with `instance`, or takes the
+    /// result kept from an earlier frame when the record's geometry and the pixels it samples are
+    /// unchanged: the same result, bit for bit, as the pyramid is a pure function of them.
+    pub(super) fn compute_or_keep(&mut self, instance: u32, rec: &Record, viewport: (u32, u32), exec: &dyn Exec, w: Window<'_>) {
+        let key = keep::Key::of(rec, viewport);
+        let rect = keep::sampled(rec, viewport);
+        match self.keep.find(key, rect, w, &mut self.current.blurred) {
+            keep::Found::Kept => {
+                self.used_since_trim = true;
+                self.current.instance = instance;
+                self.current.valid = true;
+            }
+            keep::Found::Blur { store } => {
+                self.compute(instance, rec, viewport, exec, |x, y| {
+                    let at = y as usize * w.stride + x as usize * 4;
+                    let px = w.px;
+                    [px[at + 2] as f32 / 255.0, px[at + 1] as f32 / 255.0, px[at] as f32 / 255.0, px[at + 3] as f32 / 255.0]
+                });
+                if store && self.current.valid {
+                    self.keep.store(key, rect, w, &self.current.blurred);
+                }
+            }
+        }
     }
 
     /// Invalidates the current output slot when a blur phase has no dirty tiles to composite.
@@ -580,6 +612,7 @@ impl BlurScratch {
         allow(dead_code)
     )]
     pub(super) fn trim_unused(&mut self) {
+        self.keep.trim_unused();
         if !self.used_since_trim {
             self.release_all();
             return;
@@ -619,6 +652,7 @@ impl BlurScratch {
         super::clear_and_release(&mut self.down_xs);
         super::clear_and_release(&mut self.down_ys);
         self.up_axes.release_all();
+        self.keep.release_all();
         self.used_since_trim = false;
         self.peak_down_levels = 0;
         self.peak_down_xs = 0;
@@ -635,6 +669,7 @@ impl BlurScratch {
             + self.up_b.retained_bytes()
             + (self.down_xs.capacity() + self.down_ys.capacity()) * std::mem::size_of::<[Axis; 5]>()
             + self.up_axes.retained_bytes()
+            + self.keep.bytes()
     }
 
     fn sync_gauge(&mut self) {

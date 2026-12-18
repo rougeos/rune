@@ -211,10 +211,7 @@ pub(super) fn run_with_cache(
             });
             let began = crate::time::now();
             if shown {
-                blur.compute(*n, rec, scene.size, wide, |x, y| {
-                    let at = y as usize * stride + x as usize * 4;
-                    [px[at + 2] as f32 / 255.0, px[at + 1] as f32 / 255.0, px[at] as f32 / 255.0, px[at + 3] as f32 / 255.0]
-                });
+                blur.compute_or_keep(*n, rec, scene.size, wide, backdrop::Window { px, stride });
             } else {
                 blur.clear_current();
             }
