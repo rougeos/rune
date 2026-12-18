@@ -367,6 +367,14 @@ impl CpuFrameBackend for LinuxCpuFrame {
 
     fn render(&mut self, host: &mut Host, state: &mut CpuFrameState, prepared: &mut PreparedFrame) -> bool {
         let Some(plan) = prepared.as_ref() else { return false };
+        // Something waits for this frame's presentation (`Tx::after_presented`, the
+        // presentation hook, a pending confirmation): ask the compositor for feedback on the
+        // commit below, as the GPU path does (`render/submit.rs`).
+        let want_feedback = host.wayland
+            && (host.frame_presented.wanted()
+                || host.app.rt().has_pending_after_presented()
+                || host.after_presented.has_pending_wayland_presentation()
+                || host.app.rt().wants_present_feedback());
         let Some(l) = host.win.as_mut() else { return false };
         let size = (l.config.width, l.config.height);
         let visible = host.life.shown() && !l.minimized();
@@ -382,12 +390,25 @@ impl CpuFrameBackend for LinuxCpuFrame {
         // never repaint off-screen from a stale expose).
         let owed = state.owed || (visible && cpu.frames.exposed(plan.is_empty()));
         let upload = plan.upload_plan(size, cpu.frames.stride());
-        let put = Put::from_plan(upload, owed);
+        let mut put = Put::from_plan(upload, owed);
+        // A frame waited on that changed nothing is sent whole, so that there is a commit for
+        // the compositor to report on (the GPU path skips its identical-frame check for it).
+        if want_feedback && put.is_empty() {
+            put = Put::from_plan(plan.upload_plan(size, cpu.frames.stride()), true);
+        }
         let _present = crate::frame::stage::StageGuard::enter(crate::frame::stage::FrameStage::Present);
         let _present_wd = crate::watchdog::enter_present();
         // winit asks the compositor for the next frame's time with what is committed now.
         let armed = owed || !plan.is_empty();
         if armed { l.window.pre_present_notify(); }
+        if want_feedback {
+            if l.native.wayland_present.is_none() && !l.native.wayland_present_probed {
+                l.native.wayland_present_probed = true;
+                l.native.wayland_present = crate::platform::wayland::presentation::SurfacePresentation::for_window(&l.window);
+            }
+            state.wayland_feedback = l.native.wayland_present.as_mut().and_then(|wp| wp.request_feedback());
+        }
+        let Some(cpu) = l.native.mode.cpu() else { return false };
         let sent = cpu.frames.present(put);
         if armed && !sent { l.window.cancel_present_notify(); l.window.request_redraw(); }
         state.presented = sent && visible;

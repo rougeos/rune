@@ -43,6 +43,9 @@ use crate::window::win32::covered_draw::CoveredDraw;
     #[doc(hidden)] pub dt: f64,
     #[doc(hidden)] pub update_ms: f64,
     #[doc(hidden)] pub frame_scope: FrameStageScope,
+    /// The Wayland `wp_presentation_feedback` sequence requested for this frame's commit, when
+    /// something waits for its presentation (set by [`CpuFrameBackend::render`]).
+    #[doc(hidden)] pub wayland_feedback: Option<u64>,
 }
 
 impl CpuFrameState {
@@ -185,6 +188,16 @@ impl CpuPresentPlan {
     fn after_presented_ready(&self, _state: &CpuFrameState) -> bool {
         true
     }
+    /// How this frame's `after_presented` callbacks wait: for the compositor's presentation
+    /// feedback when the frame asked for it, else the next event-loop turn after present.
+    fn after_presented_wait(&self, state: &CpuFrameState) -> WaitKind {
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        if let Some(seq) = state.wayland_feedback {
+            return WaitKind::WaylandPresentation(seq);
+        }
+        let _ = state;
+        WaitKind::NextTurn { ready: false }
+    }
     fn painter_of(win: &mut Win) -> Option<&mut CpuPainter>;
     fn after_submit(&mut self, _host: &mut Host, _info: &StepInfo) {}
     fn settle_flags(&self, host: &Host, state: &CpuFrameState, info: &StepInfo) -> (bool, bool);
@@ -212,6 +225,7 @@ trait DynCpuFrameBackend {
     fn on_presented_win(&mut self, win: &mut Win, state: &CpuFrameState);
     fn unchanged(&self) -> bool;
     fn after_presented_ready(&self, state: &CpuFrameState) -> bool;
+    fn after_presented_wait(&self, state: &CpuFrameState) -> WaitKind;
     fn after_submit(&mut self, host: &mut Host, info: &StepInfo);
     fn settle_flags(&self, host: &Host, state: &CpuFrameState, info: &StepInfo) -> (bool, bool);
     fn after_settle(&mut self, host: &mut Host, state: &CpuFrameState, now: Instant);
@@ -229,6 +243,7 @@ impl<B: CpuFrameBackend> DynCpuFrameBackend for B {
     fn on_presented_win(&mut self, win: &mut Win, state: &CpuFrameState) { CpuFrameBackend::on_presented_win(self, win, state) }
     fn unchanged(&self) -> bool { CpuFrameBackend::unchanged(self) }
     fn after_presented_ready(&self, state: &CpuFrameState) -> bool { CpuFrameBackend::after_presented_ready(self, state) }
+    fn after_presented_wait(&self, state: &CpuFrameState) -> WaitKind { CpuFrameBackend::after_presented_wait(self, state) }
     fn after_submit(&mut self, host: &mut Host, info: &StepInfo) { CpuFrameBackend::after_submit(self, host, info) }
     fn settle_flags(&self, host: &Host, state: &CpuFrameState, info: &StepInfo) -> (bool, bool) { CpuFrameBackend::settle_flags(self, host, state, info) }
     fn after_settle(&mut self, host: &mut Host, state: &CpuFrameState, now: Instant) { CpuFrameBackend::after_settle(self, host, state, now) }
@@ -262,7 +277,7 @@ fn run_cpu_frame_dyn(
     let state = CpuFrameState {
         resizing, owed: false, hidden: false, presented: false,
         frame_decision: FrameDecision::Full, ran_loop_step: false,
-        dt: 0.0, update_ms: 0.0, frame_scope,
+        dt: 0.0, update_ms: 0.0, frame_scope, wayland_feedback: None,
     };
     let mut frame = CpuFrame { host, state, now: None, encoded: None, backend, policy };
     host_step::run(&mut frame);
@@ -363,7 +378,14 @@ impl FrameHost for CpuFrame<'_, '_, '_> {
             rt.record_presented_damage_u32(&plan.present_rects);
             if self.policy.record_after_presented && self.backend.after_presented_ready(&self.state) {
                 let ids = rt.take_after_presented();
-                self.host.record_window_presented(ids, Some(WaitKind::NextTurn { ready: false }));
+                let wait = self.backend.after_presented_wait(&self.state);
+                // A newer commit carries the callbacks still waiting on an earlier one, as on
+                // the GPU path (`settle.rs`).
+                #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+                if let Some(seq) = self.state.wayland_feedback {
+                    self.host.rearm_window_wayland_presentation(seq);
+                }
+                self.host.record_window_presented(ids, Some(wait));
             }
         }
         if prepared.is_some() && let Some(l) = self.host.win.as_mut() {
@@ -424,6 +446,11 @@ impl FrameHost for CpuFrame<'_, '_, '_> {
                 self.encoded, self.encoded, None, now, info.update_ms, hidden,
             );
             self.host.a11y_turn.note_drawn(frame_seq);
+            // `App::on_frame_presented` for this frame, from the compositor's feedback.
+            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            if let (Some(frame_seq), Some(feedback)) = (frame_seq, self.state.wayland_feedback) {
+                self.host.frame_presented.push_pending(feedback, frame_seq);
+            }
             self.host.app.inspect_frame();
         }
         let (mut animating, rests) = self.backend.settle_flags(self.host, &self.state, info);
