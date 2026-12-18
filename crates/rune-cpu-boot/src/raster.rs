@@ -232,15 +232,7 @@ pub(super) fn run_with_cache(
                     let shown = effect::tiles_overlap_bounds(&barrier_tiles, bins.cols, b);
                     let began = rune_core::time::now();
                     if shown {
-                        blur.compute(*at, rec, scene.size, wide, |x, y| {
-                            let off = y as usize * stride + x as usize * 4;
-                            [
-                                backdrop::BYTE_TO_UNORM[px[off + 2] as usize],
-                                backdrop::BYTE_TO_UNORM[px[off + 1] as usize],
-                                backdrop::BYTE_TO_UNORM[px[off] as usize],
-                                backdrop::BYTE_TO_UNORM[px[off + 3] as usize],
-                            ]
-                        });
+                        blur.compute_or_keep(*at, rec, scene.size, wide, backdrop::Window { px, stride });
                     } else {
                         blur.clear_current();
                     }
