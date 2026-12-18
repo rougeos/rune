@@ -148,7 +148,18 @@ pub(in crate::runtime) fn step_elastic_coast(
                 (before + step, after)
             }
         };
-        if !allow_rubber && (next < 0.0 || next > max) {
+        let crossing = !linear
+            && allow_rubber
+            && (next < 0.0 || next > max)
+            && crate::scroll_physics::scroll_physics().shaped_entry();
+        if crossing {
+            // As a touch coast does (`scroll_touch`): glide up to the edge, then hand the speed
+            // there to the shaped return for the rest of the frame.
+            let edge_to = if next < 0.0 { 0.0 } else { max };
+            let tau = crate::scroll_physics::glide_time_to(v, edge_to - before).unwrap_or(dt).clamp(0.0, dt);
+            let v_edge = crate::scroll_physics::glide_speed_after(v, tau);
+            (*offset, v) = scroll_touch::rebound(edge_to, scroll_touch::rebound_entry(0.0, v_edge), edge_to, dt - tau);
+        } else if !allow_rubber && (next < 0.0 || next > max) {
             *offset = next.clamp(0.0, max);
             v = 0.0;
         } else {

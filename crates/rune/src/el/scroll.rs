@@ -65,7 +65,8 @@ impl El {
         };
         /// A viewport that scrolls both ways over its children (a wide timeline, a large
         /// table): [`El::scroll`] and [`El::scroll_x`] together. A trackpad gesture moves it along
-        /// the axis it starts on, as AppKit's predominant-axis scrolling does. It keeps the
+        /// the axis it starts on, as AppKit's predominant-axis scrolling does, or along both
+        /// with [`El::free_pan`]. It keeps the
         /// `stick_bottom` of an earlier [`El::scroll`] call. Needs a bounded height like
         /// [`El::scroll`]. The content takes its natural width as in [`El::scroll_x`] and its
         /// natural height.
@@ -692,6 +693,9 @@ pub(crate) struct ScrollEdges {
     /// A vertical viewport at rest at its end stays at its end when its own height or its
     /// content's changes (`El::keep_end_in_view`).
     pub(crate) keep_end: bool,
+    /// A trackpad gesture over this two-way viewport moves both axes, not only its dominant
+    /// one (`El::free_pan`).
+    pub(crate) free_pan: bool,
 }
 
 impl ScrollEdges {

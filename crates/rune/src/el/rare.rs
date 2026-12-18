@@ -247,6 +247,7 @@ impl Empty for ElRare {
             keyboard_dismiss: crate::el::KeyboardDismissMode::None,
             always_bounce: [false; 2],
             keep_end: false,
+            free_pan: false,
         },
         growth: None, virtual_estimate: None, virtual_axis: None, virtual_grid: None,
         virtual_grid_full_rows: None,

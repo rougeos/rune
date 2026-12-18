@@ -213,6 +213,7 @@ impl crate::cold::Empty for NodeRare {
             keyboard_dismiss: crate::el::KeyboardDismissMode::None,
             always_bounce: [false; 2],
             keep_end: false,
+            free_pan: false,
         },
         wheel_scrolls: None,
         stick_bottom_stop: None,

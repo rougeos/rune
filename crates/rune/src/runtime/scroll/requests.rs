@@ -48,6 +48,8 @@ pub(crate) struct ScrollTables {
     pub(super) wheel_lock: scroll_x::WheelLock,
     /// Phased trackpad pan and release-velocity state machine (`runtime/scroll/trackpad.rs`).
     trackpad: super::trackpad::State,
+    /// A trackpad gesture panning a two-way viewport on both axes (`El::free_pan`).
+    pub(super) free_pan: Option<super::free_pan::FreePan>,
     /// The platform's momentum followed after the fingers lift (`ScrollPhysics::system_momentum`).
     pub(super) system_glide: super::system_glide::SystemGlide,
     /// Frame-paced edge auto-scroll of viewports under an active in-app drag (`runtime/scroll/drag_edge.rs`).
@@ -88,6 +90,7 @@ impl ScrollTables {
             requests: Default::default(),
             wheel_lock: Default::default(),
             trackpad: super::trackpad::State::Idle,
+            free_pan: None,
             system_glide: super::system_glide::SystemGlide::Idle,
             drag_edge: Default::default(),
             trackpad_momentum: false,

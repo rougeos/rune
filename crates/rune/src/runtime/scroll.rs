@@ -8,6 +8,7 @@ pub(super) mod drag_edge;
 pub(super) mod drawn;
 pub(super) mod edge;
 pub(super) mod fling;
+pub(super) mod free_pan;
 pub(super) mod mode;
 pub(super) mod nudge;
 pub(super) mod offset;

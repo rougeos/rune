@@ -108,5 +108,18 @@ impl El {
                 e.cold_mut().scroll_edges.always_bounce[1] = on;
             }
         };
+        /// A trackpad gesture over a viewport that scrolls both ways ([`El::scroll_xy`]) moves
+        /// both axes from its first movement, following the fingers in any direction, as
+        /// AppKit's scroll view does with `usesPredominantAxisScrolling` off (UIKit's
+        /// `isDirectionalLockEnabled` off): a canvas, a map, a large image. Each axis glides on
+        /// from its own speed when the fingers lift and stretches and returns at its own edges.
+        /// Off by default: a gesture moves only its dominant axis, as lists and tables want. A
+        /// mouse wheel, the keyboard and touchscreens are unchanged; only synthesized trackpad
+        /// scrolling (`Runtime::set_trackpad_momentum`) pans freely.
+        [fn(e)] free_pan / set_free_pan(on: bool) => {
+            if e.cold.scroll_edges.free_pan != on {
+                e.cold_mut().scroll_edges.free_pan = on;
+            }
+        };
     }
 }

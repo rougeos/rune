@@ -425,12 +425,14 @@ impl RuntimeCore {
 
     /// Fingers lifted from a phased trackpad gesture on a host without OS momentum.
     pub(in crate::runtime) fn trackpad_ended(&mut self, now: f64) {
+        self.free_pan_end(false);
         let effects = step(self.scroll.trackpad_mut(), Event::Ended { now });
         self.apply_trackpad_effects(effects);
     }
 
     /// Pointer left, focus was lost, or a phased trackpad gesture was cancelled mid-flight.
     pub(in crate::runtime) fn trackpad_lost(&mut self) {
+        self.free_pan_end(true);
         let effects = step(self.scroll.trackpad_mut(), Event::Lost);
         self.apply_trackpad_effects(effects);
     }
@@ -438,7 +440,7 @@ impl RuntimeCore {
     /// Whether a synthesized trackpad pan, held catch, or coast/rebound is currently active.
     #[inline]
     pub(in crate::runtime) fn has_active_trackpad_scroll(&self) -> bool {
-        !matches!(self.scroll.trackpad_state(), State::Idle) || self.pointer.touch_scroll().is_some()
+        !matches!(self.scroll.trackpad_state(), State::Idle) || self.pointer.touch_scroll().is_some() || self.free_pan_active()
     }
 
     /// Cancels an active trackpad pan, held catch, or in-flight coast/rebound cleanly (clamping
