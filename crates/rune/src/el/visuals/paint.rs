@@ -169,6 +169,16 @@ impl El {
         /// fades out on an easing curve (`linear-gradient(180deg, bg 0%, … 16 stops …, transparent)`).
         [vis_cold_opt(radial)] linear_gradient(angle: f32, stops: impl AsRef<[(f32, Color)]>) =>
             angle.is_finite().then(|| normalize_gradient_stops(GradientGeometry::Linear { angle }, stops.as_ref())).flatten().map(Box::new);
+        /// A linear gradient toward a corner, as CSS's `linear-gradient(to bottom right, ...)`: the
+        /// gradient line points into that corner's quadrant and is perpendicular to the line through
+        /// the two neighbouring corners, so its angle follows the box's proportions (45 degrees only
+        /// for a square). `x` is `1.0` toward the right or `-1.0` toward the left, `y` `1.0` toward
+        /// the bottom or `-1.0` toward the top; up to 16 stops, painted over the fill.
+        [vis_cold_opt(radial)] linear_gradient_to_corner(x: f32, y: f32, stops: impl AsRef<[(f32, Color)]>) =>
+            (x != 0.0 && y != 0.0 && x.is_finite() && y.is_finite())
+                .then(|| normalize_gradient_stops(GradientGeometry::LinearToCorner { x: x.signum(), y: y.signum() }, stops.as_ref()))
+                .flatten()
+                .map(Box::new);
         /// A conic (sweep) gradient painted over the fill and clipped to the element's rounded
         /// corners, matching CSS `conic-gradient(from <from_angle>rad at <cx>% <cy>%, ...)`.
         ///

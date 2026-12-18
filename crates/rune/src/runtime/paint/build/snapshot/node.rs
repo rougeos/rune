@@ -182,7 +182,7 @@ impl RuntimeCore {
             if has_area && grad_keep > 0.0005 && let Some(rg) = &self.tree.nodes[i].vis.radial {
                 let feat = match rg.geometry {
                     crate::el::GradientGeometry::Radial { .. } => "radial_gradient",
-                    crate::el::GradientGeometry::Linear { .. } => "linear_gradient",
+                    crate::el::GradientGeometry::Linear { .. } | crate::el::GradientGeometry::LinearToCorner { .. } => "linear_gradient",
                     crate::el::GradientGeometry::Conic { .. } => "conic_gradient",
                 };
                 self.paint.snapshot_warn(feat, key_arc.as_deref());

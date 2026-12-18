@@ -50,6 +50,11 @@ const _: () = assert!(MAX_GRADIENT_STOPS == rune_render::MAX_MASK_STOPS);
 pub(crate) enum GradientGeometry {
     Radial { center: [f32; 2], radius: [f32; 2] },
     Linear { angle: f32 },
+    /// CSS `to <vertical> <horizontal>`: a linear gradient toward a corner, whose angle depends on
+    /// the box's proportions (perpendicular to the line through the two neighbouring corners), so
+    /// it is resolved where the box's size is known. `x` is `1.0` toward the right and `-1.0`
+    /// toward the left, `y` is `1.0` toward the bottom and `-1.0` toward the top.
+    LinearToCorner { x: f32, y: f32 },
     Conic { center: [f32; 2], from_angle: f32 },
 }
 

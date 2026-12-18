@@ -368,7 +368,14 @@ impl RuntimeCore {
                                 ([r[0], r[1], w, h], radii, [cx, cy, rx, ry])
                             }
                         }
-                        crate::el::GradientGeometry::Linear { angle } => {
+                        geometry @ (crate::el::GradientGeometry::Linear { .. } | crate::el::GradientGeometry::LinearToCorner { .. }) => {
+                            let angle = match geometry {
+                                // CSS: perpendicular to the line through the neighbouring corners,
+                                // into the named corner's quadrant (atan2 of the direction (x h, y w)).
+                                crate::el::GradientGeometry::LinearToCorner { x, y } => (x * h).atan2(-y * w),
+                                crate::el::GradientGeometry::Linear { angle } => angle,
+                                _ => unreachable!(),
+                            };
                             let (sin, cos) = angle.sin_cos();
                             let (dx, dy) = (sin, -cos);
                             let span = (dx.abs() * w + dy.abs() * h).max(1e-3);
