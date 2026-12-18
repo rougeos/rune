@@ -1,0 +1,1 @@
+- A crisp outer shadow (no blur: a ring from a spread, or an offset copy) on a box with continuous corners now follows the box's continuous corners, grown by the spread, instead of circular ones: a ring stays as wide round the corner as along the edges and meets the box's own edge.
