@@ -479,6 +479,10 @@ fn write_gradient(out: &mut String, r: &RadialGradient, (w, h): (f32, f32)) {
             write_at(out, center); write_css_stops(out, &r.stops); out.push(')');
         }
         GradientGeometry::Linear { angle } => write_linear_grad(out, angle.to_degrees(), &r.stops),
+        GradientGeometry::LinearToCorner { x, y } => {
+            out.push_str("linear-gradient(to "); out.push_str(if y > 0.0 { "bottom " } else { "top " });
+            out.push_str(if x > 0.0 { "right," } else { "left," }); write_css_stops(out, &r.stops); out.push(')');
+        }
         GradientGeometry::Conic { center, from_angle } => {
             out.push_str("conic-gradient(from "); write_num(out, from_angle); out.push_str("rad");
             write_at(out, center); write_css_stops(out, &r.stops); out.push(')');

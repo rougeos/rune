@@ -297,7 +297,7 @@ fn first_strong(el: &El) -> Option<Direction> {
     let shadows = pin == Pin::Flowing && cold.shadows.iter().any(|sh| sh.x != 0.0);
     let flips = turns || shadows || cold.border_sides.is_some() || cold.clip.is_some() || cold.clip_corners.is_some()
         || cold.mask.is_some()
-        || cold.radial.as_ref().is_some_and(|r| matches!(r.geometry, GradientGeometry::Linear { .. }));
+        || cold.radial.as_ref().is_some_and(|r| matches!(r.geometry, GradientGeometry::Linear { .. } | GradientGeometry::LinearToCorner { .. }));
     if !flips {
         return;
     }
@@ -310,11 +310,13 @@ fn first_strong(el: &El) -> Option<Direction> {
     if shadows {
         mirror_shadows(&mut cold.shadows);
     }
-    if let Some(r) = &mut cold.radial
-        && let GradientGeometry::Linear { angle } = &mut r.geometry
-    {
-        // CSS angles run clockwise from up: a left-to-right ramp runs right to left.
-        *angle = -*angle;
+    if let Some(r) = &mut cold.radial {
+        match &mut r.geometry {
+            // CSS angles run clockwise from up: a left-to-right ramp runs right to left.
+            GradientGeometry::Linear { angle } => *angle = -*angle,
+            GradientGeometry::LinearToCorner { x, .. } => *x = -*x,
+            _ => {}
+        }
     }
     if let Some(mask) = &mut cold.mask && mask.angle != 0.0 {
         mask.angle = -mask.angle;

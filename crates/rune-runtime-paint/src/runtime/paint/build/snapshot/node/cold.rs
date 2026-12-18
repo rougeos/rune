@@ -134,7 +134,7 @@ pub(super) fn emit_layered_surface(rt: &mut RuntimeCore, a: &LayeredSurfaceArgs<
     if a.has_area && grad_keep > 0.0005 && let Some(rg) = &rt.tree.node(a.i).vis.radial {
         let feat = match rg.geometry {
             crate::el::GradientGeometry::Radial { .. } => "radial_gradient",
-            crate::el::GradientGeometry::Linear { .. } => "linear_gradient",
+            crate::el::GradientGeometry::Linear { .. } | crate::el::GradientGeometry::LinearToCorner { .. } => "linear_gradient",
             crate::el::GradientGeometry::Conic { .. } => "conic_gradient",
         };
         rt.paint.snapshot_warn(feat, a.key.as_deref());
