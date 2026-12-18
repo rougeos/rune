@@ -27,6 +27,52 @@ pub struct ScrollFade {
     #[doc(hidden)] pub blur: f32,
     /// The end edge's own fade (`ScrollFade::with_end`): its width, ramp, full-at and blur.
     #[doc(hidden)] pub end: Option<EndFade>,
+    /// A fade whose length grows with the scroll ([`ScrollFade::reveal`]); `None` for the others.
+    #[doc(hidden)] pub reveal: Option<Reveal>,
+}
+
+/// The parameters of a [`ScrollFade::reveal`] fade, for one edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[doc(hidden)] pub struct Reveal {
+    /// The fade's length while the content rests at this end, in points.
+    #[doc(hidden)] pub rest: f32,
+    /// How far (points) the content scrolls away from this end before the fade is full.
+    #[doc(hidden)] pub distance: f32,
+    /// The full length as a share of the viewport's length along the axis, capped by the width;
+    /// 0 for the width alone.
+    #[doc(hidden)] pub share: f32,
+    /// Points between the viewport's edge and where the fade ends: the viewport's clip is moved
+    /// in by this much at that edge, so what is drawn there is clear (something pinned over the
+    /// end of the list).
+    #[doc(hidden)] pub inset: f32,
+}
+
+impl Reveal {
+    /// The fade's length in points with `hidden` points of content past this edge, in a viewport
+    /// `viewport` points long, at most `width` points: `rest` while nothing is hidden, growing on
+    /// an ease-in-out curve to the full length once `distance` points are.
+    #[doc(hidden)] pub fn length(self, width: f32, hidden: f64, viewport: f32) -> f32 {
+        let full = if self.share > 0.0 { width.min(self.share * viewport.max(0.0)) } else { width };
+        let full = full.max(0.0);
+        let rest = self.rest.clamp(0.0, full);
+        let t = if self.distance > 0.0 { (hidden.max(0.0) / f64::from(self.distance)).clamp(0.0, 1.0) as f32 } else { 1.0 };
+        rest + (full - rest) * ease_in_out(t)
+    }
+}
+
+/// CSS's `ease-in-out`, `cubic-bezier(0.42, 0, 0.58, 1)`, at `t` in `0..=1`.
+#[doc(hidden)] pub fn ease_in_out(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    if t <= 0.0 || t >= 1.0 { return t; }
+    // x(u) = 3(1-u)^2 u x1 + 3(1-u) u^2 x2 + u^3, solved for u by bisection (monotone in u).
+    let (x1, x2) = (0.42f32, 0.58f32);
+    let bez = |u: f32, a: f32, b: f32| { let v = 1.0 - u; 3.0 * v * v * u * a + 3.0 * v * u * u * b + u * u * u };
+    let (mut lo, mut hi) = (0.0f32, 1.0f32);
+    for _ in 0..24 {
+        let mid = 0.5 * (lo + hi);
+        if bez(mid, x1, x2) < t { lo = mid } else { hi = mid }
+    }
+    bez(0.5 * (lo + hi), 0.0, 1.0)
 }
 
 /// How the end edge (bottom, or right) fades when it differs from the start (`ScrollFade::with_end`).
@@ -37,6 +83,7 @@ pub struct ScrollFade {
     pub stops: Option<[(f32, f32); 3]>,
     #[doc(hidden)] pub full_at: f32,
     pub blur: f32,
+    #[doc(hidden)] pub reveal: Option<Reveal>,
 }
 
 impl FadeStyle {
@@ -49,6 +96,7 @@ impl FadeStyle {
         full_at: 0.0,
         blur: 0.0,
         end: None,
+        reveal: None,
     };
 
     /// The style and width (points) the edge with `end` set fades by: the end edge's own when
@@ -61,6 +109,7 @@ impl FadeStyle {
                     stops: e.stops,
                     full_at: e.full_at,
                     blur: e.blur,
+                    reveal: e.reveal,
                     end: None,
                     ..self
                 },
@@ -105,6 +154,36 @@ impl ScrollFade {
     /// min(max, scrollTop))`, as Desktop's vertical tabs do. It appears and leaves without a jump.
     pub fn feather(max: f32) -> Self {
         ScrollFade { width: if max.is_finite() { max.clamp(0.0, 65504.0) } else { 0.0 }, style: FadeStyle { feather: true, linear: true, ..FadeStyle::SMOOTH } }
+    }
+    /// Each edge fades over a length that grows with the scroll: `rest` points while the content
+    /// rests at that end, growing on an ease-in-out curve to the full length, `width` points, over
+    /// the first `distance` points scrolled away from it, on a linear ramp from nothing at the
+    /// edge. A viewport whose content fits shows `rest` at both ends. The fade is computed in the
+    /// frame from the scroll offset; nothing animates on its own. See [`Self::share`] and
+    /// [`Self::inset`]; [`Self::with_end`] gives the end edge its own.
+    pub fn reveal(width: f32, rest: f32, distance: f32) -> Self {
+        let clean = |v: f32| if v.is_finite() { v.clamp(0.0, 65504.0) } else { 0.0 };
+        ScrollFade {
+            width: clean(width),
+            style: FadeStyle {
+                linear: true,
+                reveal: Some(Reveal { rest: clean(rest), distance: clean(distance), share: 0.0, inset: 0.0 }),
+                ..FadeStyle::SMOOTH
+            },
+        }
+    }
+    /// On a [`Self::reveal`] fade, the full length is at most `fraction` of the viewport's length
+    /// along the axis, less any [`Self::inset`] (as well as at most the width).
+    pub fn share(mut self, fraction: f32) -> Self {
+        if let Some(r) = self.style.reveal.as_mut() { r.share = if fraction.is_finite() { fraction.clamp(0.0, 1.0) } else { 0.0 }; }
+        self
+    }
+    /// On a [`Self::reveal`] fade, the fade ends `points` before the viewport's edge, and what is
+    /// drawn between is clipped away, clear: room for something pinned over that end. Hit testing
+    /// is unchanged.
+    pub fn inset(mut self, points: f32) -> Self {
+        if let Some(r) = self.style.reveal.as_mut() { r.inset = if points.is_finite() { points.clamp(0.0, 65504.0) } else { 0.0 }; }
+        self
     }
     /// A [`Self::strength`] fade is full once `points` are hidden, rather than 15: a small value
     /// shows the whole fade as soon as anything is hidden, as a mask a scroll listener toggles
@@ -216,6 +295,7 @@ impl ScrollFade {
             stops: end.style.stops,
             full_at: end.style.full_at,
             blur: end.style.blur,
+            reveal: end.style.reveal,
         });
         self
     }

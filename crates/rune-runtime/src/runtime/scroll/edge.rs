@@ -48,9 +48,10 @@ impl requests::ScrollTables {
         let (left, right) = (st.x.offset, st.x.max - st.x.offset);
         let (left, right) = match st.x.flow { crate::el::Flow::Ltr => (left, right), crate::el::Flow::Rtl => (right, left) };
         let edges = [(y, 1, offset, -1.0), (y, 3, below, 1.0), (x, 0, left, -1.0), (x, 2, right, 1.0)];
+        let rtl = st.x.flow == crate::el::Flow::Rtl;
         for (_, edge, hidden, out) in edges.into_iter().filter(|e| e.0 && !(style.end_only && e.3 < 0.0)) {
-            let (style, width) = style.edge(width, out > 0.0);
-            let (w, o) = edge_ramp(style, width * k, hidden, k);
+            let (style, width) = style.edge(width, is_end(style, edge, out, rtl));
+            let (w, o) = edge_ramp_in(style, width * k, hidden, k, axis_len(r, edge, k));
             own[edge] = w;
             origin[edge] = r[edge] + out * o * paint::soft_edges::fade_extent(w);
         }
@@ -93,16 +94,17 @@ impl requests::ScrollTables {
         let mut blur_fade = [0.0f32; 4];
         let mut blur_origin = r;
         let mut any_blur = false;
+        let rtl = st.x.flow == crate::el::Flow::Rtl;
         for (_, edge, hidden, out) in edges.into_iter().filter(|e| e.0 && !(style.end_only && e.3 < 0.0)) {
-            let (es, ew) = style.edge(width, out > 0.0);
-            let (w, o) = edge_ramp(es, ew * k, hidden, k);
+            let (es, ew) = style.edge(width, is_end(style, edge, out, rtl));
+            let (w, o) = edge_ramp_in(es, ew * k, hidden, k, axis_len(r, edge, k));
             let eff_origin = r[edge] + out * o * paint::soft_edges::fade_extent(w);
             // `below_sticky` defers progressive blur on the top edge and on horizontal edges that
             // have a frozen `sticky_left`/`sticky_right` column in this viewport; edges without
             // frozen columns keep their normal horizontal progressive blur.
             let blur_allowed = !(es.below_sticky && (edge == 1 || (sticky_x_mask & (1 << edge)) != 0));
             if blur_allowed && es.blur > 0.0 && w != 0.0 {
-                let (strength, cur_w_pt) = edge_strength(es, ew, hidden);
+                let (strength, cur_w_pt) = edge_strength(es, ew, hidden, axis_len(r, edge, k));
                 let sigma_px = (es.blur * k * strength).clamp(0.0, crate::render::layer_blur::MAX_SIGMA);
                 let strip_w_px = (cur_w_pt * k).clamp(0.0, 65504.0);
                 if sigma_px > crate::render::MIN_SCROLL_FADE_BLUR_PX && strip_w_px > 0.0 {
@@ -126,7 +128,38 @@ impl requests::ScrollTables {
     }
 }
 
+impl requests::ScrollTables {
+    /// Node `n`'s clip rect `r` (device pixels, `k` a point) moved in from the edges its
+    /// [`crate::ScrollFade::inset`] names, start and end mirrored in right-to-left: what is drawn
+    /// between is clipped away, clear, and the fade ramps from the moved edge.
+    #[doc(hidden)] pub fn fade_inset(&self, n: &Node, r: [f32; 4], k: f32) -> [f32; 4] {
+        let edges = n.scroll_edges;
+        if edges.fade <= 0.0 || n.scroll.is_none() || edges.fade_style.reveal.is_none() { return r; }
+        let style = edges.fade_style;
+        let start = style.edge(edges.fade, false).0.reveal.map_or(0.0, |v| v.inset) * k;
+        let end = style.edge(edges.fade, true).0.reveal.map_or(0.0, |v| v.inset) * k;
+        if start <= 0.0 && end <= 0.0 { return r; }
+        let mut out = r;
+        if n.scroll_axes.y() {
+            out[1] = (r[1] + start).min(r[3]);
+            out[3] = (r[3] - end).max(out[1]);
+        }
+        if n.scroll_axes.x() {
+            let rtl = self.scrolls.get(&n.id).is_some_and(|st| st.x.flow == crate::el::Flow::Rtl);
+            let (left, right) = if rtl { (end, start) } else { (start, end) };
+            out[0] = (r[0] + left).min(r[2]);
+            out[2] = (r[2] - right).max(out[0]);
+        }
+        out
+    }
+}
+
 impl RuntimeCore {
+    /// Node `i`'s child clip rect `r` moved in by its scroll fade's inset ([`crate::ScrollFade::inset`]).
+    #[doc(hidden)] pub fn scroll_fade_inset(&self, i: usize, r: [f32; 4], k: f32) -> [f32; 4] {
+        self.scroll.fade_inset(self.tree.node(i), r, k)
+    }
+
     /// Fade the clipped part of a growth card as its enclosing row folds.
     /// Other motion-gated masks follow descendant translation and presence.
     #[doc(hidden)] pub fn motion_fade(&self, i: usize, f: [f32; 4], r: [f32; 4], k: f32) -> [f32; 4] {
@@ -305,8 +338,14 @@ impl RuntimeCore {
 
 /// Effective edge fade strength `s` (`0..=1`) and active strip width (points) for `ScrollFade::blur`:
 /// `hidden / full_at` for `strength`, `min(hidden, max) / max` for `feather`.
-fn edge_strength(style: crate::el::FadeStyle, width_pt: f32, hidden: f64) -> (f32, f32) {
+/// A [`crate::ScrollFade::reveal`] fade blurs at full strength over its current length, `rest`
+/// included, in a viewport `viewport` points long.
+fn edge_strength(style: crate::el::FadeStyle, width_pt: f32, hidden: f64, viewport: f32) -> (f32, f32) {
     let hidden = hidden.max(0.0);
+    if let Some(rev) = style.reveal {
+        let cur_w = rev.length(width_pt, hidden, viewport);
+        return (if cur_w > 0.0 { 1.0 } else { 0.0 }, cur_w);
+    }
     if width_pt <= 0.0 || hidden <= 0.0 {
         return (0.0, 0.0);
     }
@@ -322,8 +361,37 @@ fn edge_strength(style: crate::el::FadeStyle, width_pt: f32, hidden: f64) -> (f3
 /// The packed ramp `(width, offset)` (see [`partial`]) for an edge with `hidden` points under
 /// it, `width` device pixels wide at `k` device pixels a point; a negative width ramps linearly,
 /// and a width above [`crate::render::instance::STOP_FADE_BIAS`] uses explicit piecewise-linear stops.
+///
+/// Its one caller without a viewport is the fade under a stuck header (`ScrollFade::below_sticky`);
+/// a reveal fade there takes no share (the full length is the width), its rest and growth apply.
 #[doc(hidden)] pub fn edge_ramp(style: crate::el::FadeStyle, width: f32, hidden: f64, k: f32) -> (f32, f32) {
+    edge_ramp_in(style, width, hidden, k, f32::INFINITY)
+}
+
+/// Whether the edge at `edge` (0 left, 1 top, 2 right, 3 bottom; `out` positive for the right and
+/// bottom) is the end edge. A [`crate::ScrollFade::reveal`] fade mirrors in a right-to-left
+/// viewport, where the left edge is the end; the other fades keep the right as the end.
+fn is_end(style: crate::el::FadeStyle, edge: usize, out: f32, rtl: bool) -> bool {
+    let physical = out > 0.0;
+    if style.reveal.is_some() && rtl && (edge == 0 || edge == 2) { !physical } else { physical }
+}
+
+/// The viewport's length in points along the axis of `edge`, from its device-pixel rect `r`.
+fn axis_len(r: [f32; 4], edge: usize, k: f32) -> f32 {
+    let px = if edge == 1 || edge == 3 { r[3] - r[1] } else { r[2] - r[0] };
+    if k > 0.0 { (px / k).max(0.0) } else { 0.0 }
+}
+
+
+/// [`edge_ramp`] for a viewport `viewport` points long along the edge's axis (a
+/// [`crate::ScrollFade::reveal`] fade's share is of it).
+fn edge_ramp_in(style: crate::el::FadeStyle, width: f32, hidden: f64, k: f32, viewport: f32) -> (f32, f32) {
     let width = width.clamp(0.0, 65504.0);
+    if let Some(rev) = style.reveal {
+        let w = (rev.length(width / k.max(1e-6), hidden, viewport) * k).min(65504.0);
+        if w <= 0.0 { return (0.0, 0.0); }
+        return (if style.linear { -w } else { w }, 0.0);
+    }
     if style.feather {
         let w = width.min(hidden.max(0.0) as f32 * k).min(65504.0);
         if w <= 0.0 { return (0.0, 0.0); }
