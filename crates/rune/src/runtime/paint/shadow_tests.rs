@@ -939,3 +939,26 @@ fn self_clipped_opaque_rounded_sheet_bands_outer_shadows_and_tighter_ancestor_fa
     assert_eq!(anc_sh.len(), 1, "panel under enclosing ancestor rounded clip must keep unbanded fallback");
     assert_eq!(anc_sh[0].uv, [0.0; 4]);
 }
+
+#[test]
+fn crisp_shadows_take_continuous_corners_grown_by_the_spread() {
+    // A continuous-cornered box (shape negative) with a 1 pt spread at 2 device px a point: the
+    // ring and the crisp offset copy keep the box's continuous corners, at radius + spread; a
+    // blurred shadow keeps circular corners (its analytic Gaussian is circular only).
+    let ring = Shadow { x: 0.0, y: 0.0, blur: 0.0, spread: 1.0, color: Color::BLACK.alpha(0.6), inset: false };
+    let offset = Shadow { x: 0.0, y: 2.0, blur: 0.0, spread: 1.0, color: Color::BLACK, inset: false };
+    let blurred = Shadow { x: 0.0, y: 2.0, blur: 6.0, spread: 1.0, color: Color::BLACK, inset: false };
+    let cast = super::Caster {
+        rect: [20.0, 20.0, 400.0, 300.0], radii: [36.0; 4], shape: [-36.0; 4], k_px: 2.0, opacity: 1.0, srgb: true,
+        clip: NO_CLIP, fade: [0.0; 4], hole: None, opaque: false,
+    };
+    for (sh, label) in [(ring, "ring"), (offset, "offset copy")] {
+        let mut out = Vec::new();
+        super::push_shadow(&mut out, &sh, sh.color, &cast);
+        assert!(!out.is_empty(), "{label}: nothing drawn");
+        assert!(out.iter().all(|i| i.params[1] == KIND_RECT && i.radii == [-38.0; 4]), "{label}: {:?}", out.iter().map(|i| i.radii).collect::<Vec<_>>());
+    }
+    let mut out = Vec::new();
+    super::push_shadow(&mut out, &blurred, blurred.color, &cast);
+    assert!(out.iter().all(|i| i.params[1] == KIND_SHADOW && i.radii == [38.0; 4]), "blurred: {:?}", out.iter().map(|i| i.radii).collect::<Vec<_>>());
+}

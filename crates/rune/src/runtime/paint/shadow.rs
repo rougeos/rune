@@ -5,7 +5,7 @@ use crate::runtime::tracks as motion_tracks;
 /// The box casting the shadows and how they paint, in device pixels.
 pub(in crate::runtime) struct Caster {
     pub rect: [f32; 4],
-    /// Circular corner radii; shadows keep circular corners.
+    /// Circular corner radii; blurred shadows keep circular corners.
     pub radii: [f32; 4],
     /// The radii the box itself draws with (negative for continuous corners), for `bands`.
     pub shape: [f32; 4],
@@ -75,9 +75,23 @@ pub(in crate::runtime) fn push_shadow(out: &mut Vec<Instance>, sh: &crate::el::S
         if ring && sp <= 0.0 {
             return;
         }
+        // A crisp shadow takes the box's own corners, continuous ones included (`cast.shape`),
+        // grown by the spread as CSS grows `corner-shape` corners: a continuous corner at
+        // radius r + spread around the grown box lies within 3% of the spread from a true
+        // offset of the box's curve at every point of the corner, so a ring stays as wide
+        // along the corner as on the straight edges and its inner edge meets the box's own.
+        let cradii = cast.shape.map(|v| {
+            if v > 0.0 {
+                (v + sp).max(0.0)
+            } else if v < 0.0 {
+                -(sp - v).max(0.0)
+            } else {
+                0.0
+            }
+        });
         let inst = Instance {
             rect,
-            radii: sradii,
+            radii: cradii,
             fill: if ring { [0.0; 4] } else { fill },
             border: if ring { fill } else { [0.0; 4] },
             params: [if ring { sp } else { 0.0 }, KIND_RECT, 0.0, 1.0],
