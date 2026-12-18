@@ -54,7 +54,8 @@ impl SelectionStyle {
 ///
 /// Defaults match Rune's built-in caret (`width: 1.5` pt, `inset: 0.0` pt, `radius: 0.0` pt,
 /// `pulse: None`, `cycle: None`, i.e. standard on/off blinking, `extent: None`, i.e. 80% of
-/// the line box, and `baseline: None`, i.e. centred on the line box). Non-finite or out-of-range values are clamped via [`Self::sanitized`] when
+/// the line box, `baseline: None`, i.e. centred on the line box, and `selection_follows: false`,
+/// i.e. the selection highlight fills the line box). Non-finite or out-of-range values are clamped via [`Self::sanitized`] when
 /// applied to an element.
 ///
 /// ```
@@ -100,6 +101,13 @@ pub struct CaretStyle {
     /// (`El::text_geometry`) and positioned text keep the centred caret. Each clamped to
     /// `0.0..=1024.0`.
     pub baseline: Option<[f32; 2]>,
+    /// The field's selection highlight spans, on each line, what the caret spans there (its
+    /// [`Self::baseline`] span, or its share of the line box with [`Self::inset`]), so a selection
+    /// on one line is exactly as tall as the caret and in its place; on a selection over several
+    /// lines each line's highlight reaches up to the bottom of the line above's, so no stripe is
+    /// left between them (default `false`: the whole line box). Applies where the caret is hung
+    /// from the renderer's layout (fields, editable text).
+    pub selection_follows: bool,
 }
 
 /// A caret blink cycle with fades ([`CaretStyle::cycle`]). After any activity (focus, typing, a
@@ -213,6 +221,7 @@ impl CaretStyle {
         cycle: None,
         extent: None,
         baseline: None,
+        selection_follows: false,
     };
 
     /// Creates the default caret style (`width: 1.5`, `inset: 0.0`, `radius: 0.0`, `pulse: None`).
@@ -271,6 +280,14 @@ impl CaretStyle {
         self
     }
 
+    /// Makes the field's selection highlight span what the caret spans on each line, joined
+    /// between lines ([`Self::selection_follows`]).
+    #[inline]
+    pub const fn selection_follows(mut self) -> Self {
+        self.selection_follows = true;
+        self
+    }
+
     /// Sets the optional smooth pulse period (`None` uses standard on/off blinking).
     #[inline]
     pub const fn with_pulse(mut self, period: Option<std::time::Duration>) -> Self {
@@ -313,7 +330,7 @@ impl CaretStyle {
             .baseline
             .filter(|b| b.iter().all(|v| v.is_finite()))
             .map(|b| b.map(|v| v.clamp(0.0, Self::MAX_INSET)));
-        Self { width, inset, radius, pulse, cycle: self.cycle, extent, baseline }
+        Self { width, inset, radius, pulse, cycle: self.cycle, extent, baseline, selection_follows: self.selection_follows }
     }
 
     /// Whether every field matches [`Self::DEFAULT`] bit-for-bit.
@@ -324,7 +341,7 @@ impl CaretStyle {
 
     #[inline]
     #[allow(clippy::type_complexity)]
-    pub(crate) fn bits(self) -> (u32, u32, u32, Option<std::time::Duration>, Option<CaretCycle>, Option<u32>, Option<[u32; 2]>) {
+    pub(crate) fn bits(self) -> (u32, u32, u32, Option<std::time::Duration>, Option<CaretCycle>, Option<u32>, Option<[u32; 2]>, bool) {
         (
             self.width.to_bits(),
             self.inset.to_bits(),
@@ -333,6 +350,7 @@ impl CaretStyle {
             self.cycle,
             self.extent.map(f32::to_bits),
             self.baseline.map(|b| b.map(f32::to_bits)),
+            self.selection_follows,
         )
     }
 }

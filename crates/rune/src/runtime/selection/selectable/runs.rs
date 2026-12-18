@@ -80,7 +80,7 @@ pub(in crate::runtime) fn push_selection(
 ) {
     if flow.is_multi_column() {
         // Multi-column line boxes share y bands across gutters; never bridge them with `extend_run`.
-        push_field_selection(out, sel_rects, flow, a, b, origin, k, fill, s, clip, fade);
+        push_field_selection(out, sel_rects, flow, a, b, origin, k, fill, s, clip, fade, None);
         return;
     }
     for (bb, _) in flow.range_boxes(a, b, true) {
@@ -94,7 +94,10 @@ pub(in crate::runtime) fn push_selection(
 }
 
 /// A text field's selection: one layout, so no runs to join, and a field's own fill behind it
-/// is the field, not a chip the highlight should stretch to.
+/// is the field, not a chip the highlight should stretch to. With `caret` (a caret style whose
+/// [`selection_follows`](crate::CaretStyle::selection_follows) is set), each line's highlight
+/// spans what the caret spans on that line, and from the second line on reaches up to the bottom
+/// of the line above's, so lines join with no stripe.
 #[allow(clippy::too_many_arguments)]
 pub(in crate::runtime) fn push_field_selection(
     out: &mut Vec<Instance>,
@@ -108,9 +111,30 @@ pub(in crate::runtime) fn push_field_selection(
     s: f32,
     clip: [f32; 4],
     fade: [f32; 4],
+    caret: Option<crate::CaretStyle>,
 ) {
-    for (bb, _) in layout.range_boxes(a, b, true) {
+    // The line being drawn (its baseline) and its span, and the bottom of the line above.
+    let mut line: Option<(f32, f32, f32)> = None;
+    let mut above: Option<f32> = None;
+    for (bb, base) in layout.range_boxes(a, b, true) {
         let mut rect = super::super::text_marks::pixel_rect(origin, bb, k);
+        if let Some(st) = caret {
+            let (top, h) = match line {
+                Some((b0, top, bottom)) if b0 == base => (top, bottom - top),
+                _ => {
+                    if let Some((_, _, bottom)) = line { above = Some(bottom); }
+                    let (y0, h) = crate::runtime::paint::helpers::caret_line_span(
+                        origin[1], bb.y0 as f32, (bb.y1 - bb.y0) as f32, Some(base), k, s, Some(st),
+                    );
+                    // Joined to the line above: no stripe between two selected lines.
+                    let top = above.map_or(y0, |b| b.min(y0));
+                    line = Some((base, top, y0 + h));
+                    (top, y0 + h - top)
+                }
+            };
+            rect[1] = top;
+            rect[3] = h;
+        }
         if !super::super::visibility::rect_in_clip(rect, clip) { continue; }
         clamp_vertical_overlap(out, sel_rects, &mut rect, fill, clip);
         if rect[3] <= 0.0 { continue; }

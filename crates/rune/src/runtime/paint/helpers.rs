@@ -18,6 +18,7 @@ pub(in crate::runtime) fn highlight_caret_style(h: &crate::text::TextHighlight) 
         cycle: None,
         extent: None,
         baseline: None,
+        selection_follows: false,
     }
     .sanitized()
 }
@@ -114,12 +115,29 @@ pub(in crate::runtime) fn caret_pixel_rect(
     } else {
         cx
     };
-    let cy = origin_y + bb_y0 * scale;
-    let (caret_y, caret_h) = match (style.and_then(|st| st.baseline), baseline) {
-        (Some(around), Some(b)) => caret_baseline_span(origin_y + b * scale, around, scale, s),
-        _ => caret_vertical_span(cy, line_h * scale, scale, s, style),
-    };
+    let (caret_y, caret_h) = caret_line_span(origin_y, bb_y0, line_h, baseline, scale, s, style);
     [caret_x, caret_y, caret_w, caret_h]
+}
+
+/// The caret's `(top, height)` in device px on a line whose box starts `bb_y0` (unscaled layout
+/// space, below `origin_y` device px) and is `line_h` tall, with `baseline` its drawn baseline in
+/// the same space: hung from the baseline by [`crate::CaretStyle::baseline`] when both are given,
+/// else centred on the line box. The selection highlight that follows the caret
+/// ([`crate::CaretStyle::selection_follows`]) takes the same span.
+#[inline]
+pub(in crate::runtime) fn caret_line_span(
+    origin_y: f32,
+    bb_y0: f32,
+    line_h: f32,
+    baseline: Option<f32>,
+    scale: f32,
+    s: f32,
+    style: Option<crate::CaretStyle>,
+) -> (f32, f32) {
+    match (style.and_then(|st| st.baseline), baseline) {
+        (Some(around), Some(b)) => caret_baseline_span(origin_y + b * scale, around, scale, s),
+        _ => caret_vertical_span(origin_y + bb_y0 * scale, line_h * scale, scale, s, style),
+    }
 }
 
 /// Corner radius in device pixels for a painted caret rect, capped at half the shorter edge so

@@ -292,6 +292,7 @@ impl RuntimeCore {
             }
         }
         if e.focused && !departing {
+            let follow = n.input.as_ref().and_then(|i| i.caret_style).filter(|st| st.selection_follows);
             let (instances, sel_rects, extra_carets) = (
                 &mut self.instances,
                 &mut self.paint.selection_rect_indices,
@@ -302,7 +303,7 @@ impl RuntimeCore {
                 &mut leaf.caret, extra_carets,
                 |flow, highlight, sa, sb| {
                     selectable::push_field_selection(
-                        instances, sel_rects, flow, sa, sb, origin, tk, premul(highlight, o, srgb), s, clip, fade,
+                        instances, sel_rects, flow, sa, sb, origin, tk, premul(highlight, o, srgb), s, clip, fade, follow,
                     );
                 },
             ) {
