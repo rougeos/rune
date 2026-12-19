@@ -89,6 +89,46 @@ impl CpuPainter {
 }
 
 #[cfg(feature = "cpu-boot")]
+impl CpuPainter {
+    /// Paints the frame [`Runtime::frame`](crate::Runtime::frame) last built into `pixels`, on
+    /// the CPU: premultiplied B, G, R, A bytes, `size` in device pixels, `size.0 * 4` bytes a
+    /// row, row 0 at the top. No window, surface or GPU device is made or used, so a process
+    /// can render pictures of a view tree off screen with none of them.
+    ///
+    /// Switch the runtime to the CPU painter before its first frame
+    /// (`set_renderer_kind(RendererKind::Cpu)`), so that its images keep their pixels on the CPU
+    /// and its text queues the masks this fills. A frame with anything only the GPU draws is
+    /// refused with the first such thing ([`NeedsGpu`]), never drawn without it: a picture is
+    /// what was asked for or nothing. This painter keeps what it painted last, as for a window:
+    /// give each picture size a painter of its own, or call [`CpuPainter::forget`] between them.
+    pub fn paint_runtime<S: 'static>(&mut self, rt: &mut crate::Runtime<S>, size: (u32, u32), pixels: &mut [u8]) -> Result<Painted, NeedsGpu> {
+        let core = rt.core_mut();
+        attach_text(&mut core.text.atlas);
+        if core.text.atlas.has_pending_fills() {
+            self.fill_masks(&mut core.text.atlas);
+        }
+        let clear = core.clear_color_for([size.0 as f32, size.1 as f32]);
+        let mut scene = Scene::new(&core.instances, &core.text.atlas, &core.images, size, clear)
+            .lcd(false)
+            .srgb_blend(core.srgb_blend())
+            .fade_stops(core.fade_stops())
+            .backdrop_filters(core.backdrop_filters())
+            .effect_backdrops(core.effect_backdrops())
+            .native_surfaces(!core.surfaces.is_empty())
+            .compositor(false)
+            .font_smoothing(core.font_smoothing());
+        let spatial_nodes = core.spatial_nodes();
+        if !spatial_nodes.is_empty() { scene = scene.spatial_nodes(spatial_nodes); }
+        if let Some(why) = scene.needs_gpu() {
+            return Err(why);
+        }
+        let painted = self.paint(&scene, &mut Target::new(pixels, size.0, size.1))?;
+        self.0.sync_resident_caches(&mut core.text.atlas.resident_caches);
+        Ok(painted)
+    }
+}
+
+#[cfg(feature = "cpu-boot")]
 impl std::ops::Deref for CpuPainter {
     type Target = rune_cpu_boot::CpuPainter;
 
