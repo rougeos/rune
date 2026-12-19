@@ -91,6 +91,8 @@ impl<T: 'static> OverlaySpec<T> {
         /// [`WaylandSurface::SessionLock`] binds an `ext_session_lock_surface_v1` to the app's active
         /// [`AppHandle::lock_session`](crate::AppHandle::lock_session) lock on the targeted output and
         /// fails cleanly without falling back to XWayland, a toplevel, or a regular window off Wayland.
+        /// [`WaylandSurface::LayerOnly`] is a layer-shell surface that fails the same way instead
+        /// of falling back where layer-shell is not offered.
         wayland(surface: WaylandSurface) => wayland_surface;
         /// Composite this overlay's translucent fills, blurs, shadows, images, video and text in
         /// sRGB (gamma) space instead of linear light, matching CSS and Core Animation (on by
