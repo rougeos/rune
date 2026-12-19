@@ -269,6 +269,14 @@ pub enum WaylandSurface {
     /// [`AppHandle::lock_session`](crate::AppHandle::lock_session) lock on the targeted output.
     /// Never falls back to XWayland, a toplevel, or an ordinary window.
     SessionLock,
+    /// A `zwlr_layer_shell_v1` surface or nothing: as [`Self::Layer`], except that where the
+    /// compositor offers no layer-shell (or off Wayland: macOS, Windows, X11) the overlay is not
+    /// shown as an XWayland window, a toplevel, a panel or any other window. It fails instead,
+    /// with [`Availability::Unavailable`](crate::Availability::Unavailable) and the reason in
+    /// [`OverlayHandle::failure`](crate::OverlayHandle::failure), so the app can say so and stop
+    /// (a desktop's own wallpaper, bar or dock, for which an ordinary window is a wrong picture,
+    /// not a degraded one).
+    LayerOnly,
 }
 
 /// Description and configuration for a standalone transparent overlay surface.
