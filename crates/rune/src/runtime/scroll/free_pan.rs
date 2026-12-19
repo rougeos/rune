@@ -151,6 +151,40 @@ impl RuntimeCore {
         log_event!(self, "free-pan {dx:.1} {dy:.1}");
     }
 
+    /// A frame while a free pan holds viewport `id`: the axis keeps the offset the fingers gave
+    /// it, stretched past an edge included, instead of the clamp a viewport at rest gets. Its
+    /// limit follows a change of the content's or the view's size, and the pan's origin on that
+    /// axis moves with it so the next movement goes on from what is drawn (as a held drag does,
+    /// `TouchEffect::Hold`). `None` when no free pan holds `id`.
+    pub(in crate::runtime) fn free_pan_hold(&mut self, id: NodeId, horizontal: bool, overflow: f64) -> Option<bool> {
+        let mut pan = self.scroll.free_pan.filter(|f| f.id == id)?;
+        let axis = usize::from(!horizontal);
+        let instant = self.reduced_motion || self.settled;
+        let rubber = self.allows_rubber_band(id, horizontal) && !instant;
+        let st = self.scroll.scrolls.get_mut(&id)?;
+        let len = st.rubber_len[axis];
+        let (offset, old_max) = st.axis(horizontal);
+        let max = overflow.max(0.0);
+        if !rubber {
+            *offset = offset.clamp(0.0, max);
+        }
+        if (max - old_max).abs() > 1e-6 {
+            let unstretched = |o: f64, m: f64| if rubber { scroll_touch::inv_rubber_band_in(o, m, len) } else { o.clamp(0.0, m) };
+            let correction = unstretched(*offset, max) - unstretched(*offset, old_max);
+            if correction.is_finite() {
+                pan.origin[axis] += correction;
+            }
+        }
+        if horizontal {
+            st.x.max = max;
+        } else {
+            st.max = max;
+            let _ = crate::runtime::scroll_mode::step(&mut st.mode, crate::runtime::scroll_mode::Event::Hold);
+        }
+        self.scroll.free_pan = Some(pan);
+        Some(false)
+    }
+
     /// The fingers lifted (`lost`: the gesture was cancelled or the window lost it): each axis
     /// glides from its own release speed, or returns from past its edge, or comes to rest.
     pub(in crate::runtime) fn free_pan_end(&mut self, lost: bool) {
@@ -186,7 +220,10 @@ impl RuntimeCore {
                 continue;
             }
             let v = if overscrolled && crate::scroll_physics::scroll_physics().shaped_entry() {
-                scroll_touch::rebound_entry(off - edge, v)
+                let entry = scroll_touch::rebound_entry(off - edge, v);
+                // Fingers that lift while moving back from past the edge carry on into the
+                // content, as AppKit's do, instead of the return's stop at the edge.
+                through_entry(off, edge, v, st.rubber_len[axis], max).map_or(entry, |t| if t.abs() > entry.abs() { t } else { entry })
             } else {
                 v
             };
@@ -206,4 +243,35 @@ impl RuntimeCore {
             self.snap_at_rest(id, horizontal);
         }
     }
+}
+
+/// The speed a return from `off` (past `edge`) starts with when fingers lift while moving back
+/// towards the content at `v`, so that it crosses the edge at the speed a glide from where the
+/// fingers are (the stretch undone: `inv_rubber_band_in`) would have there, and glides on from
+/// it. `None` when `v` points away from the content, or when that glide would stop before the
+/// edge (the return is then the usual one).
+///
+/// The return is `x(t) = (x0 + b t) e^(-k t)` (`scroll_touch::rebound`, rate `k`), from `x0` past
+/// the edge; it crosses the edge at `t = |x0| / b` with speed `b e^(-k |x0| / b)`, which grows
+/// with `b`, so `b` is found by bisection between that speed and that speed plus `k |x0|`. Its
+/// starting speed is `b + k |x0|` towards the content.
+fn through_entry(off: f64, edge: f64, v: f32, len: f64, max: f64) -> Option<f32> {
+    let past = off - edge;
+    if past == 0.0 || f64::from(v) * past >= 0.0 {
+        return None;
+    }
+    let raw = scroll_touch::inv_rubber_band_in(off, max, len);
+    let tau = crate::scroll_physics::glide_time_to(v, edge - raw)?;
+    let w = f64::from(crate::scroll_physics::glide_speed_after(v, tau).abs());
+    if w <= 0.0 {
+        return None;
+    }
+    let k = crate::scroll_physics::scroll_physics().rebound_rate;
+    let a = past.abs();
+    let (mut lo, mut hi) = (w, w + k * a);
+    for _ in 0..60 {
+        let b = 0.5 * (lo + hi);
+        if b * (-k * a / b).exp() < w { lo = b } else { hi = b }
+    }
+    Some((-past.signum() * (0.5 * (lo + hi) + k * a)) as f32)
 }

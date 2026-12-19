@@ -423,6 +423,10 @@ impl RuntimeCore {
         if self.is_touch_viewport_hidden(id) {
             return None;
         }
+        // A two-way viewport panned freely (`runtime/scroll/free_pan.rs`) holds both axes.
+        if let Some(active) = self.free_pan_hold(id, horizontal, overflow) {
+            return Some(active);
+        }
         let effects = step(self.pointer.touch_scroll_mut(), TouchEvent::Tick { id, horizontal, overflow, dt });
         self.apply_touch(effects)
     }
