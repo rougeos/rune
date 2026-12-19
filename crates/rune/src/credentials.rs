@@ -352,6 +352,16 @@ impl Drop for HeadlessRuntimeGuard {
     }
 }
 
+/// Runs `f` with this thread marked headless for its duration, as Rune's own scoped runs are, so
+/// that a windowless runtime made inside it (`App::headless_runtime`, for an off-screen picture)
+/// does not latch the process-wide headless state: a process with windows keeps its system
+/// credentials, dialogs, notifications, printing and audio. While `f` runs, `open_path` and
+/// `reveal_path` are suppressed on every thread, as for any scoped headless run.
+pub fn scoped_headless<R>(f: impl FnOnce() -> R) -> R {
+    let _guard = HeadlessRuntimeGuard::enter();
+    f()
+}
+
 /// Called by Rune's headless entry points (a scripted or snapshot run, the HTML export,
 /// `App::headless_runtime`) before the app's state is made: from then on
 /// [`Credentials::system`] is the in-memory store. Never called for a window, an overlay or an
