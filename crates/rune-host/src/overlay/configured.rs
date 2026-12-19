@@ -91,6 +91,8 @@ impl<T: 'static> OverlaySpec<T> {
         /// [`WaylandSurface::SessionLock`] binds an `ext_session_lock_surface_v1` to the app's active
         /// [`AppHandle::lock_session`](crate::AppHandle::lock_session) lock on the targeted output and
         /// fails cleanly without falling back to XWayland, a toplevel, or a regular window off Wayland.
+        /// [`WaylandSurface::LayerOnly`] is a layer-shell surface that fails the same way instead
+        /// of falling back where layer-shell is not offered.
         wayland(surface: WaylandSurface) => wayland_surface;
         /// How long this overlay stays idle after presenting a frame before giving back unused
         /// renderer and runtime caches (default `2 s`), like [`App::rest_after`](crate::App::rest_after).

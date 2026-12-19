@@ -1,0 +1,1 @@
+- `WaylandSurface::LayerOnly` (`OverlaySpec::wayland`): a layer-shell overlay that fails, with `Availability::Unavailable` and a reason in `OverlayHandle::failure`, where layer-shell is not offered (or off Wayland), instead of falling back to an XWayland window, a toplevel or a panel. `WaylandSurface::Layer` keeps its fallbacks.
