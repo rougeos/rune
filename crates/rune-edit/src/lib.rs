@@ -80,7 +80,7 @@ pub use rune_core::Affinity;
 pub use secret::{SecretInput, SecretString, SecretVisibility};
 #[doc(hidden)]
 pub use secure::{LastEdit, MULTILINE_SECURE_MASK, Masking};
-pub use substitutions::{QuoteStyle, TextReplacement, TextSubstitutions};
+pub use substitutions::{QuoteStyle, SpellingCorrector, TextReplacement, TextSubstitutions, set_spelling_corrector};
 
 use blocks::{BlockStore, SharedSlice, SparseBlocks};
 use budget::EditOrigin;
