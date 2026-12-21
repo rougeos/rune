@@ -48,7 +48,7 @@ const EPS: f64 = 1e-9;
 /// `fade_in` and `on` repeating, each fade in `steps` held opacity steps. A plain on/off blink is
 /// `hold = on` with no fades.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct BlinkShape {
+#[doc(hidden)] pub struct BlinkShape {
     hold: f64,
     on: f64,
     fade_out: f64,
@@ -447,7 +447,7 @@ impl CaretBlink {
     /// The mode a running hard blink or cycle was observed with, as its shape, for the paint
     /// fast path to observe it again without restarting it.
     #[inline]
-    pub(in crate::runtime) fn running_mode(&self) -> Option<BlinkMode> {
+    #[doc(hidden)] pub fn running_mode(&self) -> Option<BlinkMode> {
         match self.state {
             BlinkState::Visible { shape, .. } | BlinkState::Hidden { shape, .. } => Some(BlinkMode::Cycle(shape)),
             _ => None,

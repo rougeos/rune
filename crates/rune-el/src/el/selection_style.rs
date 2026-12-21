@@ -177,7 +177,7 @@ impl CaretCycle {
     }
 
     /// Phase lengths in seconds: `(on, fade_out, off, fade_in)`.
-    pub(crate) fn secs(self) -> (f64, f64, f64, f64) {
+    #[doc(hidden)] pub fn secs(self) -> (f64, f64, f64, f64) {
         let s = |v: u16| f64::from(v) / 1000.0;
         (s(self.on_ms), s(self.fade_out_ms), s(self.off_ms), s(self.fade_in_ms))
     }
