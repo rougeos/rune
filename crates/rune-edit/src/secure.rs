@@ -98,6 +98,16 @@ impl PartialEq for ModelIdentity {
     }
 }
 
+// The model's last copy (no clone or view snapshot of it left): what the spelling corrector
+// remembered about it goes with it (`substitutions::forget_spelling_corrections`).
+impl Drop for ModelIdentity {
+    fn drop(&mut self) {
+        if Arc::strong_count(&self.anchor) == 1 {
+            crate::substitutions::forget_spelling_corrections(self.id);
+        }
+    }
+}
+
 impl ModelIdentity {
     #[inline]
     pub(super) fn id(&self) -> u64 {
