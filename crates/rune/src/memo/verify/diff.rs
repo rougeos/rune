@@ -254,6 +254,8 @@ fn same_visual_rare_semantic(a: &crate::el::VisualRare, b: &crate::el::VisualRar
         shadow_outside,
         blur_motion,
         clip_corners,
+        clip_inset,
+        clip_bands,
         cutouts,
         icon_stroke_scale,
         icon_anim_rate,
@@ -368,6 +370,8 @@ fn same_visual_rare_semantic(a: &crate::el::VisualRare, b: &crate::el::VisualRar
         && a.shadow_outside == *shadow_outside
         && opt_box_eq(&a.blur_motion, blur_motion)
         && a.clip_corners == *clip_corners
+        && a.clip_inset == *clip_inset
+        && a.clip_bands == *clip_bands
         && a.cutouts == *cutouts
         && f32_eq(a.icon_stroke_scale, *icon_stroke_scale)
         && a.icon_anim_rate == *icon_anim_rate

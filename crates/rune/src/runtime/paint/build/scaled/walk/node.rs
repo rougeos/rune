@@ -369,7 +369,7 @@ impl RuntimeCore {
             && self.tree.nodes[i].input.is_none()
             && self.tree.nodes[i]
                 .text()
-                .is_some_and(|spec| spec.truncate_fade || spec.cold.live.is_some())
+                .is_some_and(|spec| spec.truncate_fade || spec.cold.live.is_some() || self.tree.nodes[i].vis.clip.is_some())
         {
             let text_clip = if self.tree.nodes[i].collapsing() && !self.tree.nodes[i].clips_both_axes() {
                 intersect(clip, r)

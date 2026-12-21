@@ -184,7 +184,8 @@ impl RuntimeCore {
         (clip, fade, fade_origin): (&mut [f32; 4], &mut [f32; 4], &mut [f32; 4]),
         layers: &mut Vec<(usize, usize, usize)>,
     ) -> [f32; 4] {
-        let rs = self.scroll_fade_inset(i, rs, k);
+        let (box_rs, outer) = (rs, (*clip, *fade, *fade_origin));
+        let rs = self.scroll_fade_inset(i, self.clip_inset_rect(i, rs, k), k);
         let next_clip = if skip_clip { *clip } else { axes.intersect(*clip, rs) };
         let (mut own, mut origin, blur_spec) = if allow_sfb {
             self.scroll_edge_fade_with_blur(i, f, rs, k, bottom)
@@ -194,6 +195,7 @@ impl RuntimeCore {
         };
         if own == [0.0; 4] && blur_spec.is_none() {
             *clip = next_clip;
+            self.open_clip_bands(i, axes, box_rs, k, outer, (clip, fade, fade_origin));
             return own;
         }
         let mut isolated_mask = self.maybe_isolate_mixed_fade_layer(
@@ -226,6 +228,7 @@ impl RuntimeCore {
         }
         *clip = resolve_clip(*clip, isolated_mask);
         inherit_fade(fade, fade_origin, *clip, origin, own);
+        self.open_clip_bands(i, axes, box_rs, k, outer, (clip, fade, fade_origin));
         own
     }
 

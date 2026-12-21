@@ -24,6 +24,7 @@ pub(super) mod retained;
 pub(super) mod shadow;
 pub(super) mod shape;
 pub(super) mod slots;
+pub(super) mod clip_band;
 pub(super) mod soft_edges;
 pub(super) mod state;
 pub(super) mod text_flights;

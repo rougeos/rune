@@ -99,6 +99,12 @@ pub struct VisualRare {
     pub blur_motion: Option<Box<Anim>>,
     /// Per-corner clip radii override (`[tl, tr, br, bl]`, in points).
     pub(crate) clip_corners: Option<[f32; 4]>,
+    /// How far the soft clip's edges sit in from the box, left, top, right, bottom, in points
+    /// (`El::clip_inset`): the clip and the fade ending at it move in, clear between.
+    pub(crate) clip_inset: Option<[f32; 4]>,
+    /// Per side (left, top, right, bottom), the part of the other axis that side's fade and
+    /// inset apply to (`El::clip_band`); elsewhere that side clips hard at the box.
+    pub(crate) clip_bands: Option<[Option<crate::el::ClipBand>; 4]>,
     /// Round holes through this element and its subtree (`El::cutout_circle`,
     /// `El::cutout_circles`): centre x and y from the element's top-left, and the radii clear
     /// within and whole from, in points.
@@ -414,6 +420,8 @@ impl Empty for VisualRare {
         shadow_outside: false,
         blur_motion: None,
         clip_corners: None,
+        clip_inset: None,
+        clip_bands: None,
         cutouts: Vec::new(),
         icon_stroke_scale: 1.0,
         icon_anim_rate: crate::AnimRate::ICON_DEFAULT,

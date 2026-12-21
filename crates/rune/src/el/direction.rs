@@ -219,6 +219,7 @@ pub(crate) fn mirror_visual(vis: &mut Visual, pin: Pin) {
     let turns = cold.mirror_rtl && (cold.rotate != 0.0 || cold.icon_turn != 0.0);
     let shadows = pin == Pin::Flowing && cold.shadows.iter().any(|sh| sh.x != 0.0);
     let flips = turns || shadows || cold.border_sides.is_some() || cold.clip.is_some() || cold.clip_corners.is_some()
+        || cold.clip_inset.is_some() || cold.clip_bands.is_some()
         || cold.mask.is_some()
         || cold.radial.as_ref().is_some_and(|r| matches!(r.geometry, GradientGeometry::Linear { .. } | GradientGeometry::LinearToCorner { .. }));
     if !flips {
@@ -252,6 +253,14 @@ pub(crate) fn mirror_visual(vis: &mut Visual, pin: Pin) {
     }
     if let Some([tl, tr, br, bl]) = cold.clip_corners {
         cold.clip_corners = Some([tr, tl, bl, br]);
+    }
+    if let Some([l, t, r, b]) = cold.clip_inset {
+        cold.clip_inset = Some([r, t, l, b]);
+    }
+    // The left and right sides swap; the top and bottom sides' bands run along the other way.
+    if let Some([l, t, r, b]) = cold.clip_bands {
+        let turn = |band: Option<crate::el::ClipBand>| band.map(|b| crate::el::ClipBand { from_end: !b.from_end, ..b });
+        cold.clip_bands = Some([r, turn(t), l, turn(b)]);
     }
 }
 /// Mirrors `Side::Left` and `Side::Right` in right-to-left layout.

@@ -744,6 +744,10 @@ pub(in crate::runtime) fn clamped_custom_with_limit(
     full: &crate::text::CustomTextLayout,
     probe_end: usize,
 ) -> Option<(Rc<crate::text::CustomTextLayout>, Elision)> {
+    // A fading clamp (`El::max_lines_fade`): see `fitting::clamped_with_limit`.
+    if spec.truncate_fade {
+        return None;
+    }
     let lines = spec.max_lines as usize;
     let max_w = w.max(0.0) * full.scale;
     let mt = spec_middle_options(spec);

@@ -38,6 +38,7 @@ pub(crate) struct PaintCarry<'a> {
     layer_drop_shadows_len: usize,
     backdrop_filters_len: usize,
     open_sfb_exempt: Vec<(usize, usize, u32, u8)>,
+    open_bands: Vec<crate::runtime::paint::clip_band::OpenBand>,
     shader_clocks_active: bool,
     icon_aprons_len: usize,
     scale_frame: Option<AnotherFrame>,
@@ -135,6 +136,7 @@ impl Drop for PaintCarry<'_> {
         #[cfg(any(feature = "devtools", all(debug_assertions, feature = "json"), test))]
         { paint.pixel_probes = std::mem::take(&mut self.pixel_probes); }
         paint.open_sfb_exempt = std::mem::take(&mut self.open_sfb_exempt);
+        paint.open_bands = std::mem::take(&mut self.open_bands);
     }
 }
 
@@ -172,6 +174,7 @@ impl RuntimeCore {
             layer_drop_shadows_len: self.paint.layer_drop_shadows.len(),
             backdrop_filters_len: self.paint.backdrop_filters.len(),
             open_sfb_exempt: std::mem::take(&mut self.paint.open_sfb_exempt),
+            open_bands: std::mem::take(&mut self.paint.open_bands),
             shader_clocks_active: self.paint.shader_clocks_active,
             icon_aprons_len: self.paint.icon_aprons.len(),
             scale_frame: self.paint.scale_frame,

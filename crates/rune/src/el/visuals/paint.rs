@@ -507,6 +507,40 @@ impl El {
         self.clip_fade_x_edges(width, width)
     }
 
+    /// Moves this element's soft clip ([`Self::clip_fade`], [`Self::clip_fade_linear`]) in from
+    /// its box by `left`, `top`, `right` and `bottom` points: the clip's edge on that side, and the
+    /// fade that ends at it, sit that far inside the box, with nothing drawn between (room for
+    /// controls pinned over that edge). Mirrors in right-to-left elements. Negative and `NaN`
+    /// values are 0; all zero removes it.
+    pub fn clip_inset(mut self, left: f32, top: f32, right: f32, bottom: f32) -> Self {
+        let inset = [left, top, right, bottom].map(|v| if v > 0.0 { v.min(65504.0) } else { 0.0 });
+        if inset == [0.0; 4] {
+            if let Some(rare) = self.vis.cold.rare_get_mut_if_some() { rare.clip_inset = None; }
+            return self;
+        }
+        self.vis.cold_mut().clip_inset = Some(inset);
+        self
+    }
+
+    /// Limits each side of this element's soft clip ([`Self::clip_fade`], [`Self::clip_inset`]),
+    /// left, top, right, bottom, to a band of the other axis ([`ClipBand`](crate::ClipBand)): on
+    /// that side, a piece of the subtree drawn within the band takes the side's fade and inset,
+    /// and one drawn outside it clips hard at the element's box. Whether a piece is within is
+    /// decided once for the piece, by its centre on the other axis, when the frame is built: a
+    /// line of text, a row or an icon is in or out whole, so a single box that straddles the
+    /// band's edge fades whole or not at all. `None` leaves that side whole. Mirrors in
+    /// right-to-left elements. Pieces drawn inside a cached layer (`El::cache`) or a turned
+    /// subtree are judged as the layer they are drawn into.
+    pub fn clip_band(mut self, bands: [Option<crate::el::ClipBand>; 4]) -> Self {
+        let bands = bands.map(|b| b.filter(|b| b.length.is_finite() && b.length >= 0.0));
+        if bands.iter().all(Option::is_none) {
+            if let Some(rare) = self.vis.cold.rare_get_mut_if_some() { rare.clip_bands = None; }
+            return self;
+        }
+        self.vis.cold_mut().clip_bands = Some(bands);
+        self
+    }
+
     /// Clip this element and its descendants to its presented rounded rectangle. Follows
     /// [`El::corners`] and [`El::continuous_corners`] when set on this element; otherwise rounds
     /// all four corners by `radius` points (capped at half the shorter edge). Descendants clip
