@@ -70,6 +70,12 @@ pub struct Effect {
     /// to `blur`. Blends with presence on the opacity's curve, as `blur` does.
     #[cfg_attr(feature = "serde", serde(default))]
     pub sized_blur: f32,
+    /// How the blur (`blur` and `sized_blur`) trails the opacity (identity 1): at presence `s` on
+    /// the opacity's curve the blur is the absent blur × (1 − s)^`blur_trail`. At 1 it follows the
+    /// opacity in a straight line; above 1 the node has mostly faded before it blurs wide, and
+    /// sharpens before it is whole. Within [1, [`MAX_BLUR_TRAIL`]].
+    #[cfg_attr(feature = "serde", serde(default = "one"))]
+    pub blur_trail: f32,
     pub reveal: Option<Reveal>,
     /// Lets `scale` go down to [`SMALL_SCALE_FLOOR`] instead of 0.9, for small glyphs
     /// ([`Transition::allow_small_scale`]).
@@ -90,6 +96,14 @@ pub struct Effect {
 fn drawn_whole() -> f32 {
     1.0
 }
+
+#[cfg(feature = "serde")]
+fn one() -> f32 {
+    1.0
+}
+
+/// The largest [`Effect::blur_trail`].
+pub const MAX_BLUR_TRAIL: f32 = 4.0;
 
 #[cfg(feature = "serde")]
 fn full_window() -> (f32, f32) {
@@ -135,6 +149,7 @@ impl Effect {
         offset_fraction: Vec2::ZERO,
         blur: 0.0,
         sized_blur: 0.0,
+        blur_trail: 1.0,
         reveal: None,
         small_scale: false,
         draw: 1.0,
@@ -165,6 +180,7 @@ impl Effect {
             ),
             blur: self.blur.max(o.blur),
             sized_blur: self.sized_blur.max(o.sized_blur),
+            blur_trail: self.blur_trail.max(o.blur_trail),
             reveal: self.reveal.or(o.reveal),
             small_scale: self.small_scale || o.small_scale,
             draw: self.draw * o.draw,
@@ -181,7 +197,7 @@ impl Effect {
     pub fn shows_nothing(&self) -> bool {
         // A fade window changes nothing when there is no fade.
         let opacity_window = if self.opacity == 1.0 { (0.0, 1.0) } else { self.opacity_window };
-        Effect { anchor: Effect::IDENTITY.anchor, small_scale: false, opacity_window, ..*self } == Effect::IDENTITY
+        Effect { anchor: Effect::IDENTITY.anchor, small_scale: false, opacity_window, blur_trail: 1.0, ..*self } == Effect::IDENTITY
     }
 
     /// Whether this effect only fades opacity (no scale, offset, blur, reveal, or shape draw).
@@ -211,6 +227,7 @@ impl Effect {
         self.scale = self.scale.clamp(floor, 1.1);
         self.blur = if self.blur.is_finite() { self.blur.clamp(0.0, MAX_PRESENCE_BLUR) } else { 0.0 };
         self.sized_blur = if self.sized_blur.is_finite() { self.sized_blur.clamp(0.0, 1.0) } else { 0.0 };
+        self.blur_trail = if self.blur_trail.is_finite() { self.blur_trail.clamp(1.0, MAX_BLUR_TRAIL) } else { 1.0 };
         self.opacity = self.opacity.clamp(0.0, 1.0);
         self.draw = self.draw.clamp(0.0, 1.0);
         let (lo, hi) = self.opacity_window;
