@@ -547,6 +547,8 @@ pub use web_image::{WebImageClip, WebImageDraw};
 pub use wgpu;
 pub use window::display_queue::{DisplayQueueWatch, watch_display_queue};
 pub use window::displays::{DisplayEvent, displays, primary_display_scale};
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+pub use window::displays::wayland_toplevel;
 pub use window::geometry::WindowGeometry;
 #[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]

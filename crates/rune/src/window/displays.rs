@@ -101,6 +101,21 @@ pub(crate) fn track(window: &Arc<Window>) {
     });
 }
 
+/// Linux on Wayland: the `wl_display` and the `xdg_toplevel` of the first window this thread made
+/// that is still open, as raw pointers (winit's `WindowExtWayland`), for a protocol of the
+/// compositor's that names the toplevel. `None` on X11, elsewhere, or with no window open. The
+/// pointers are valid while that window is open; the caller does not destroy them.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+pub fn wayland_toplevel() -> Option<(std::ptr::NonNull<std::ffi::c_void>, std::ptr::NonNull<std::ffi::c_void>)> {
+    use winit::platform::wayland::WindowExtWayland;
+    WINDOWS.with(|windows| {
+        windows.borrow().iter().filter_map(Weak::upgrade).find_map(|w| {
+            let RawDisplayHandle::Wayland(d) = w.display_handle().ok()?.as_raw() else { return None };
+            Some((d.display, w.xdg_toplevel()?))
+        })
+    })
+}
+
 /// Keeps `displays` as the displays last read (the headless run's virtual desktop).
 pub(crate) fn remember(displays: &[Display]) {
     publish_primary_metrics(displays);
