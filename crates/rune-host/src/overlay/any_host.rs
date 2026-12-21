@@ -573,6 +573,12 @@ impl AnyHost for OverlayHost {
             }
             core.follow_pointer(app, _event_loop, desktop);
         }
+        // Linux: the desktop's appearance, answered after the show or changed while shown. The
+        // portal worker wakes this loop (`follow_wake`); a layer surface gets no redraw from it.
+        #[cfg(target_os = "linux")]
+        if let Some(dark) = crate::platform::preferences::dark() && dark != core.dark {
+            core.theme_changed(app.rt_mut(), dark);
+        }
         // Covering or sleeping displays can come without an event the overlay sees.
         #[cfg(target_os = "macos")]
         if core.surface.live().is_some() { core.sync_occlusion(app); }

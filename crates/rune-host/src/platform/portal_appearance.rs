@@ -432,6 +432,8 @@ fn encode_hour_cycle(cycle: crate::HourCycle) -> u8 {
         answer.recv_timeout(FIRST_ANSWER.saturating_sub(started.elapsed())).ok();
     }
     static WINDOWS: Mutex<Vec<Weak<Window>>> = Mutex::new(Vec::new());
+    /// Surfaces with no winit window to redraw (a layer-shell overlay): their event loops' wakes.
+    static WAKES: Mutex<Vec<Weak<dyn Fn() + Send + Sync>>> = Mutex::new(Vec::new());
 
     fn read_pref<T>(fallback: T, get: impl FnOnce() -> T) -> T {
         if left_to_app() { return fallback; }
@@ -494,6 +496,16 @@ fn encode_hour_cycle(cycle: crate::HourCycle) -> u8 {
         windows.push(Arc::downgrade(window));
     }
 
+    /// [`follow`] for a surface that has no winit window (an overlay on a layer surface): `wake`
+    /// is called whenever a watched portal preference changes, and the surface's next turn
+    /// rereads [`dark`]. Held weakly: a closed overlay's wake is dropped with it.
+    #[doc(hidden)] pub fn follow_wake(wake: &crate::runtime::Waker) {
+        if left_to_app() { return; }
+        let mut wakes = WAKES.lock().unwrap_or_else(|e| e.into_inner());
+        wakes.retain(|w| w.strong_count() > 0);
+        wakes.push(Arc::downgrade(wake));
+    }
+
     /// Unwraps a `u32` portal value (`color-scheme`, `contrast`, `reduced-motion`). Portals
     /// answer `v`, and `Read` (before `ReadOne`) wraps it twice.
     #[doc(hidden)] pub fn scheme(value: &Value) -> Option<u32> {
@@ -546,6 +558,12 @@ fn encode_hour_cycle(cycle: crate::HourCycle) -> u8 {
             windows.iter().filter_map(Weak::upgrade).collect()
         };
         for window in live { window.request_redraw(); }
+        let wakes: Vec<_> = {
+            let mut wakes = WAKES.lock().unwrap_or_else(|e| e.into_inner());
+            wakes.retain(|w| w.strong_count() > 0);
+            wakes.iter().filter_map(Weak::upgrade).collect()
+        };
+        for wake in wakes { wake(); }
     }
 
     fn store_scheme(value: &Value) { if let Some(v) = scheme(value) && record_scheme(&SCHEME, v) { redraw_windows(); } }
@@ -773,4 +791,4 @@ fn encode_hour_cycle(cycle: crate::HourCycle) -> u8 {
 }
 
 #[cfg(all(target_os = "linux", feature = "dbus"))]
-#[doc(hidden)] pub use dbus::{accent, begin, begin_for_desktop_setting, caret_blink, dark, double_click_interval, follow, hour_cycle, increased_contrast, last, reduced_motion, reduced_transparency, scroll_bars, text_scale};
+#[doc(hidden)] pub use dbus::{accent, begin, begin_for_desktop_setting, caret_blink, dark, double_click_interval, follow, follow_wake, hour_cycle, increased_contrast, last, reduced_motion, reduced_transparency, scroll_bars, text_scale};
