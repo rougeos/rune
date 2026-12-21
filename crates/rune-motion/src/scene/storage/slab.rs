@@ -202,6 +202,10 @@ impl Scene {
             suppressed[6] = 0.0;
             changed = true;
         }
+        if at0[phase::FX_SIZED_BLUR] == 0.0 && trans_fx[phase::FX_SIZED_BLUR] > 0.0 {
+            suppressed[phase::FX_SIZED_BLUR] = 0.0;
+            changed = true;
+        }
         if changed && fx_bits_eq(&at0, &suppressed) {
             return Some(PresenceSlot::LandedTransition);
         }
