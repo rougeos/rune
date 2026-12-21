@@ -114,7 +114,7 @@ pub(super) fn step_scroll_y(st: &ScrollState, x_v: f32, step_dt: f32, scale_f64:
             let (step, after) = crate::scroll_physics::glide_step(vel, step_dt);
             next_offset += step;
             if next_offset <= 0.0 || next_offset >= st.max { return Err("motion: a scroll"); }
-            next_mode = next_mode.to_momentum(vel * decay);
+            next_mode = next_mode.to_momentum(after);
             if (next_offset - before).abs() > 1e-6 { source = Some(crate::ScrollSource::Momentum); }
             moving = true;
         }

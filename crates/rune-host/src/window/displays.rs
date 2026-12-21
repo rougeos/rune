@@ -119,8 +119,7 @@ pub fn wayland_toplevel() -> Option<(std::ptr::NonNull<std::ffi::c_void>, std::p
     use winit::platform::wayland::WindowExtWayland;
     WINDOWS.with(|windows| {
         windows.borrow().iter().filter_map(Weak::upgrade).find_map(|w| {
-            let RawDisplayHandle::Wayland(d) = w.display_handle().ok()?.as_raw() else { return None };
-            Some((d.display, w.xdg_toplevel()?))
+            Some((w.wayland_display_ptr()?, w.xdg_toplevel()?))
         })
     })
 }

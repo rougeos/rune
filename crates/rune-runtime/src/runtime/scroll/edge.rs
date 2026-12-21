@@ -160,6 +160,33 @@ impl RuntimeCore {
         self.scroll.fade_inset(self.tree.node(i), r, k)
     }
 
+    /// Whether node `i`'s own soft-clip fade applies on this frame: always unless
+    /// `clip_fade_while_moving` gates it on a descendant in `i`'s subtree animating
+    /// `prop::OFFSET` or `prop::PRESENCE` (a text leaf's own soft clip, `clip_text_by_own_soft_clip`).
+    #[doc(hidden)] pub fn clip_fade_active(&self, i: usize) -> bool {
+        if !self.tree.node(i).vis.cold.get().is_some_and(|vc| vc.clip_fade_while_moving) {
+            return true;
+        }
+        let store = self.scene.store();
+        if store.active_len() == 0 {
+            return false;
+        }
+        let root_present = self.tree.is_present(i);
+        let mut cur = self.tree.walk_preorder_skip(i);
+        cur.next();
+        while let Some(j) = cur.next() {
+            if root_present && self.tree.is_exiting(j) {
+                cur.skip_subtree(j);
+                continue;
+            }
+            let id = self.tree.node(j).id;
+            if store.is_animating(id, prop::OFFSET) || store.is_animating(id, prop::PRESENCE) {
+                return true;
+            }
+        }
+        false
+    }
+
     /// Fade the clipped part of a growth card as its enclosing row folds.
     /// Other motion-gated masks follow descendant translation and presence.
     #[doc(hidden)] pub fn motion_fade(&self, i: usize, f: [f32; 4], r: [f32; 4], k: f32) -> [f32; 4] {

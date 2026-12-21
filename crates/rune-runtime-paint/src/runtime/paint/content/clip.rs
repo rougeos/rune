@@ -135,7 +135,7 @@ impl PaintContentClipCoreExt for RuntimeCore {
         let (Some(spec), Some(laid)) = (&n.text(), n.text_layout()) else { return None };
         if !spec.truncate_fade || spec.max_lines == 0 || n.input.is_some() { return None; }
         let last = spec.max_lines as usize - 1;
-        let ins = self.tree.tables.node_inset(n).map(|v| v * sc * s);
+        let ins = self.node_inset(n).map(|v| v * sc * s);
         let (x0, x1, y0, y1) = (r[0] + ins[0], r[2] - ins[2], r[1] + ins[1], r[3] - ins[3]);
         let _ = r_exact;
         match laid {
