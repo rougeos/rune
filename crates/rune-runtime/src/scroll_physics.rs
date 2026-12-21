@@ -126,7 +126,6 @@ impl ScrollPhysics {
         max_glide_speed: 8000.0,
         min_lift_speed: 0.0,
         cross_axis_inert: true,
-        system_momentum: false,
     };
 
     /// How a native macOS list (`NSScrollView`) draws a trackpad flick, a pull past an end and its
