@@ -418,6 +418,7 @@ impl RuntimeCore {
                         crate::runtime::scroll_fling::CoastBrake::from_decel(
                             st.coast_decel[1],
                             shared_t_stop,
+                            st.coast_trackpad[1],
                         ),
                     );
                 let _ = scroll_mode::step(

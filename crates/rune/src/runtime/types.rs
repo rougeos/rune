@@ -233,6 +233,9 @@ pub(crate) struct ScrollState {
     /// touch-parity `TOUCH_END_COAST_VEL` stop cutoff and rubber-band rebound
     /// (`runtime/scroll/fling.rs`).
     pub(super) coast_elastic: [bool; 2],
+    /// Whether the elastic coast on `[x, y]` was let go by trackpad fingers (a free pan): it
+    /// stops as a trackpad pan's glide does (`scroll_fling::CoastBrake::Trackpad`).
+    pub(super) coast_trackpad: [bool; 2],
     /// Per-axis constant deceleration (`pt/s²`) for an in-flight `Tx::fling_with` linear coast
     /// (`0.0` = touch-parity exponential `SCROLL_DECAY`, `> 0.0` = constant linear deceleration
     /// until exact rest `v == 0.0`).
@@ -262,6 +265,7 @@ impl ScrollState {
     #[inline]
     pub(in crate::runtime) fn clear_fling_axis(&mut self, axis: usize) {
         self.coast_elastic[axis] = false;
+        self.coast_trackpad[axis] = false;
         self.coast_decel[axis] = 0.0;
         self.coast_keep_reduced[axis] = false;
         self.fling_snap[axis] = false;

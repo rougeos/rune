@@ -27,18 +27,28 @@ enum FlingCurve {
     StopOnly,
 }
 
-/// Braking law for one axis of an elastic `Tx::fling` / `Tx::fling_with` coast.
+/// Braking law for one axis of an elastic coast: a `Tx::fling` / `Tx::fling_with` one, a free
+/// pan's (`runtime/scroll/free_pan.rs`), or a touch or trackpad pan's (`runtime/scroll/touch.rs`).
 #[derive(Clone, Copy)]
 pub(in crate::runtime) enum CoastBrake {
+    /// The glide of the physics in effect, stopping in bounds under `TOUCH_END_COAST_VEL` (a
+    /// touchscreen's lift, `Tx::fling`).
     Touch,
+    /// The same glide, stopping in bounds at `DEFAULT_END_COAST_VEL` (trackpad fingers that
+    /// lifted: a pan locked to one axis or a free pan, alike).
+    Trackpad,
     Linear { decel: f32, shared_t_stop: Option<f64> },
 }
 
 impl CoastBrake {
+    /// The brake of an elastic coast with constant deceleration `decel` (0: none) released by
+    /// trackpad fingers (`trackpad`) or not.
     #[inline]
-    pub(in crate::runtime) fn from_decel(decel: f32, shared_t_stop: Option<f64>) -> Self {
+    pub(in crate::runtime) fn from_decel(decel: f32, shared_t_stop: Option<f64>, trackpad: bool) -> Self {
         if decel.is_finite() && decel > 0.0 {
             Self::Linear { decel, shared_t_stop }
+        } else if trackpad {
+            Self::Trackpad
         } else {
             Self::Touch
         }
@@ -79,11 +89,12 @@ pub(in crate::runtime) fn shared_linear_t_stop(
     }
 }
 
-/// Steps one axis of an elastic `Tx::fling` / `Tx::fling_with` coast
-/// (`coast_elastic[axis] == true`) by `dt` seconds, using either constant linear deceleration
-/// (`CoastBrake::Linear`, exact finite-time rest at `v == 0.0`) or touch-parity exponential decay
-/// (`SCROLL_DECAY` with `TOUCH_END_COAST_VEL` stop cutoff), plus `scroll_touch::rebound` edge
-/// return.
+/// Steps one axis of an elastic coast by `dt` seconds: a `Tx::fling` / `Tx::fling_with` one or a
+/// free pan's (`coast_elastic[axis] == true`), and a touch or trackpad pan's once its fingers lift
+/// (`TouchEffect::Coast`), so that every view glides, stops, crosses an end and returns from
+/// past it through this one function. Constant linear deceleration (`CoastBrake::Linear`, exact
+/// finite-time rest at `v == 0.0`) or the glide of the physics in effect (stopping in bounds at
+/// the brake's speed), plus `scroll_touch::rebound` edge return.
 ///
 /// Returns `(next_v, moving, source, moved)`.
 pub(in crate::runtime) fn step_elastic_coast(
@@ -143,7 +154,7 @@ pub(in crate::runtime) fn step_elastic_coast(
                     }
                 }
             }
-            CoastBrake::Touch => {
+            CoastBrake::Touch | CoastBrake::Trackpad => {
                 let (step, after) = crate::scroll_physics::glide_step(v, dt);
                 (before + step, after)
             }
@@ -165,7 +176,8 @@ pub(in crate::runtime) fn step_elastic_coast(
         } else {
             *offset = next;
             v = next_v;
-            if !linear && *offset >= 0.0 && *offset <= max && scroll_touch::coast_vel_stopped(v, true) {
+            let touch = matches!(brake, CoastBrake::Touch);
+            if !linear && *offset >= 0.0 && *offset <= max && scroll_touch::coast_vel_stopped(v, touch) {
                 v = 0.0;
             }
         }
@@ -392,6 +404,7 @@ impl RuntimeCore {
                             st.halt();
                         }
                         st.coast_elastic[axis] = true;
+                        st.coast_trackpad[axis] = false;
                         st.coast_decel[axis] = if starts_coast { decel } else { 0.0 };
                         st.coast_keep_reduced[axis] = keep_reduced;
                         st.fling_snap[axis] = false;

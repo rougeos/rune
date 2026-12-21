@@ -39,7 +39,7 @@ impl requests::ScrollTables {
                 || (matches!(st.x.motion, XMotion::Glide { snap: true, .. }) && st.hand_at(now)));
         let max = st.x.max;
         let stepped = if elastic {
-            let brake = scroll_fling::CoastBrake::from_decel(st.coast_decel[0], shared_t_stop);
+            let brake = scroll_fling::CoastBrake::from_decel(st.coast_decel[0], shared_t_stop, st.coast_trackpad[0]);
             st.x.motion.step_elastic(&mut st.x.offset, max, dt, allow_rubber, instant, brake)
         } else {
             let frame = mode::XFrame {

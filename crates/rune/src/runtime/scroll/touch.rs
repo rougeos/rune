@@ -298,6 +298,54 @@ pub(in crate::runtime) fn rebound_entry(displacement: f64, velocity: f32) -> f32
     (f64::from(velocity * p.rebound_carry) - kick) as f32
 }
 
+/// The speed an axis that fingers let go at `offset` (against `[0.0, max]`, the stretch tending
+/// to `len`) while moving at `velocity` (offset per second) goes on with, for every view alike:
+/// a pan locked to one axis ([`TouchEffect::Fling`]), a free pan's axes
+/// (`runtime/scroll/free_pan.rs`) and a return a touch caught and let go
+/// (`trackpad_release_catch`). In range, the velocity itself. Past an edge, under a shaped
+/// return, the return's start ([`rebound_entry`]); and when the fingers lift while moving back
+/// towards the content, the speed that carries the content on into it ([`through_entry`]), when
+/// that is faster.
+pub(in crate::runtime) fn lift_speed(offset: f64, max: f64, velocity: f32, len: f64) -> f32 {
+    let edge = offset.clamp(0.0, max);
+    if offset == edge || !crate::scroll_physics::scroll_physics().shaped_entry() {
+        return velocity;
+    }
+    let entry = rebound_entry(offset - edge, velocity);
+    through_entry(offset, edge, velocity, len, max).map_or(entry, |t| if t.abs() > entry.abs() { t } else { entry })
+}
+
+/// The speed a return from `off` (past `edge`) starts with when fingers lift while moving back
+/// towards the content at `v`, so that it crosses the edge at the speed a glide from where the
+/// fingers are (the stretch undone: `inv_rubber_band_in`) would have there, and glides on from
+/// it. `None` when `v` points away from the content, or when that glide would stop before the
+/// edge (the return is then the usual one).
+///
+/// The return is `x(t) = (x0 + b t) e^(-k t)` ([`rebound`], rate `k`), from `x0` past the edge;
+/// it crosses the edge at `t = |x0| / b` with speed `b e^(-k |x0| / b)`, which grows with `b`, so
+/// `b` is found by bisection between that speed and that speed plus `k |x0|`. Its starting speed
+/// is `b + k |x0|` towards the content.
+fn through_entry(off: f64, edge: f64, v: f32, len: f64, max: f64) -> Option<f32> {
+    let past = off - edge;
+    if past == 0.0 || f64::from(v) * past >= 0.0 {
+        return None;
+    }
+    let raw = inv_rubber_band_in(off, max, len);
+    let tau = crate::scroll_physics::glide_time_to(v, edge - raw)?;
+    let w = f64::from(crate::scroll_physics::glide_speed_after(v, tau).abs());
+    if w <= 0.0 {
+        return None;
+    }
+    let k = crate::scroll_physics::scroll_physics().rebound_rate;
+    let a = past.abs();
+    let (mut lo, mut hi) = (w, w + k * a);
+    for _ in 0..60 {
+        let b = 0.5 * (lo + hi);
+        if b * (-k * a / b).exp() < w { lo = b } else { hi = b }
+    }
+    Some((-past.signum() * (0.5 * (lo + hi) + k * a)) as f32)
+}
+
 impl RuntimeCore {
     /// Returns `Some(CaughtScroll)` when viewport `id` on axis `horizontal` is actively coasting
     /// (`|v| >= CATCH_MOMENTUM_VEL`) or overscrolled/rebounding past `[0.0, max]`.
@@ -493,12 +541,7 @@ impl RuntimeCore {
                     }
                     if let Some(st) = self.scroll.scrolls.get_mut(&id) {
                         let (off, max) = if horizontal { (st.x.offset, st.x.max) } else { (st.offset, st.max) };
-                        let edge = off.clamp(0.0, max);
-                        let offset_vel = if off != edge && crate::scroll_physics::scroll_physics().shaped_entry() {
-                            rebound_entry(off - edge, offset_vel)
-                        } else {
-                            offset_vel
-                        };
+                        let offset_vel = lift_speed(off, max, offset_vel, st.rubber_len[usize::from(!horizontal)]);
                         if horizontal { st.x.set_coast(offset_vel) } else { st.mode = st.mode.to_momentum(offset_vel) }
                     }
                 }
@@ -581,51 +624,15 @@ impl RuntimeCore {
                     let (moving, hand_stepped) = {
                         let Some(st) = self.scroll.scrolls.get_mut(&id) else { continue };
                         if horizontal { st.x.max = overflow.max(0.0); } else { st.max = overflow.max(0.0); }
-                        let mut v = if horizontal { st.x.coast() } else { st.coast() };
-                        let v0 = v;
+                        let v0 = if horizontal { st.x.coast() } else { st.coast() };
                         let (offset, max) = st.axis(horizontal);
                         let before = *offset;
                         let edge = offset.clamp(0.0, max);
-                        let source = if self.reduced_motion || self.settled {
-                            *offset = edge;
-                            v = 0.0;
-                            if (*offset - before).abs() > 1e-6 { crate::ScrollSource::EdgeReturn } else { crate::ScrollSource::None }
-                        } else if *offset != edge {
-                            if allow_rubber {
-                                (*offset, v) = rebound(*offset, v, edge, dt);
-                                if (*offset - edge).abs() < 0.1 && v.abs() < 1.0 { *offset = edge; v = 0.0; }
-                            } else {
-                                *offset = edge;
-                                v = 0.0;
-                            }
-                            if dt > 0.0 || (*offset - before).abs() > 1e-6 { crate::ScrollSource::EdgeReturn } else { crate::ScrollSource::None }
-                        } else {
-                            let (step, after) = crate::scroll_physics::glide_step(v, dt);
-                            let next = *offset + step;
-                            let crossing = allow_rubber && (next < 0.0 || next > max)
-                                && crate::scroll_physics::scroll_physics().shaped_entry();
-                            if crossing {
-                                // Split the frame at the edge: coast up to it, then hand the speed
-                                // there to the shaped return for the rest of the frame.
-                                let edge_to = if next < 0.0 { 0.0 } else { max };
-                                let tau = crate::scroll_physics::glide_time_to(v, edge_to - *offset).unwrap_or(dt);
-                                let tau = tau.clamp(0.0, dt);
-                                let v_edge = crate::scroll_physics::glide_speed_after(v, tau);
-                                (*offset, v) = rebound(edge_to, rebound_entry(0.0, v_edge), edge_to, dt - tau);
-                            } else if !allow_rubber && (next < 0.0 || next > max) {
-                                *offset = next.clamp(0.0, max);
-                                v = 0.0;
-                            } else {
-                                *offset = next;
-                                v = after;
-                                if *offset >= 0.0 && *offset <= max && coast_vel_stopped(v, touch_origin) {
-                                    v = 0.0;
-                                }
-                            }
-                            if (*offset - before).abs() > 1e-6 { crate::ScrollSource::Momentum } else { crate::ScrollSource::None }
-                        };
-                        let moved = (*offset - before).abs() > 1e-6;
-                        let moving = v.abs() > 1.0 || *offset < 0.0 || *offset > max;
+                        // The one elastic coast every view glides, stops and returns through.
+                        let brake = if touch_origin { scroll_fling::CoastBrake::Touch } else { scroll_fling::CoastBrake::Trackpad };
+                        let instant = self.reduced_motion || self.settled;
+                        let (v, moving, source, moved) =
+                            scroll_fling::step_elastic_coast(offset, v0, max, dt, allow_rubber, instant, brake);
                         let _ = mode::step(&mut st.mode, ModeEvent::Coast { moving: v0.abs() > 1.0 || before != edge, source });
                         if horizontal { st.x.set_coast(v); } else if v != 0.0 { st.mode = st.mode.to_momentum(v); } else { st.halt(); }
                         (moving, moved && track_hand && dt > 0.0)

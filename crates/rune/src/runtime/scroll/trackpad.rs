@@ -260,13 +260,40 @@ impl VelocityTrack {
     /// Release speed under `release` (`ScrollPhysics::release`), with the same holds, floor and
     /// cap as [`Self::release_velocity`].
     pub(in crate::runtime) fn release_for(&self, now: f64, release: crate::scroll_physics::Release) -> f32 {
-        let gain = crate::scroll_physics::scroll_physics().release_gain;
+        let physics = crate::scroll_physics::scroll_physics();
+        let gain = physics.release_gain;
         let v = self.release_measured(now, release);
+        let min_gap = match release {
+            crate::scroll_physics::Release::Average { min_gap, .. } => min_gap,
+            crate::scroll_physics::Release::LeastSquares => 0.0,
+        };
+        if v != 0.0 && physics.min_lift_speed > 0.0 && self.last_speed(min_gap) < f64::from(physics.min_lift_speed) {
+            return 0.0;
+        }
         if gain == 1.0 || v == 0.0 || !gain.is_finite() || gain <= 0.0 {
             return v;
         }
         let max = crate::scroll_physics::scroll_physics().max_glide_speed;
         (v * gain).clamp(-max, max)
+    }
+
+    /// The speed of the last movement recorded (points per second, unsigned): from the newest
+    /// sample back to the first one at least `min_gap` seconds older. Infinite when there is no
+    /// such sample, so that a lone movement is judged by the release speed alone.
+    fn last_speed(&self, min_gap: f64) -> f64 {
+        if self.len < 2 {
+            return f64::INFINITY;
+        }
+        let newest = self.back_idx(0);
+        let (t, x) = (self.t[newest], f64::from(self.x[newest]));
+        for k in 1..self.len as usize {
+            let i = self.back_idx(k);
+            let dt = t - self.t[i];
+            if dt >= min_gap.max(TIME_EPS) {
+                return (x - f64::from(self.x[i])).abs() / dt;
+            }
+        }
+        f64::INFINITY
     }
 
     /// The release speed `release` measures, before [`crate::ScrollPhysics::release_gain`].
@@ -712,6 +739,19 @@ impl RuntimeCore {
                 && !self.reduced_motion
                 && !self.settled
             {
+                // A return caught and let go without moving starts as a free pan's does when its
+                // fingers lift still (`scroll_touch::lift_speed`): from the stretch, with the
+                // shaped return's kick, not from rest.
+                if let Some(st) = self.scroll.scrolls.get_mut(&id) {
+                    let len = st.rubber_len[usize::from(!horizontal)];
+                    if horizontal {
+                        let v = scroll_touch::lift_speed(st.x.offset, st.x.max, 0.0, len);
+                        st.x.set_coast(v);
+                    } else {
+                        let v = scroll_touch::lift_speed(st.offset, st.max, 0.0, len);
+                        if v != 0.0 { st.mode = st.mode.to_momentum(v); }
+                    }
+                }
                 *self.pointer.touch_scroll_mut() = Some(scroll_touch::TouchScroll::Coasting { id, horizontal, touch_origin: false });
             } else {
                 if let Some(st) = self.scroll.scrolls.get_mut(&id) {
