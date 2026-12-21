@@ -341,7 +341,7 @@ pub(crate) fn line_block_bounds(cursor: &Cursor, layout: &BrokenParagraph) -> Op
 }
 
 /// Alphabetic baseline in layout device px of the visual line holding `cursor`.
-pub(crate) fn line_baseline(cursor: &parley::editing::Cursor, layout: &Layout<Ink>) -> Option<f32> {
+pub(crate) fn line_baseline(cursor: &Cursor, layout: &BrokenParagraph) -> Option<f32> {
     let (_, line) = line_for_cursor(layout, cursor.index(), cursor.affinity())?;
     let b = line.metrics().baseline;
     b.is_finite().then_some(b)

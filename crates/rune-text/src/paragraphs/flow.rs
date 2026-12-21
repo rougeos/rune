@@ -262,11 +262,11 @@ impl<'a> TextFlow<'a> {
     /// The alphabetic baseline in device px of the visual line holding content byte `at` on
     /// `side`, in the space of [`Self::caret`]; on a blank line, the base font's baseline.
     #[doc(hidden)]
-    pub fn line_baseline(self, at: usize, side: parley::layout::Affinity) -> Option<f32> {
+    pub fn line_baseline(self, at: usize, side: crate::Affinity) -> Option<f32> {
         if let TextFlow::Custom(c) = self { return c.line_baseline(at, side); }
         if let TextFlow::Columns(cl) = self {
             let y_off = cl.column_for_byte(at, side).map_or(0.0, |col| col.y_offset);
-            let c = parley::editing::Cursor::from_byte_index(&cl.layout, at, side);
+            let c = Cursor::from_byte_index(&cl.layout, at, side);
             return cursor::line_baseline(&c, &cl.layout).map(|b| y_off + b);
         }
         let p = self.piece_at(at);
@@ -277,7 +277,9 @@ impl<'a> TextFlow<'a> {
             let b = p.y + pl.blank_box[0];
             return b.is_finite().then_some(b);
         }
-        let c = parley::editing::Cursor::from_byte_index(p.layout, p.shaped(at), side);
+        // A paragraph not shaped yet has no glyph baseline: the caret keeps its centred span.
+        if !p.shaped { return None; }
+        let c = Cursor::from_byte_index(p.layout, p.shaped(at), side);
         cursor::line_baseline(&c, p.layout).map(|b| p.y + b)
     }
 
