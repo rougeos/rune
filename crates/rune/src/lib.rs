@@ -1050,6 +1050,9 @@ pub use window::display_queue::{DisplayQueueWatch, watch_display_queue};
 #[cfg(feature = "full-runtime")]
 pub use window::displays::{DisplayEvent, displays, primary_display_scale};
 #[cfg(feature = "full-runtime")]
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+pub use window::displays::wayland_toplevel;
+#[cfg(feature = "full-runtime")]
 pub use window::geometry::WindowGeometry;
 #[cfg(feature = "full-runtime")]
 #[cfg(not(target_arch = "wasm32"))]
