@@ -444,7 +444,10 @@ impl PaintBuildSpatialScopeCoreExt for RuntimeCore {
             offset_changed[sid] = next_offsets[sid] != e.offset_pt;
             if e.has_edge_fade {
                 if self.tree.node(e.node_idx).scroll_edges.fade_style.has_blur() { return false; }
-                let (own_f, own_o) = self.scroll_edge_fade(e.node_idx, e.authored_fade_pt, e.own_bounds_px, s, e.presented_bottom_pt);
+                // The fade ramps from the viewport's rect moved in by its soft clip's and its scroll
+                // fade's insets, as the full build has it (`scroll_fade_blur`).
+                let fade_rs = self.scroll_fade_inset(e.node_idx, self.clip_inset_rect(e.node_idx, e.own_bounds_px, s), s);
+                let (own_f, own_o) = self.scroll_edge_fade(e.node_idx, e.authored_fade_pt, fade_rs, s, e.presented_bottom_pt);
                 if has_nonzero_fade(e.outer_fade.0) && mixed_fade_overlap_mask(e.outer_fade.0, e.outer_fade.1, e.local_clip_px, own_o, own_f) != 0 {
                     return false;
                 }
