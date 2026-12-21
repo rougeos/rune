@@ -363,6 +363,8 @@ impl PaintContentTextFieldCoreExt for RuntimeCore {
             } else {
                 None
             };
+            // One shape over several lines, out to the text's edges (`selection_one_shape`).
+            let shape = inp.caret_style.filter(|st| st.selection_one_shape).map(|_| [x0, x1]);
             let (instances, sel_rects, extra_carets) = (
                 &mut self.instances,
                 &mut self.paint.selection_rect_indices,
@@ -374,7 +376,7 @@ impl PaintContentTextFieldCoreExt for RuntimeCore {
                 &mut leaf.caret, extra_carets,
                 |flow, highlight, sa, sb| {
                     selectable::push_field_selection(
-                        instances, sel_rects, flow, sa, sb, origin, tk, premul(highlight, o, srgb), s, clip, fade,
+                        instances, sel_rects, flow, sa, sb, origin, tk, premul(highlight, o, srgb), s, clip, fade, shape,
                     );
                 },
             ) {

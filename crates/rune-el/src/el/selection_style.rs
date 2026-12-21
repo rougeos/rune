@@ -92,6 +92,15 @@ pub struct CaretStyle {
     /// Share of the line box the caret spans before [`Self::inset`] (default `None`: `0.8`, the
     /// built-in 10% top and bottom margin; `1.0` spans the whole line box). Clamped to `0.05..=1.0`.
     pub extent: Option<f32>,
+    /// The field's selection over several lines is one shape, as AppKit draws it in a text view:
+    /// a line the selection runs past the end of is highlighted to the text's edge on the side
+    /// it ends (the right for a left-to-right paragraph, the left for a right-to-left one), each
+    /// line after the first from the edge it starts on, so a whole line or a blank one spans the
+    /// width; the last stops at its last selected character. Only the shape's outer corners are
+    /// rounded; the joins between lines are square. A selection within one line is unchanged
+    /// (default `false`: each line's selected boxes, each rounded). Applies to fields and
+    /// editable text the renderer lays out.
+    pub selection_one_shape: bool,
 }
 
 /// A caret blink cycle with fades ([`CaretStyle::cycle`]). After any activity (focus, typing, a
@@ -204,6 +213,7 @@ impl CaretStyle {
         pulse: None,
         cycle: None,
         extent: None,
+        selection_one_shape: false,
     };
 
     /// Creates the default caret style (`width: 1.5`, `inset: 0.0`, `radius: 0.0`, `pulse: None`).
@@ -254,6 +264,14 @@ impl CaretStyle {
         self
     }
 
+    /// Draws the field's selection over several lines as one shape, to the text's edges, with
+    /// square joins ([`Self::selection_one_shape`]).
+    #[inline]
+    pub const fn selection_one_shape(mut self) -> Self {
+        self.selection_one_shape = true;
+        self
+    }
+
     /// Sets the optional smooth pulse period (`None` uses standard on/off blinking).
     #[inline]
     pub const fn with_pulse(mut self, period: Option<std::time::Duration>) -> Self {
@@ -291,7 +309,7 @@ impl CaretStyle {
             }
         });
         let extent = self.extent.filter(|e| e.is_finite()).map(|e| e.clamp(0.05, 1.0));
-        Self { width, inset, radius, pulse, cycle: self.cycle, extent }
+        Self { width, inset, radius, pulse, cycle: self.cycle, extent, selection_one_shape: self.selection_one_shape }
     }
 
     /// Whether every field matches [`Self::DEFAULT`] bit-for-bit.
@@ -301,7 +319,7 @@ impl CaretStyle {
     }
 
     #[inline]
-    #[doc(hidden)] pub fn bits(self) -> (u32, u32, u32, Option<std::time::Duration>, Option<CaretCycle>, Option<u32>) {
-        (self.width.to_bits(), self.inset.to_bits(), self.radius.to_bits(), self.pulse, self.cycle, self.extent.map(f32::to_bits))
+    #[doc(hidden)] pub fn bits(self) -> (u32, u32, u32, Option<std::time::Duration>, Option<CaretCycle>, Option<u32>, bool) {
+        (self.width.to_bits(), self.inset.to_bits(), self.radius.to_bits(), self.pulse, self.cycle, self.extent.map(f32::to_bits), self.selection_one_shape)
     }
 }

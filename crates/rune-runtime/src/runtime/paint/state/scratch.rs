@@ -356,6 +356,7 @@ pub fn highlight_caret_style(h: &crate::text::TextHighlight) -> crate::CaretStyl
         pulse: None,
         cycle: None,
         extent: None,
+        selection_one_shape: false,
     }
     .sanitized()
 }
