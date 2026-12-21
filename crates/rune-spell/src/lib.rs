@@ -753,6 +753,26 @@ pub fn suggest(word: &str) -> Vec<String> {
     found
 }
 
+/// Whether each of `words` is accepted by the platform checker's dictionaries of `language` that
+/// are already loaded, the user's learned words included: `None` where there are none (no
+/// dictionary of that language loaded yet, or a platform whose checker this does not reach, which
+/// is every one but Linux with the `hunspell` feature), and when a dictionary is busy. It never
+/// loads a dictionary and never waits, so it may be called from an interface thread; a caller
+/// treats `None` as "not known". For a correction rule outside Rune that asks which of its
+/// candidates the user's dictionary accepts. `language` is a tag (`en-US`) or a bare language
+/// (`en`), which matches every loaded regional dictionary of it.
+pub fn accepted_in(language: &str, words: &[&str]) -> Option<Vec<bool>> {
+    #[cfg(all(target_os = "linux", feature = "hunspell"))]
+    {
+        linux::accepted_in(language, words)
+    }
+    #[cfg(not(all(target_os = "linux", feature = "hunspell")))]
+    {
+        let _ = (language, words);
+        None
+    }
+}
+
 /// Adds `word` to the user's dictionary so the platform spell checker no longer marks it as
 /// misspelled and invalidates cached spellcheck results across threads.
 pub fn learn(word: &str) {
