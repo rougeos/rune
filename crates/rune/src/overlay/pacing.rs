@@ -147,6 +147,10 @@ impl OverlayCore {
             }
             *slot = Some(wake.clone());
         }
+        // The desktop's appearance can answer or change while the overlay is shown, and a layer
+        // surface has no winit window for the portal worker to redraw: it wakes this loop instead.
+        #[cfg(all(target_os = "linux", feature = "dbus"))]
+        crate::platform::portal_appearance::follow_wake(&wake);
         self.connect_terminal_gpu_wake();
         let rerun = || -> Waker {
             let shared = self.shared.clone();
