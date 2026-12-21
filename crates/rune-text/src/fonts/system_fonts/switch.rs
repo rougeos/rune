@@ -21,6 +21,26 @@ pub fn set_system_fonts(enabled: bool) {
     STATE.store(if enabled { 1 } else { 2 }, Ordering::Relaxed);
 }
 
+/// Whether a fallback font that is not cached yet loads before the frame that needs it is drawn.
+static BEFORE_DRAWING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Loads a system fallback font that is not cached yet on the thread that lays out the text,
+/// before the frame that needs it is drawn, for the whole process.
+///
+/// Off (the default), a live window that meets a character none of its loaded fonts has draws
+/// it at once with the fonts it has (often the missing glyph), looks the fallback up on a
+/// background thread, and lays the text out again when it arrives. On, that frame waits for the
+/// lookup instead, as headless runs and snapshots always do, so no frame shows the missing glyph
+/// for a character an installed font has.
+pub fn set_fallback_fonts_before_drawing(on: bool) {
+    BEFORE_DRAWING.store(on, Ordering::Relaxed);
+}
+
+/// Whether [`set_fallback_fonts_before_drawing`] is on.
+pub fn fallback_fonts_before_drawing() -> bool {
+    BEFORE_DRAWING.load(Ordering::Relaxed)
+}
+
 /// Whether system fonts may load: [`set_system_fonts`]'s last value, else off when
 /// `RUNE_SYSTEM_FONTS` is `off`, `0`, `false` or `no`, else on.
 pub fn system_fonts_enabled() -> bool {

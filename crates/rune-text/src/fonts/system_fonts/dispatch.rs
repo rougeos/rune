@@ -187,6 +187,9 @@ impl TextSystem {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn begin_async(&mut self, slot: Option<FallbackSlot>) -> Option<bool> {
+        if super::fallback_fonts_before_drawing() {
+            return None;
+        }
         if !self.fallbacks.async_load.is_enabled() {
             let waker = crate::fonts::face_weights::boot_async_fallback_waker()?;
             self.set_async_fallback_waker(Some(waker));

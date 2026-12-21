@@ -219,6 +219,16 @@ impl<S: 'static> App<S> {
     }
 
     app_setters! { @map
+        /// Loads a system fallback font that is not cached yet before the frame that needs it is
+        /// drawn, for the whole process, from [`App::run`] on.
+        ///
+        /// Off (the default), a live window that meets a character none of its loaded fonts has
+        /// (another script, a symbol) draws that frame at once with the fonts it has, often the
+        /// missing glyph, looks the fallback up on a background thread, and lays the text out again
+        /// when it arrives. On, that frame waits for the lookup on the UI thread, as headless runs
+        /// and snapshots always do, so no frame shows a missing glyph for a character an installed
+        /// font has. The wait is a platform font match and a mapped file, once per fallback.
+        fallback_fonts_before_drawing(on: bool) => fallback_fonts_before_drawing = on;
         /// Maximum number of native `El::system_material` views this window may host at once
         /// (default [`crate::MAX_NATIVE_MATERIALS`], clamped to 64).
         ///

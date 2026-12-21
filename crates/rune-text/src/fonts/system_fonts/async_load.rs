@@ -288,8 +288,9 @@ impl AsyncFallbacks {
     pub(super) fn is_enabled(&self) -> bool {
         #[cfg(target_arch = "wasm32")]
         { false }
+        // `set_fallback_fonts_before_drawing` keeps every lookup on the laying-out thread.
         #[cfg(not(target_arch = "wasm32"))]
-        { self.waker.is_some() }
+        { self.waker.is_some() && !super::fallback_fonts_before_drawing() }
     }
 
     #[inline]
