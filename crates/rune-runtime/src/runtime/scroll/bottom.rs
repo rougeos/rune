@@ -297,6 +297,14 @@ impl RuntimeCore {
         requests: Vec<(String, bool)>,
     ) {
         self.resolve_stale_virtuals_for_viewports(app, requests.iter().map(|(k, _)| k.as_str()));
+        // An instant request lands the rows its passes mount at once: committed with the default
+        // (animated) transaction, the rows remounted around the end move to their measured places
+        // over the next frames, and the viewport's end moves with them after the frame that drew it.
+        let pass_tx = if requests.iter().all(|(_, animated)| !animated) {
+            Tx { commit: Commit::Instant, ..Tx::default() }
+        } else {
+            Tx::default()
+        };
         // This frame's commit may have changed the content: measure the extent first.
         self.step_scroll(0.0);
         struct BottomTarget {
@@ -358,7 +366,7 @@ impl RuntimeCore {
             if !self.virtual_window_changed() {
                 break;
             }
-            self.commit_virtual_scroll(app, &Tx::default());
+            self.commit_virtual_scroll(app, &pass_tx);
             self.step_scroll(0.0);
             for t in &targets {
                 if let Some(st) = self.scroll.scrolls.get_mut(&t.id) {
@@ -411,7 +419,7 @@ impl RuntimeCore {
             restored.push((t.id, t.prev_disarmed));
         }
         if self.virtual_window_changed() {
-            self.commit_virtual_scroll(app, &Tx::default());
+            self.commit_virtual_scroll(app, &pass_tx);
             self.step_scroll(0.0);
         }
         for (id, prev_disarmed) in restored {
