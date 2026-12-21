@@ -351,6 +351,20 @@ impl El {
         self
     }
 
+    /// A longer, smoother end for a pill drawn with [`Self::continuous_corners`] (not final): when
+    /// the radius reaches half the shorter side, each end runs `run` times that half along the
+    /// long side (1 to 4) and leaves the long edges with exponent `exponent` (2 to 8; the tip is
+    /// always round). `run` 1 and `exponent` 2 is a half circle. Fill, border, crisp shadow and
+    /// the rounded clip of the children follow it; a smaller radius is unchanged. Non-finite
+    /// values turn it off.
+    pub fn pill_end(mut self, run: f32, exponent: f32) -> Self {
+        let tag = if run.is_finite() && exponent.is_finite() { rune_paint::pill_end_radius(run, exponent) } else { 0.0 };
+        if tag != 0.0 || self.vis.cold.pill_end != 0.0 {
+            self.vis.cold_mut().pill_end = tag;
+        }
+        self
+    }
+
     /// The point this element scales and rotates about, in units of its own size: `(0.5, 0.5)`
     /// (the default) is its centre, `(0.5, 1.0)` the middle of its bottom edge, which stays put
     /// while a keycap sinks. Like SwiftUI's `anchor:`. [`Self::scale`], [`Self::rotate`],

@@ -41,6 +41,30 @@ pub fn unpack_fade(fade: [u32; 4]) -> ([f32; 4], [f32; 4]) {
     )
 }
 
+/// A smoothed pill's end, carried in a continuous corner's radius (not final: a design round's
+/// carrier). A negative `f32` whose exponent is exactly 2^30, which no real radius reaches, holds
+/// in its mantissa the end's run along the long side (1 to 4 times half the shorter side, 11
+/// bits) and its exponent there (2 to 8, 12 bits); the shaders' `sd_pill_end` draws each quarter
+/// of the end as |x / (run m)|^n + |y / m|^2 = 1. A small offset added to the radius (a ring, a
+/// spread) rounds back to the same value; anything else falls back to the plain continuous pill.
+pub const PILL_END_TAG: u32 = 0xce80_0000;
+/// The sign and exponent bits [`PILL_END_TAG`] fixes.
+pub const PILL_END_MASK: u32 = 0xff80_0000;
+
+/// Whether a signed corner radius is a tagged pill end ([`PILL_END_TAG`]).
+#[inline]
+pub fn is_pill_end(radius: f32) -> bool {
+    radius.to_bits() & PILL_END_MASK == PILL_END_TAG
+}
+
+/// The tagged radius of a pill whose ends run `run` times half its shorter side along its long
+/// side, with exponent `exponent` there ([`PILL_END_TAG`]).
+pub fn pill_end_radius(run: f32, exponent: f32) -> f32 {
+    let run_q = (((run.clamp(1.0, 4.0) - 1.0) / 3.0) * 2047.0).round() as u32;
+    let exp_q = (((exponent.clamp(2.0, 8.0) - 2.0) / 6.0) * 4095.0).round() as u32;
+    f32::from_bits(PILL_END_TAG | (run_q.min(2047) << 12) | exp_q.min(4095))
+}
+
 /// Pack per-corner signed clip radii `[tl, tr, br, bl]` (negative = continuous corners)
 /// into `Instance::fade[3]`, clamping each corner to half the shorter `clip` side.
 /// Uniform corners stay an exact IEEE-754 `f32`; mixed corners use the `0x6000_0000`
@@ -59,6 +83,10 @@ pub fn pack_clip_radii(clip: [f32; 4], radii: [f32; 4]) -> u32 {
     let w = (clip[2] - clip[0]).max(0.0);
     let h = (clip[3] - clip[1]).max(0.0);
     let half = (w.min(h) * 0.5).min(UNIFORM_MAX);
+    // A pill's tagged end passes whole when all four corners carry it; mixed, it clamps below.
+    if is_pill_end(radii[0]) && radii.iter().all(|r| r.to_bits() == radii[0].to_bits()) && half > 0.0 {
+        return radii[0].to_bits();
+    }
     let clamped = radii.map(|radius| {
         // Guard NaN before `.min(half)`: IEEE 754 `f32::min` returns the non-NaN operand (`half`).
         let r = if radius.is_nan() { 0.0 } else { radius.abs().min(half) };

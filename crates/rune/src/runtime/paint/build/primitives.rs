@@ -162,7 +162,8 @@ impl RuntimeCore {
             c[15] == 0.0 && c[16] == 0.0 && c[17] == 0.0 && c[18].is_finite() && c[19].is_finite() && c[18] + c[19] >= 1.0
         });
         let box_rect = [r[0], r[1], w, h];
-        let box_shape = if n.vis_flags.continuous_corners() { radii.map(|v| -v) } else { radii };
+        let pill_end = n.vis.pill_end;
+        let box_shape = if n.vis_flags.continuous_corners() { radii.map(|v| helpers::continuous_radius(v, pill_end, w, h)) } else { radii };
         let round_opaque = shadow_paint::own_round_preserves_opaque_caster(box_rect, box_shape, pcold.rounded, rounded);
         let opaque = solid && o >= 1.0 && slant == 0.0 && n.vis.gradient.is_none() && n.vis.radial.is_none() && !n.vis.has_surface()
             && fade == [0.0; 4] && round_opaque && matrix_opaque;
@@ -175,7 +176,7 @@ impl RuntimeCore {
         shadow_paint::push_node_outer_shadows(&mut self.instances, &self.scene, &self.motion, self.reduced_motion, n, stuck_shadows, focus_flat, &cast);
         // Shadows keep circular corners; the element's own shapes take the sign, and
         // negative radii draw continuous corners (shader.wgsl `sd_rounded`).
-        let radii = if n.vis_flags.continuous_corners() { radii.map(|v| -v) } else { radii };
+        let radii = if n.vis_flags.continuous_corners() { radii.map(|v| helpers::continuous_radius(v, pill_end, w, h)) } else { radii };
         let content_clip = if n.collapsing() && !n.clips_both_axes() {
             intersect(clip, r)
         } else {

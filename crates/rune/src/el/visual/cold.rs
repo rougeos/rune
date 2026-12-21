@@ -283,6 +283,9 @@ pub struct VisualRare {
     /// Tangent of `El::slant`'s horizontal box lean (`tan(radians)`), positive leaning the top
     /// edge right; `0.0` is upright.
     pub(crate) slant: f32,
+    /// `El::pill_end`: a smoothed pill end's tagged radius (`rune_paint::pill_end_radius`), or
+    /// `0.0` for the plain continuous pill. Not final (a design round's carrier).
+    pub(crate) pill_end: f32,
     /// Cold 2D affine subtree transform (`El::scale_xy`, `El::skew_xy`, `El::transform_matrix`).
     pub(crate) affine: Option<Box<SubtreeTransform>>,
     /// Cold 3D subtree transform (`El::rotate_3d`, `El::transform_4x4`).
@@ -505,6 +508,7 @@ impl Empty for VisualRare {
         rotate_x: 0.0,
         perspective: 0.0,
         slant: 0.0,
+        pill_end: 0.0,
         affine: None,
         transform_3d: None,
         mask: None,

@@ -68,6 +68,24 @@ fn sd_continuous(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
     return e * (f - 1.0) / max(length(g), 1e-6);
 }
 
+// A smoothed pill's end (not final): see `sd_pill_end` in rune-render's `clip.wgsl`.
+fn pill_end_tagged(r: f32) -> bool { return (bitcast<u32>(r) & 0xff800000u) == 0xce800000u; }
+fn sd_pill_end(p: vec2<f32>, half: vec2<f32>, bits: u32) -> f32 {
+    let run = 1.0 + f32((bits >> 12u) & 0x7ffu) * (3.0 / 2047.0);
+    let n = 2.0 + f32(bits & 0xfffu) * (6.0 / 4095.0);
+    let wide = half.x >= half.y;
+    let h = select(half.yx, half, wide);
+    let ap = select(abs(p).yx, abs(p), wide);
+    let e = vec2<f32>(min(run * h.y, h.x), h.y);
+    let q = h - ap;
+    let v = e - q;
+    if (v.x <= 0.0 || v.y <= 0.0 || h.y <= 0.0) { return max(-q.x, -q.y); }
+    let a = v / e;
+    let ax = pow(a.x, n - 1.0);
+    let g = vec2<f32>(n * ax / e.x, 2.0 * a.y / e.y);
+    return (ax * a.x + a.y * a.y - 1.0) / max(length(g), 1e-6);
+}
+
 fn sd_rrect(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
     var r = radii.x;
     if (p.x > 0.0) {
@@ -75,6 +93,7 @@ fn sd_rrect(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
     } else {
         r = select(radii.x, radii.w, p.y > 0.0);
     }
+    if (pill_end_tagged(r)) { return sd_pill_end(p, half, bitcast<u32>(r)); }
     if (r < 0.0) { return sd_continuous(p, half, min(-r, min(half.x, half.y))); }
     r = min(r, min(half.x, half.y));
     let q = abs(p) - half + vec2<f32>(r);

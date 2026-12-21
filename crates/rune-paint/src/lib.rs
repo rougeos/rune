@@ -35,8 +35,9 @@ pub use homography::{
 pub use instance::{
     Globals, INSTANCE_WORDS, Instance, KIND_BACKDROP_BLUR, KIND_DASHED, KIND_EFFECT, KIND_GLYPH,
     KIND_GRADIENT, KIND_IMAGE, KIND_INSET, KIND_LAYER, KIND_LAYER_END, KIND_RADIAL, KIND_RECT,
-    KIND_SEGMENT, KIND_SHADOW, KIND_TRIANGLE, Kind, LAYER_FADE_STOPS_PARAM, NO_CLIP, OpacityFields, STOP_FADE_BIAS,
-    effect_mark, pack_clip_radii, pack_fade, pack_u64_f32, unpack_clip_radii,
+    KIND_SEGMENT, KIND_SHADOW, KIND_TRIANGLE, Kind, LAYER_FADE_STOPS_PARAM, NO_CLIP, OpacityFields, PILL_END_MASK,
+    PILL_END_TAG, STOP_FADE_BIAS, effect_mark, is_pill_end, pack_clip_radii, pack_fade, pack_u64_f32,
+    pill_end_radius, unpack_clip_radii,
     unpack_fade, unpack_u64_f32, word,
 };
 pub use layer::{ClipCurve, LayerSpec, MAX_LAYER_BLUR_SIGMA, layer_blur_sigma};

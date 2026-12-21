@@ -634,7 +634,7 @@ impl RuntimeCore {
                         let radius = (radius.max(0.0) * self.paint.inh_mod_of(&self.paint.inh_scratch[p]).scale * s)
                             .min(mw.min(mh) * 0.5);
                         if ancestor.vis_flags.continuous_corners() && radius > 0.0 {
-                            -radius
+                            helpers::continuous_radius(radius, ancestor.vis.pill_end, mw, mh)
                         } else {
                             radius
                         }

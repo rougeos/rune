@@ -10,8 +10,8 @@ use rune_core::{Blend, BlendMode, Color};
 mod pack;
 
 pub use pack::{
-    STOP_FADE_BIAS, pack_clip_radii, pack_fade, pack_u64_f32, unpack_clip_radii, unpack_fade,
-    unpack_u64_f32,
+    PILL_END_MASK, PILL_END_TAG, STOP_FADE_BIAS, is_pill_end, pack_clip_radii, pack_fade,
+    pack_u64_f32, pill_end_radius, unpack_clip_radii, unpack_fade, unpack_u64_f32,
 };
 
 use crate::layer::{ClipCurve, LayerSpec, encode_signed_clip_radius, layer_blur_sigma};

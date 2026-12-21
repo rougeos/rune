@@ -339,6 +339,7 @@ fn same_visual_rare_semantic(a: &crate::el::VisualRare, b: &crate::el::VisualRar
         rotate_x,
         perspective,
         slant,
+        pill_end,
         affine,
         transform_3d,
         mask,
@@ -491,6 +492,7 @@ fn same_visual_rare_semantic(a: &crate::el::VisualRare, b: &crate::el::VisualRar
         && f32_eq(a.rotate_x, *rotate_x)
         && f32_eq(a.perspective, *perspective)
         && f32_eq(a.slant, *slant)
+        && a.pill_end.to_bits() == pill_end.to_bits()
         && opt_box_eq(&a.affine, affine)
         && opt_box_eq(&a.transform_3d, transform_3d)
         && opt_box_eq(&a.mask, mask)

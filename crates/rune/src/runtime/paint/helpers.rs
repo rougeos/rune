@@ -482,6 +482,14 @@ pub(in crate::runtime) fn inside_rounded(rect: [f32; 4], mask: [f32; 4], radii: 
     })
 }
 
+/// The signed radius a continuous corner of radius `v` (device px, positive) draws with on a box
+/// `w` by `h`: negated, or the smoothed pill end's tagged radius (`El::pill_end`, `pill_end` not
+/// zero) when the corner is a pill's. Not final (a design round's carrier).
+#[inline]
+pub(in crate::runtime) fn continuous_radius(v: f32, pill_end: f32, w: f32, h: f32) -> f32 {
+    if pill_end != 0.0 && v > 0.0 && v >= 0.5 * w.min(h) { pill_end } else { -v }
+}
+
 /// `rect` (x, y, w, h) magnified `k` times from `r_origin` to `origin`.
 pub(in crate::runtime) fn scale_about(rect: [f32; 4], origin: [f32; 2], r_origin: [f32; 2], k: f32) -> [f32; 4] {
     [origin[0] + (rect[0] - r_origin[0]) * k, origin[1] + (rect[1] - r_origin[1]) * k, rect[2] * k, rect[3] * k]
