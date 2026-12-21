@@ -200,6 +200,9 @@ impl PaintBuildLayersCoreExt for RuntimeCore {
         active_cache: &mut Option<ActiveCache>,
         glyph_count: &mut usize,
     ) {
+        if !self.paint.open_bands.is_empty() {
+            self.close_clip_bands(to_parent);
+        }
         if layers.is_empty()
             && !self.paint.is_snapshot()
             && self.paint.open_sfb_exempt.is_empty()

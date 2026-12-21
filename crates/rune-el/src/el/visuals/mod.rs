@@ -94,6 +94,16 @@ fn normalize_gradient_stops(geometry: GradientGeometry, raw: &[(f32, Color)]) ->
     Some(RadialGradient { geometry, stops: stops.into_boxed_slice() })
 }
 
+/// The part of the other axis one side of a soft clip applies to ([`El::clip_band`](crate::El::clip_band)):
+/// `length` points measured from that axis's start (the top for the left and right sides, the
+/// left for the top and bottom ones), or from its end when `from_end`. Elsewhere along that side
+/// the element clips hard at its box, with no fade and no inset.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ClipBand {
+    pub from_end: bool,
+    pub length: f32,
+}
+
 /// A linear-gradient alpha mask over an element and its subtree (`El::mask_linear`,
 /// `El::mask_fade_x`, `El::mask_fade_y`).
 #[derive(Clone, Debug, PartialEq)]

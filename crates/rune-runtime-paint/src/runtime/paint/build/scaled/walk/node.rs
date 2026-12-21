@@ -399,7 +399,7 @@ impl PaintBuildScaledWalkNodeCoreExt for RuntimeCore {
         }
         if let Some(ts) = text_start
             && self.tree.node(i).input.is_none()
-            && self.tree.node(i).text().is_some_and(|spec| spec.truncate_fade || spec.cold.live.is_some())
+            && self.tree.node(i).text().is_some_and(|spec| spec.truncate_fade || spec.cold.live.is_some() || self.tree.node(i).vis.clip.is_some())
         {
             super::cold::clip_isolated_text_instances_cold(self, (i, ts), (r, r_exact), sc, clip, fade, fade_origin);
         }

@@ -216,6 +216,13 @@ impl Node {
             let ins = geom.inset(self);
             self.text().is_some_and(|t| t.truncate || t.truncate_fade) && self.run_layout.is_none()
                 && self.text_layout().is_some_and(|l| l.view().full_width() > (geom.w(self) - ins[0] - ins[2]).max(0.0) * scale + 0.5)
+        } || {
+            // A clamp shown by a fade (`El::max_lines_fade`) keeps every line in its layout.
+            self.text().is_some_and(|t| t.truncate_fade && t.max_lines > 0) && self.text_layout().is_some_and(|l| match l {
+                TextLayout::Single(l) => l.len() > self.text().map_or(0, |t| t.max_lines as usize),
+                TextLayout::Custom(c) => c.measured.lines.len() > self.text().map_or(0, |t| t.max_lines as usize),
+                _ => false,
+            })
         }
     }
 }

@@ -606,6 +606,11 @@ fn clamp_middle_even(
     full: &BrokenParagraph,
     probe_end: usize,
 ) -> Option<(Rc<BrokenParagraph>, Elision)> {
+    // A fading clamp (`El::max_lines_fade`) keeps its full layout and fades its last kept line
+    // where it is drawn, in place of the ellipsis.
+    if spec.truncate_fade {
+        return None;
+    }
     let lines = spec.max_lines as usize;
     let mt = spec_middle_options(spec);
     let ellipsis = mt.as_ref().map_or(Elision::ELLIPSIS, crate::text::MiddleTruncateOptions::ellipsis_str);

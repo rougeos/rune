@@ -169,6 +169,12 @@ pub struct VisualRareExtra {
     pub blur_motion: Option<Box<Anim>>,
     /// Per-corner clip radii override (`[tl, tr, br, bl]`, in points).
     #[doc(hidden)] pub clip_corners: Option<[f32; 4]>,
+    /// How far the soft clip's edges sit in from the box, left, top, right, bottom, in points
+    /// (`El::clip_inset`): the clip and the fade ending at it move in, clear between.
+    #[doc(hidden)] pub clip_inset: Option<[f32; 4]>,
+    /// Per side (left, top, right, bottom), the part of the other axis that side's fade and
+    /// inset apply to (`El::clip_band`); elsewhere that side clips hard at the box.
+    #[doc(hidden)] pub clip_bands: Option<[Option<crate::el::ClipBand>; 4]>,
     /// Round holes through this element and its subtree (`El::cutout_circle`,
     /// `El::cutout_circles`): centre x and y from the element's top-left, and the radii clear
     /// within and whole from, in points.
@@ -455,7 +461,7 @@ impl VisualRareExtra {
         let Self {
             #[cfg(feature = "media")] surface,
             surface_place, border_bottom, border_linear, border_dash, border_dash_phase,
-            blur_motion, clip_corners, cutouts, icon_stroke_scale, icon_anim_rate, icon_playback,
+            blur_motion, clip_corners, clip_inset, clip_bands, cutouts, icon_stroke_scale, icon_anim_rate, icon_playback,
             offset_motion, outline, shape, shape_builder, grid, grid_caret_color, grid_color, dot_cycle,
             pixels, pixels_fit, pixels_wrap, pixels_tint, web_image, image_filter, image_menu,
             effect, shader, backdrop_blur, backdrop_color_matrix, hover_within, group_fill,
@@ -476,6 +482,7 @@ impl VisualRareExtra {
         let surface_ok = true;
         let ok = surface_ok
             && (*clip_corners).is_none_or(|cs| cs.iter().all(|c| c.is_finite() && *c >= 0.0))
+            && clip_inset.is_none() && clip_bands.is_none()
             && *surface_place == crate::SurfacePlace::CENTRED && border_bottom.is_none()
             && border_linear.is_none() && border_dash.is_none() && *border_dash_phase == 0.0
             && blur_motion.is_none() && cutouts.is_empty() && *icon_stroke_scale == 1.0
@@ -685,6 +692,8 @@ impl Empty for VisualRareExtra {
         border_dash_phase: 0.0,
         blur_motion: None,
         clip_corners: None,
+        clip_inset: None,
+        clip_bands: None,
         cutouts: Vec::new(),
         icon_stroke_scale: 1.0,
         icon_anim_rate: crate::AnimRate::ICON_DEFAULT,

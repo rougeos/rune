@@ -385,6 +385,34 @@ impl El {
         self
     }
 
+    /// [`El::max_lines`] that shows the cut by a fade in place of an ellipsis: wrapped text that
+    /// stops after `lines` lines and, when more would follow, fades out over the last 1.5 em of
+    /// the last line it shows (at the line's end: its left for a right-to-left line). The lines
+    /// past it stay in the layout and are clipped away below the box, so copying, the
+    /// accessibility text and [`El::help_when_truncated`] keep and see the whole string. A text
+    /// that fits in `lines` lines is drawn whole. 0 shows every line. A [`text_input`] ignores it.
+    pub fn max_lines_fade(self, lines: usize) -> Self {
+        self.max_lines_fade_width(lines, TRUNCATE_FADE_EM)
+    }
+
+    /// [`El::max_lines_fade`] with a fade `em` ems wide.
+    pub fn max_lines_fade_width(mut self, lines: usize, em: f32) -> Self {
+        if self.cold.input.is_some() {
+            return self;
+        }
+        if let Some(t) = &mut self.text {
+            t.wrap = true;
+            t.max_lines = lines.min(u32::MAX as usize) as u32;
+            t.truncate = false;
+            t.truncate_fade = lines > 0;
+            let em = em.max(0.0);
+            if t.cold.fade_em != em {
+                t.cold.fade_em = em;
+            }
+        }
+        self
+    }
+
     fn with_static_elide(mut self, elide: Elide, f: impl FnOnce(&mut TextSpec)) -> Self {
         if self.cold.input.is_none()
             && let Some(t) = &mut self.text

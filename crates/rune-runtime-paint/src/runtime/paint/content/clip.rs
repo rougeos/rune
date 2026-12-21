@@ -103,7 +103,12 @@ impl PaintContentClipCoreExt for RuntimeCore {
             TextLayout::Custom(c) => c.measured.lines.len(),
             _ => 0,
         };
-        let overflows_y = if laid_out_h <= 0.0 {
+        // A clamp shown by a fade (`El::max_lines_fade`) keeps every line in its layout: the box
+        // holds the first `max_lines`, and the rest is clipped away below it.
+        let clamp_cut = spec.truncate_fade && spec.max_lines > 0 && line_count > spec.max_lines as usize;
+        let overflows_y = if clamp_cut {
+            true
+        } else if laid_out_h <= 0.0 {
             text_height(spec, laid.view(), s) > 0.0
         } else if is_live && line_count > 1 {
             let content_h = text_height(spec, laid.view(), s);
@@ -119,6 +124,62 @@ impl PaintContentClipCoreExt for RuntimeCore {
         let (by0, by1) = if overflows_y { (y0, y1) } else { (clip[1], clip[3]) };
         let bounds = [bx0, by0, bx1, by1];
         Some((intersect(clip, bounds), bounds, x_cut.is_some()))
+    }
+
+    /// For a text clamped by a fade (`El::max_lines_fade`) that has more lines than it shows: the
+    /// last line it shows, as its top and bottom (device px), where that line ends (its right, or
+    /// its left for a right-to-left line), and whether it reads right to left.
+    fn clamp_fade_line(&self, i: usize, (r, r_exact): ([f32; 4], [f32; 4]), sc: f32) -> Option<([f32; 2], f32, bool)> {
+        let s = self.env.scale;
+        let n = self.tree.node(i);
+        let (Some(spec), Some(laid)) = (&n.text(), n.text_layout()) else { return None };
+        if !spec.truncate_fade || spec.max_lines == 0 || n.input.is_some() { return None; }
+        let last = spec.max_lines as usize - 1;
+        let ins = self.tree.tables.node_inset(n).map(|v| v * sc * s);
+        let (x0, x1, y0, y1) = (r[0] + ins[0], r[2] - ins[2], r[1] + ins[1], r[3] - ins[3]);
+        let _ = r_exact;
+        match laid {
+            TextLayout::Single(l) => {
+                if l.len() <= spec.max_lines as usize { return None; }
+                let line = l.get(last)?;
+                let m = line.metrics();
+                let flow = TextFlow::Single(l);
+                let w = text_width(l.full_width() * sc);
+                let ox = text_x_flow(spec, x0, x1, w, flow, sc);
+                let oy = text_y(spec, y0, y1, text_height(spec, flow, s) * sc);
+                let start = ox + (m.inline_min_coord + m.indent) * sc;
+                let rtl = l.is_rtl();
+                let end = if rtl { start } else { start + m.advance * sc };
+                Some(([oy + m.block_min_coord * sc, oy + m.block_max_coord * sc], end, rtl))
+            }
+            TextLayout::Custom(c) => {
+                let lines = &c.measured.lines;
+                if lines.len() <= spec.max_lines as usize { return None; }
+                let line = lines.get(last)?;
+                let k = s * sc;
+                let flow = laid.view();
+                let ox = text_x_flow(spec, x0, x1, text_width(flow.full_width() * sc), flow, sc);
+                let oy = text_y(spec, y0, y1, text_height(spec, flow, s) * sc);
+                // The line's end is where its last cluster in reading order sits: its right in a
+                // left-to-right line, its left in a right-to-left one (a Hebrew title in a
+                // left-to-right element is one: its own paragraph's direction).
+                let first = line.clusters.iter().min_by_key(|c| c.bytes.start);
+                let lastc = line.clusters.iter().max_by_key(|c| c.bytes.start);
+                let rtl = match (first, lastc) {
+                    (Some(a), Some(b)) if a.bytes.start != b.bytes.start => b.x.start < a.x.start,
+                    _ => flow.flow() == crate::el::Flow::Rtl,
+                };
+                let end = if line.clusters.is_empty() {
+                    if rtl { x1 - line.advance * k } else { ox + line.advance * k }
+                } else if rtl {
+                    ox + line.clusters.iter().map(|c| c.x.start).fold(f32::INFINITY, f32::min) * k
+                } else {
+                    ox + line.clusters.iter().map(|c| c.x.end).fold(f32::NEG_INFINITY, f32::max) * k
+                };
+                Some(([oy + line.top * k, oy + (line.top + line.height) * k], end, rtl))
+            }
+            _ => None,
+        }
     }
 
     /// Conservative device-pixel bounds covering all ink a text leaf clipped to `tc` can paint.
@@ -254,13 +315,134 @@ impl PaintContentClipCoreExt for RuntimeCore {
         fade_origin: [f32; 4],
     ) {
         let Some(text_start) = text_start else { return };
+        self.clip_cut_text_instances(i, text_start, (r, r_exact), sc, clip, fade, fade_origin);
+        self.clip_text_by_own_soft_clip(i, text_start, r, sc);
+    }
+
+    /// A text leaf's own soft clip (`El::clip_fade` and its inset and bands set on the text
+    /// itself): a soft clip clips an element's children, and a text's children are its glyphs,
+    /// decorations and inline pieces, so they take it here, after the cut's own clip and fade.
+    fn clip_text_by_own_soft_clip(&mut self, i: usize, text_start: usize, r: [f32; 4], sc: f32) {
+        let n = self.tree.node(i);
+        let Some(f) = n.vis.clip else { return };
+        let cold = n.vis.cold.get();
+        let inset = cold.and_then(|vc| vc.clip_inset);
+        if (f == [0.0; 4] && inset.is_none()) || !self.clip_fade_active(i) { return; }
+        let bands = cold.and_then(|vc| vc.clip_bands).unwrap_or([None; 4]);
+        let axes = n.clip_axes().unwrap_or(crate::el::ClipAxes::Both);
+        let k = sc * self.env.scale;
+        let sides = axes.mask_fade([1.0; 4]);
+        let own_rect = self.clip_inset_rect(i, r, k);
+        let own = axes.mask_fade(f.map(|w| w * k));
+        let band_px: [Option<[f32; 2]>; 4] = std::array::from_fn(|side| {
+            let b = bands[side]?;
+            let (a0, a1) = if side % 2 == 0 { (r[1], r[3]) } else { (r[0], r[2]) };
+            let len = (b.length * k).min(a1 - a0).max(0.0);
+            Some(if b.from_end { [a1 - len, a1] } else { [a0, a0 + len] })
+        });
+        let mut memo: Option<([f32; 4], [u32; 4], u8, [f32; 4], [u32; 4])> = None;
+        for inst in &mut self.instances[text_start..] {
+            // Which sides take the soft edge for this piece: outside a side's band it clips hard
+            // at the box.
+            let mut inside = 0u8;
+            for side in 0..4 {
+                let in_band = band_px[side].is_none_or(|[lo, hi]| {
+                    let c = if side % 2 == 0 { inst.rect[1] + inst.rect[3] * 0.5 } else { inst.rect[0] + inst.rect[2] * 0.5 };
+                    (lo..=hi).contains(&c)
+                });
+                if in_band { inside |= 1 << side; }
+            }
+            if let Some((c, fd, m, nc, nf)) = memo && c == inst.clip && fd == inst.fade && m == inside {
+                inst.clip = nc;
+                inst.fade = nf;
+                continue;
+            }
+            let (c0, f0) = (inst.clip, inst.fade);
+            let (mut w, off) = crate::render::unpack_fade(f0);
+            let mut o = [0.0; 4];
+            for e in 0..4 {
+                if (f0[2] >> (e * 8)) & 0x80 != 0 { w[e] += crate::render::STOP_FADE_BIAS; }
+                let ext = crate::runtime::paint::soft_edges::fade_extent(w[e]);
+                o[e] = if e < 2 { c0[e] - off[e] * ext } else { c0[e] + off[e] * ext };
+            }
+            let (mut rect, mut mine) = (own_rect, own);
+            for side in 0..4 {
+                if inside & (1 << side) == 0 {
+                    rect[side] = r[side];
+                    mine[side] = 0.0;
+                }
+            }
+            let mut nc = c0;
+            for side in 0..4 {
+                if sides[side] == 0.0 { continue; }
+                nc[side] = if side < 2 { nc[side].max(rect[side]) } else { nc[side].min(rect[side]) };
+            }
+            inherit_fade(&mut w, &mut o, nc, rect, mine);
+            let mut nf = crate::render::pack_fade(w, o, nc);
+            nf[3] = f0[3];
+            memo = Some((c0, f0, inside, nc, nf));
+            inst.clip = nc;
+            inst.fade = nf;
+        }
+    }
+
+    /// The clip and fade of a text that is cut (`El::truncate_fade`, a fading clamp, or live
+    /// text running past its box), on every piece the text leaf drew.
+    #[allow(clippy::too_many_arguments)]
+    fn clip_cut_text_instances(
+        &mut self,
+        i: usize,
+        text_start: usize,
+        (r, r_exact): ([f32; 4], [f32; 4]),
+        sc: f32,
+        clip: [f32; 4],
+        fade: [f32; 4],
+        fade_origin: [f32; 4],
+    ) {
         let s = self.env.scale;
         if let Some((text_clip, bounds, overflows)) = self.text_clip(i, (r, r_exact), sc, clip)
             && let Some(spec) = &self.tree.node(i).text()
         {
             let mut widths = fade;
             let mut origins = fade_origin;
-            if spec.truncate_fade && overflows {
+            if let Some((band, end_layout, rtl)) = self.clamp_fade_line(i, (r, r_exact), sc) {
+                // The last line kept by a fading clamp fades over its own end; the lines above it
+                // are whole. Each glyph is on that line or not by its centre. The end is where the
+                // line's drawn pieces stop on its side (its alignment and indent included), the
+                // layout's own end when it drew none.
+                let on_line = |inst: &&crate::render::Instance| (band[0]..=band[1]).contains(&(inst.rect[1] + inst.rect[3] * 0.5));
+                let drawn = self.instances[text_start..].iter().filter(on_line);
+                let end = if rtl {
+                    drawn.map(|inst| inst.rect[0]).fold(f32::INFINITY, f32::min)
+                } else {
+                    drawn.map(|inst| inst.rect[0] + inst.rect[2]).fold(f32::NEG_INFINITY, f32::max)
+                };
+                let end = if end.is_finite() { end } else { end_layout };
+                let width = (spec.style.size * spec.cold.fade_em * sc * s).clamp(0.0, 65504.0);
+                let base = crate::render::pack_fade(widths, origins, text_clip);
+                let (mut lw, mut lo) = (widths, origins);
+                let (last_clip, own) = if rtl {
+                    ([text_clip[0].max(end), text_clip[1], text_clip[2], text_clip[3]], [width, 0.0, 0.0, 0.0])
+                } else {
+                    ([text_clip[0], text_clip[1], text_clip[2].min(end), text_clip[3]], [0.0, 0.0, width, 0.0])
+                };
+                let last_bounds = if rtl { [end, bounds[1], bounds[2], bounds[3]] } else { [bounds[0], bounds[1], end, bounds[3]] };
+                inherit_fade(&mut lw, &mut lo, last_clip, last_bounds, own);
+                let last = crate::render::pack_fade(lw, lo, last_clip);
+                for instance in &mut self.instances[text_start..] {
+                    let cy = instance.rect[1] + instance.rect[3] * 0.5;
+                    if (band[0]..=band[1]).contains(&cy) {
+                        instance.clip = last_clip;
+                        instance.fade = last;
+                    } else {
+                        instance.clip = text_clip;
+                        instance.fade = base;
+                    }
+                }
+                return;
+            }
+            // One line cut short (a clamp's own fade is above, and only when lines were cut).
+            if spec.truncate_fade && spec.max_lines == 0 && overflows {
                 let width = (spec.style.size * spec.cold.fade_em * sc * s).min((bounds[2] - bounds[0]).max(0.0)).clamp(0.0, 65504.0);
                 // The fade is where the text is cut: the end of its own paragraph, which runs out
                 // past the box on that side. An Arabic title in a left-to-right row fades on the
@@ -289,6 +471,9 @@ impl PaintContentClipCoreExt for RuntimeCore {
     fn single_line_clear_of_rounded(&self, i: usize, arg0: ([f32; 4], [f32; 4]), sc: f32, clip: [f32; 4], arg1: ([f32; 4], [f32; 4])) -> bool;
     fn text_truncate_fade_mixed(&self, i: usize, arg0: ([f32; 4], [f32; 4]), sc: f32, clip: [f32; 4], fade: [f32; 4], fade_origin: [f32; 4]) -> bool;
     fn clip_text_instances(&mut self, i: usize, text_start: Option<usize>, arg0: ([f32; 4], [f32; 4]), sc: f32, clip: [f32; 4], fade: [f32; 4], fade_origin: [f32; 4]);
+    fn clamp_fade_line(&self, i: usize, arg0: ([f32; 4], [f32; 4]), sc: f32) -> Option<([f32; 2], f32, bool)>;
+    fn clip_text_by_own_soft_clip(&mut self, i: usize, text_start: usize, r: [f32; 4], sc: f32);
+    fn clip_cut_text_instances(&mut self, i: usize, text_start: usize, arg0: ([f32; 4], [f32; 4]), sc: f32, clip: [f32; 4], fade: [f32; 4], fade_origin: [f32; 4]);
 }
 
 /// Line index range `lo..hi` in `layout` visited by `glyphs_in_band_cached` for `band`.

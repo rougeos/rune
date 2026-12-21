@@ -89,6 +89,8 @@ use super::*;
     #[doc(hidden)] pub layer_scroll_fade_blurs: Vec<crate::render::LayerScrollFadeBlurDraw>, #[doc(hidden)] pub layer_drop_shadows: Vec<crate::render::LayerDropShadowDraw>, #[doc(hidden)] pub backdrop_filters: Vec<crate::render::BackdropFilterDraw>, #[doc(hidden)] pub presence_blur_cohort: Vec<crate::render::BlurCohortSlot>, #[doc(hidden)] pub effect_backdrops: Vec<crate::render::EffectBackdropDraw>,
     /// Open nested sticky subtrees inside an active scroll-fade-blur layer: `(sticky_node, draw_idx, inst_start, edge_mask)`.
     #[doc(hidden)] pub open_sfb_exempt: Vec<(usize, usize, u32, u8)>,
+    /// Nodes whose soft-clip bands wait for the walk to leave their subtrees (`El::clip_band`).
+    #[doc(hidden)] pub open_bands: Vec<super::clip_band::OpenBand>,
     /// A drawn animated SVG icon is advancing right now: keep drawing frames.
     #[doc(hidden)] pub animated_icons: bool,
     /// A painted animated SVG icon is active (moving or waiting on a flat hold), even while the
@@ -367,6 +369,7 @@ impl PaintState {
             layer_motion_blurs: Vec::new(),
             layer_scroll_fade_blurs: Vec::new(), layer_drop_shadows: Vec::new(), backdrop_filters: Vec::new(), presence_blur_cohort: Vec::new(), effect_backdrops: Vec::new(),
             open_sfb_exempt: Vec::new(),
+            open_bands: Vec::new(),
             animated_icons: false,
             animated_icons_shown: false,
             node_animated_icon: false,
