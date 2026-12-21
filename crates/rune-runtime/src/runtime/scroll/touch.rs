@@ -417,10 +417,14 @@ impl TouchScroll {
     entry_with(displacement, velocity, crate::scroll_physics::scroll_physics().rebound_carry)
 }
 
-/// [`rebound_entry`] for fingers that lift past an edge: the fraction of their speed carried is
-/// [`crate::scroll_physics::ScrollPhysics::lift_carry`].
+/// [`rebound_entry`] for fingers that lift past an edge: while they still pull away from the
+/// content, the fraction of their speed carried is
+/// [`crate::scroll_physics::ScrollPhysics::lift_carry`]; moving back towards it, `rebound_carry`
+/// as before.
 fn lift_entry(displacement: f64, velocity: f32) -> f32 {
-    entry_with(displacement, velocity, crate::scroll_physics::scroll_physics().lift_carry)
+    let p = crate::scroll_physics::scroll_physics();
+    let outwards = f64::from(velocity) * displacement > 0.0;
+    entry_with(displacement, velocity, if outwards { p.lift_carry } else { p.rebound_carry })
 }
 
 fn entry_with(displacement: f64, velocity: f32, carry: f32) -> f32 {
@@ -434,9 +438,9 @@ fn entry_with(displacement: f64, velocity: f32, carry: f32) -> f32 {
 /// a pan locked to one axis ([`TouchEffect::Fling`]), a free pan's axes
 /// (`runtime/scroll/free_pan.rs`) and a return a touch caught and let go
 /// (`trackpad_release_catch`). In range, the velocity itself. Past an edge, under a shaped
-/// return, the return's start ([`lift_entry`], which carries `lift_carry` of the speed); and
-/// when the fingers lift while moving back towards the content, the speed that carries the
-/// content on into it ([`through_entry`]), when that is faster.
+/// return, the return's start ([`lift_entry`], which carries `lift_carry` of a speed away from
+/// the content); and when the fingers lift while moving back towards the content, the speed that
+/// carries the content on into it ([`through_entry`]), when that is faster.
 #[doc(hidden)] pub fn lift_speed(offset: f64, max: f64, velocity: f32, len: f64) -> f32 {
     let edge = offset.clamp(0.0, max);
     if offset == edge || !crate::scroll_physics::scroll_physics().shaped_entry() {
