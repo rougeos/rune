@@ -267,6 +267,29 @@ pub(super) fn learn(word: &str) {
     backend().learn(word);
 }
 
+/// Whether each of `words` is accepted by the dictionaries of `language` that are already
+/// loaded, learned words included; `None` when none is loaded or when the state or a dictionary
+/// is busy. It never loads or parses a dictionary and never waits for a lock, so a caller on an
+/// interface thread does not stall. `language` is a tag as the dictionaries carry them (`en-US`)
+/// or a bare language (`en`), which matches every loaded regional one.
+#[cfg_attr(not(all(target_os = "linux", feature = "hunspell")), allow(dead_code))]
+pub(super) fn accepted_in(language: &str, words: &[&str]) -> Option<Vec<bool>> {
+    let dicts: Vec<_> = {
+        let state = backend().state.try_lock().ok()?;
+        state
+            .dicts
+            .iter()
+            .filter(|d| d.tag == language || d.tag.split('-').next() == Some(language))
+            .map(|d| Arc::clone(&d.dict))
+            .collect()
+    };
+    if dicts.is_empty() {
+        return None;
+    }
+    let guards = dicts.iter().map(|d| d.try_read().ok()).collect::<Option<Vec<_>>>()?;
+    Some(words.iter().map(|w| guards.iter().any(|g| g.check(w))).collect())
+}
+
 #[cfg_attr(not(all(target_os = "linux", feature = "hunspell")), allow(dead_code))]
 pub(super) fn available() -> Vec<String> {
     backend().available()
