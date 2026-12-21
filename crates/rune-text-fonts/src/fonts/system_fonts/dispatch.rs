@@ -187,6 +187,9 @@ impl FontState {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn ensure_async_enabled(&mut self) -> bool {
+        if super::fallback_fonts_before_drawing() {
+            return false;
+        }
         if !self.fallbacks.async_load.is_enabled() {
             let Some(waker) = crate::fonts::face_weights::boot_async_fallback_waker() else {
                 return false;

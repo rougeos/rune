@@ -70,7 +70,7 @@ mod platform {
 }
 pub use dirs::system_font_files;
 pub use installed::{InstalledFamily, family_coverage, family_maps, installed_families};
-pub use switch::{set_system_fonts, system_fonts_enabled};
+pub use switch::{fallback_fonts_before_drawing, set_fallback_fonts_before_drawing, set_system_fonts, system_fonts_enabled};
 
 use family_names::{css_or_named, slot_resolves};
 pub use family_names::{

@@ -365,6 +365,9 @@ impl<S: 'static> App<S> {
                 None
             }
         };
+        if self.fallback_fonts_before_drawing {
+            rune_text::set_fallback_fonts_before_drawing(true);
+        }
         // Windows' word dictionaries start loading now, on their own thread (`rune_text::segmenter`).
         #[cfg(target_os = "windows")]
         rune_text::segmenter::install();
