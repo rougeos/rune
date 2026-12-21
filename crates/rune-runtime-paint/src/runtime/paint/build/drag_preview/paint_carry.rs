@@ -71,6 +71,7 @@ struct SavedFast {
     motion_quads_len: usize,
     saved_effect_backdrops: Option<Vec<crate::render::EffectBackdropDraw>>,
     open_sfb_exempt: Vec<(usize, usize, u32, u8)>,
+    open_bands: Vec<crate::runtime::paint::clip_band::OpenBand>,
     shader_clocks_active: bool,
     icon_aprons_len: usize,
     scale_frame: Option<AnotherFrame>,
@@ -216,6 +217,7 @@ impl Drop for PaintCarry<'_> {
         #[cfg(any(feature = "devtools", all(debug_assertions, feature = "json"), any(test, feature = "test-helpers")))]
         { paint.pixel_probes = std::mem::take(&mut self.pixel_probes); }
         paint.open_sfb_exempt = std::mem::take(&mut self.open_sfb_exempt);
+        paint.open_bands = std::mem::take(&mut self.open_bands);
         if !self.keep_live_instances {
             self.core.motion.set_raw_loop_wake(self.raw_loop_wake);
         }
@@ -297,6 +299,7 @@ impl PaintBuildDragPreviewPaintCarryCoreExt for RuntimeCore {
             motion_quads_len: self.paint.spatial.rigid.motion_quads.len(),
             saved_effect_backdrops: (!keep_live_instances).then(|| std::mem::take(&mut self.paint.effect_backdrops)),
             open_sfb_exempt: std::mem::take(&mut self.paint.open_sfb_exempt),
+            open_bands: std::mem::take(&mut self.paint.open_bands),
             shader_clocks_active: self.paint.shader_clocks_active,
             icon_aprons_len: self.paint.icon_aprons.len(),
             scale_frame: self.paint.scale_frame,

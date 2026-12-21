@@ -71,7 +71,7 @@ impl VisualRareExtra {
         let Self {
             #[cfg(feature = "media")] surface,
             surface_place, border_bottom, border_linear, border_dash, border_dash_phase,
-            blur_motion, clip_corners, cutouts, icon_stroke_scale, icon_anim_rate, icon_playback,
+            blur_motion, clip_corners, clip_inset, clip_bands, cutouts, icon_stroke_scale, icon_anim_rate, icon_playback,
             offset_motion, outline, shape, shape_builder, grid, grid_caret_color, grid_color, dot_cycle, glyph_run,
             pixels, pixels_fit, pixels_wrap, pixels_tint, web_image, image_filter, image_menu,
             effect, shader, backdrop_blur, backdrop_color_matrix, hover_within, group_fill,
@@ -94,6 +94,7 @@ impl VisualRareExtra {
         let surface_ok = true;
         let ok = surface_ok
             && (*clip_corners).is_none_or(|cs| cs.iter().all(|c| c.is_finite() && *c >= 0.0))
+            && clip_inset.is_none() && clip_bands.is_none()
             && *surface_place == crate::SurfacePlace::CENTRED && border_bottom.is_none()
             && border_linear.is_none() && border_dash.is_none() && *border_dash_phase == 0.0
             && blur_motion.is_none() && cutouts.is_empty() && *icon_stroke_scale == 1.0
