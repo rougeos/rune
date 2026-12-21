@@ -27,18 +27,27 @@ enum FlingCurve {
     StopOnly,
 }
 
-/// Braking law for one axis of an elastic `Tx::fling` / `Tx::fling_with` coast.
+/// Braking law for one axis of an elastic coast: a `Tx::fling` / `Tx::fling_with` one, a free
+/// pan's (`runtime/scroll/free_pan.rs`), or a touch or trackpad pan's (`runtime/scroll/touch.rs`).
 #[derive(Clone, Copy)]
 #[doc(hidden)] pub enum CoastBrake {
+    /// The glide of the physics in effect, stopping in bounds at the caller's speed.
     Touch,
+    /// The same glide, stopping in bounds at `DEFAULT_END_COAST_VEL` whatever the caller asks
+    /// (trackpad fingers that lifted from a free pan, `ScrollState::coast_trackpad`).
+    Trackpad,
     Linear { decel: f32, shared_t_stop: Option<f64> },
 }
 
 impl CoastBrake {
     #[inline]
-    #[doc(hidden)] pub fn from_decel(decel: f32, shared_t_stop: Option<f64>) -> Self {
+    /// The brake of an elastic coast with constant deceleration `decel` (0: none) released by
+    /// trackpad fingers (`trackpad`) or not.
+    #[doc(hidden)] pub fn from_decel(decel: f32, shared_t_stop: Option<f64>, trackpad: bool) -> Self {
         if decel.is_finite() && decel > 0.0 {
             Self::Linear { decel, shared_t_stop }
+        } else if trackpad {
+            Self::Trackpad
         } else {
             Self::Touch
         }
@@ -123,7 +132,7 @@ fn step_coast_unbounded(pos: f64, v: f32, dt64: f64, brake: CoastBrake) -> (f64,
                 (pos + delta, nv)
             }
         }
-        CoastBrake::Touch => {
+        CoastBrake::Touch | CoastBrake::Trackpad => {
             let (step, after) = crate::scroll_physics::glide_step(v, dt64 as f32);
             (pos + step, after)
         }
@@ -138,7 +147,7 @@ fn wall_impact(pos: f64, target: f64, v: f32, dt64: f64, brake: CoastBrake) -> (
         return (0.0, v);
     }
     match brake {
-        CoastBrake::Touch => {
+        CoastBrake::Touch | CoastBrake::Trackpad => {
             let t_hit = crate::scroll_physics::glide_time_to(v, dist).map_or(dt64, f64::from).clamp(0.0, dt64);
             (t_hit, crate::scroll_physics::glide_speed_after(v, t_hit as f32))
         }
@@ -185,7 +194,7 @@ fn wall_impact(pos: f64, target: f64, v: f32, dt64: f64, brake: CoastBrake) -> (
     let start_edge = before.clamp(0.0, max);
     let mut v = if v0.is_finite() { v0 } else { 0.0 };
     let dt64 = if dt.is_finite() { f64::from(dt).max(0.0) } else { 0.0 };
-    let stop_vel = if stop_vel.is_finite() && stop_vel > 0.0 {
+    let stop_vel = if stop_vel.is_finite() && stop_vel > 0.0 && !matches!(brake, CoastBrake::Trackpad) {
         stop_vel
     } else {
         scroll_touch::DEFAULT_END_COAST_VEL
@@ -580,6 +589,7 @@ impl RuntimeCore {
                             st.halt();
                         }
                         st.coast_elastic[axis] = true;
+                        st.coast_trackpad[axis] = false;
                         st.coast_decel[axis] = if starts_coast { decel } else { 0.0 };
                         st.coast_keep_reduced[axis] = keep_reduced;
                         st.fling_snap[axis] = false;

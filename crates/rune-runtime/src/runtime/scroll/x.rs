@@ -407,6 +407,28 @@ impl RuntimeCore {
             && !ev.notch
             && !ev.momentum;
         if synth_trackpad {
+            // A two-way viewport that pans freely takes the whole gesture, on both axes, from
+            // the touch that starts it (`runtime/scroll/free_pan.rs`).
+            let fresh = matches!(self.scroll.wheel_lock.owner_of(gesture), None | Some(WheelOwner::Unpicked { .. }));
+            let free = self.free_pan_of(gesture).or_else(|| {
+                (fresh && (ev.phase == crate::GesturePhase::Began || dx != 0.0 || dy != 0.0))
+                    .then(|| self.free_pan_target(x, y, start))
+                    .flatten()
+            });
+            if let Some(id) = free {
+                if self.free_pan_of(gesture).is_none() {
+                    self.free_pan_end(true);
+                    self.free_pan_begin(gesture, id);
+                    self.scroll.wheel_lock.set_owner(gesture, WheelOwner::Horizontal(id));
+                }
+                if dx != 0.0 || dy != 0.0 {
+                    self.free_pan_delta(dx, dy);
+                }
+                if ev.phase == crate::GesturePhase::Ended {
+                    self.free_pan_end(ev.cancelled);
+                }
+                return;
+            }
             if ev.phase == crate::GesturePhase::Began && self.scroll.trackpad_state().is_pan_idle() {
                 self.trackpad_began(self.input_clock());
             }

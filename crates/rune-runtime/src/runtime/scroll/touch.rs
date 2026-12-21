@@ -419,6 +419,54 @@ impl TouchScroll {
     (f64::from(velocity * p.rebound_carry) - kick) as f32
 }
 
+/// The speed an axis that fingers let go at `offset` (against `[0.0, max]`, the stretch tending
+/// to `len`) while moving at `velocity` (offset per second) goes on with, for every view alike:
+/// a pan locked to one axis ([`TouchEffect::Fling`]), a free pan's axes
+/// (`runtime/scroll/free_pan.rs`) and a return a touch caught and let go
+/// (`trackpad_release_catch`). In range, the velocity itself. Past an edge, under a shaped
+/// return, the return's start ([`rebound_entry`]); and when the fingers lift while moving back
+/// towards the content, the speed that carries the content on into it ([`through_entry`]), when
+/// that is faster.
+#[doc(hidden)] pub fn lift_speed(offset: f64, max: f64, velocity: f32, len: f64) -> f32 {
+    let edge = offset.clamp(0.0, max);
+    if offset == edge || !crate::scroll_physics::scroll_physics().shaped_entry() {
+        return velocity;
+    }
+    let entry = rebound_entry(offset - edge, velocity);
+    through_entry(offset, edge, velocity, len, max).map_or(entry, |t| if t.abs() > entry.abs() { t } else { entry })
+}
+
+/// The speed a return from `off` (past `edge`) starts with when fingers lift while moving back
+/// towards the content at `v`, so that it crosses the edge at the speed a glide from where the
+/// fingers are (the stretch undone: `inv_rubber_band_in`) would have there, and glides on from
+/// it. `None` when `v` points away from the content, or when that glide would stop before the
+/// edge (the return is then the usual one).
+///
+/// The return is `x(t) = (x0 + b t) e^(-k t)` ([`rebound`], rate `k`), from `x0` past the edge;
+/// it crosses the edge at `t = |x0| / b` with speed `b e^(-k |x0| / b)`, which grows with `b`, so
+/// `b` is found by bisection between that speed and that speed plus `k |x0|`. Its starting speed
+/// is `b + k |x0|` towards the content.
+#[doc(hidden)] pub fn through_entry(off: f64, edge: f64, v: f32, len: f64, max: f64) -> Option<f32> {
+    let past = off - edge;
+    if past == 0.0 || f64::from(v) * past >= 0.0 {
+        return None;
+    }
+    let raw = inv_rubber_band_in(off, max, len);
+    let tau = crate::scroll_physics::glide_time_to(v, edge - raw)?;
+    let w = f64::from(crate::scroll_physics::glide_speed_after(v, tau).abs());
+    if w <= 0.0 {
+        return None;
+    }
+    let k = crate::scroll_physics::scroll_physics().rebound_rate;
+    let a = past.abs();
+    let (mut lo, mut hi) = (w, w + k * a);
+    for _ in 0..60 {
+        let b = 0.5 * (lo + hi);
+        if b * (-k * a / b).exp() < w { lo = b } else { hi = b }
+    }
+    Some((-past.signum() * (0.5 * (lo + hi) + k * a)) as f32)
+}
+
 impl RuntimeCore {
     /// Returns `Some(CaughtScroll)` when viewport `id` on axis `horizontal` is actively coasting
     /// (`|v| >= CATCH_MOMENTUM_VEL`) or overscrolled/rebounding past `[0.0, max]`.
@@ -604,6 +652,10 @@ impl RuntimeCore {
         if self.is_touch_viewport_hidden(id) {
             return None;
         }
+        // A two-way viewport panned freely (`runtime/scroll/free_pan.rs`) holds both axes.
+        if let Some(active) = self.free_pan_hold(id, horizontal, overflow) {
+            return Some(active);
+        }
         let effects = step(self.pointer.touch_scroll_mut(), TouchEvent::Tick { id, horizontal, overflow, dt });
         self.apply_touch(effects)
     }
@@ -683,12 +735,7 @@ impl RuntimeCore {
                     }
                     if let Some(st) = self.scroll.scrolls.get_mut(&id) {
                         let (off, max) = if horizontal { (st.x.offset, st.x.max) } else { (st.offset, st.max) };
-                        let edge = off.clamp(0.0, max);
-                        let offset_vel = if off != edge && crate::scroll_physics::scroll_physics().shaped_entry() {
-                            rebound_entry(off - edge, offset_vel)
-                        } else {
-                            offset_vel
-                        };
+                        let offset_vel = lift_speed(off, max, offset_vel, st.rubber_len[usize::from(!horizontal)]);
                         if horizontal { st.x.set_coast(offset_vel) } else { st.mode = st.mode.to_momentum(offset_vel) }
                     }
                 }

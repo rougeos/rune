@@ -266,6 +266,39 @@ impl VelocityTrack {
     /// Release speed under `release` (`ScrollPhysics::release`), with the same holds, floor and
     /// cap as [`Self::release_velocity`].
     #[doc(hidden)] pub fn release_for(&self, now: f64, release: crate::scroll_physics::Release) -> f32 {
+        let physics = crate::scroll_physics::scroll_physics();
+        let v = self.release_measured(now, release);
+        let min_gap = match release {
+            crate::scroll_physics::Release::Average { min_gap, .. } => min_gap,
+            crate::scroll_physics::Release::LeastSquares => 0.0,
+        };
+        if v != 0.0 && physics.min_lift_speed > 0.0 && self.last_speed(min_gap) < f64::from(physics.min_lift_speed) {
+            return 0.0;
+        }
+        v
+    }
+
+    /// The speed of the last movement recorded (points per second, unsigned): from the newest
+    /// sample back to the first one at least `min_gap` seconds older. Infinite when there is no
+    /// such sample, so that a lone movement is judged by the release speed alone.
+    fn last_speed(&self, min_gap: f64) -> f64 {
+        if self.len < 2 {
+            return f64::INFINITY;
+        }
+        let newest = self.back_idx(0);
+        let (t, x) = (self.t[newest], f64::from(self.x[newest]));
+        for k in 1..self.len as usize {
+            let i = self.back_idx(k);
+            let dt = t - self.t[i];
+            if dt >= min_gap.max(TIME_EPS) {
+                return (x - f64::from(self.x[i])).abs() / dt;
+            }
+        }
+        f64::INFINITY
+    }
+
+    /// The release speed `release` measures.
+    fn release_measured(&self, now: f64, release: crate::scroll_physics::Release) -> f32 {
         let crate::scroll_physics::Release::Average { weight, min_gap, reset } = release else {
             return self.release_velocity(now);
         };
@@ -449,6 +482,7 @@ impl RuntimeCore {
     }
 
     #[doc(hidden)] pub fn trackpad_ended(&mut self, now: f64) {
+        self.free_pan_end(false);
         if self.scroll.host_trackpad_momentum() {
             self.host_trackpad_ended(self.input_clock(), false, self.scroll.wheel_momentum());
             return;
@@ -458,6 +492,7 @@ impl RuntimeCore {
     }
 
     #[doc(hidden)] pub fn trackpad_lost(&mut self) {
+        self.free_pan_end(true);
         if self.scroll.host_trackpad_momentum() {
             self.host_trackpad_lost();
             return;
@@ -468,7 +503,7 @@ impl RuntimeCore {
 
     #[inline]
     #[doc(hidden)] pub fn has_active_trackpad_scroll(&self) -> bool {
-        self.scroll.trackpad_state().is_active() || self.pointer.touch_scroll().is_some()
+        self.scroll.trackpad_state().is_active() || self.pointer.touch_scroll().is_some() || self.free_pan_active()
     }
 
     /// Cancels an active trackpad pan, held catch, or coast/rebound (clamping overscroll).
@@ -743,6 +778,19 @@ impl RuntimeCore {
                 && !self.reduced_motion
                 && !self.settled
             {
+                // A return caught and let go without moving starts as a free pan's does when its
+                // fingers lift still (`scroll_touch::lift_speed`): from the stretch, with the
+                // shaped return's kick, not from rest.
+                if let Some(st) = self.scroll.scrolls.get_mut(&id) {
+                    let len = st.rubber_len[usize::from(!horizontal)];
+                    if horizontal {
+                        let v = scroll_touch::lift_speed(st.x.offset, st.x.max, 0.0, len);
+                        st.x.set_coast(v);
+                    } else {
+                        let v = scroll_touch::lift_speed(st.offset, st.max, 0.0, len);
+                        if v != 0.0 { st.mode = st.mode.to_momentum(v); }
+                    }
+                }
                 *self.pointer.touch_scroll_mut() = Some(scroll_touch::TouchScroll::Coasting { id, horizontal, touch_origin: false, curve: scroll_touch::StretchCurve::Touch });
             } else {
                 if let Some(st) = self.scroll.scrolls.get_mut(&id) {

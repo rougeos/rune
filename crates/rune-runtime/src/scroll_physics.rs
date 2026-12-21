@@ -35,6 +35,12 @@ pub struct ScrollPhysics {
     pub release: Release,
     /// The fastest a trackpad glide starts or reaches an end (points per second).
     pub max_glide_speed: f32,
+    /// A trackpad pan whose last movement before the fingers lift (its distance over the time
+    /// since the movement before, those under [`Release::Average`]'s `min_gap` apart counted
+    /// together) is slower than this starts no glide (points per second; 0: any speed glides).
+    /// macOS starts no momentum after a stroke that slows to a stop under the fingers, so a
+    /// native list stays where the fingers left it however fast the stroke was before.
+    pub min_lift_speed: f32,
     /// A trackpad gesture that moves mostly along an axis nothing under the pointer can scroll
     /// scrolls nothing, as in AppKit (its axis is locked to the dominant one), instead of
     /// scrolling the other axis by its smaller share.
@@ -99,6 +105,7 @@ impl ScrollPhysics {
         glide: Glide::Exponential,
         release: Release::LeastSquares,
         max_glide_speed: 8000.0,
+        min_lift_speed: 0.0,
         cross_axis_inert: false,
     };
 
@@ -117,6 +124,7 @@ impl ScrollPhysics {
         glide: Glide::Exponential,
         release: Release::LeastSquares,
         max_glide_speed: 8000.0,
+        min_lift_speed: 0.0,
         cross_axis_inert: true,
         system_momentum: false,
     };
@@ -124,7 +132,8 @@ impl ScrollPhysics {
     /// How a native macOS list (`NSScrollView`) draws a trackpad flick, a pull past an end and its
     /// return: a cubic glide (`k` 0.063) launched from an average of the finger's speed (newest
     /// movement weighted 0.8, movements under 2 ms apart counted with the next, a pause over
-    /// 0.2 s starting over), up to 20,000 points per second; a stretch of `c x / (1 + c x / H)`
+    /// 0.2 s starting over), up to 20,000 points per second, and none when the last movement
+    /// before the lift is under 100 points per second; a stretch of `c x / (1 + c x / H)`
     /// with `c` 0.075 and `H` the viewport's length; and the return of [`Self::APPKIT`]. The
     /// launch is the least certain part: it follows the documented average, not a recording of
     /// the drawn glide under a real trackpad.
@@ -139,6 +148,7 @@ impl ScrollPhysics {
         glide: Glide::Cubic { k: 0.063 },
         release: Release::Average { weight: 0.8, min_gap: 0.002, reset: 0.2 },
         max_glide_speed: 20000.0,
+        min_lift_speed: 100.0,
         cross_axis_inert: true,
     };
 

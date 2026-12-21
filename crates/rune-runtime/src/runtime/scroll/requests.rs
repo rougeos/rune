@@ -49,6 +49,8 @@ use crate::machine::{Attempt, Effects};
     #[doc(hidden)] pub wheel_lock: scroll_x::WheelLock,
     /// Phased trackpad pan and release-velocity state machine (`runtime/scroll/trackpad.rs`).
     trackpad: super::trackpad::State,
+    /// A trackpad gesture panning a two-way viewport on both axes (`El::free_pan`).
+    #[doc(hidden)] pub free_pan: Option<super::free_pan::FreePan>,
     /// Frame-paced edge auto-scroll of viewports under an active in-app drag (`runtime/scroll/drag_edge.rs`).
     #[doc(hidden)] pub drag_edge: super::drag_edge::DragEdgeScroll,
     /// Synthesize trackpad rubber-band and release coasting for hosts without OS momentum.
@@ -93,6 +95,7 @@ impl ScrollTables {
             requests: Default::default(),
             wheel_lock: Default::default(),
             trackpad: super::trackpad::State::Idle,
+            free_pan: None,
             drag_edge: Default::default(),
             trackpad_momentum: false,
             wheel_glide: true,
