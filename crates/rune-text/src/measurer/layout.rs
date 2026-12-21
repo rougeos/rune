@@ -150,13 +150,6 @@ impl CustomTextLayout {
         (top, bot)
     }
 
-    /// Alphabetic baseline in device px of the visual line holding `(at, side)`.
-    pub fn line_baseline(&self, at: usize, side: Affinity) -> Option<f32> {
-        let li = self.line_index_for_cursor(at, side)?;
-        let b = self.measured.lines[li].baseline * self.scale;
-        b.is_finite().then_some(b)
-    }
-
     /// Horizontal line span `(x0, x1)` in device px for the visual line holding `(at, side)`.
     pub fn line_x_bounds(&self, at: usize, side: Affinity) -> Option<(f32, f32)> {
         let li = self.line_index_for_cursor(at, side)?;

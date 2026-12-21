@@ -36,14 +36,12 @@ use super::*;
         x -= single_line_scroll(edit, text, &n.path, input, content, laid, redacted, false, s, (x1 - x0) / scale.max(1e-4)) * scale;
     }
     let width_pt = style.map_or(crate::CaretStyle::DEFAULT_WIDTH, |st| st.width);
-    let at = caret_index(e, content);
-    let bb = edit.single_line_caret_box(text, laid, input, redacted, at, e.affinity, width_pt * s);
-    let baseline = style.and_then(|st| st.baseline).and_then(|_| layout.line_baseline(at, e.affinity));
+    let bb = edit.single_line_caret_box(text, laid, input, redacted, caret_index(e, content), e.affinity, width_pt * s);
     let (cx, cy) = (x + bb.x0 * scale, y + bb.y0 * scale);
     let line_h = if bb.y1 > bb.y0 { bb.y1 - bb.y0 } else { spec.style.line_px() * s };
     let h = line_h * scale;
     let glide_x = gliding.then(|| pixel_snap::text_glide(r[0]));
-    let caret_rect = caret_pixel_rect(x, y, bb.x0, bb.y0, line_h, baseline, scale, s, glide_x, style);
+    let caret_rect = caret_pixel_rect(x, y, bb.x0, bb.y0, line_h, scale, s, glide_x, style);
     // The candidate window opens under the clause being converted, its left edge at the
     // clause's start, as it does in a native field; else at the caret.
     let area = if let Some((ta, tb)) = e.preedit_target() {
