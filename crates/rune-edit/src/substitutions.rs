@@ -623,7 +623,10 @@ impl TextEdit {
         let model = self.model_id();
         let restored = CORRECTIONS
             .lock()
-            .map(|c| c.restored.iter().any(|(m, s, w)| *m == model && *s == start && w == word))
+            .map(|c| {
+                c.restored.iter().any(|(m, s, w)| *m == model && *s == start && w == word)
+                    || c.last.as_ref().is_some_and(|l| l.model == model && l.start == start && l.typed == word)
+            })
             .unwrap_or(true);
         if restored {
             return None;
@@ -633,15 +636,16 @@ impl TextEdit {
     }
 
     fn note_spelling_correction(&self, start: usize, with: &str, typed: String) {
+        let last = LastCorrection {
+            model: self.model_id(),
+            start,
+            with: with.to_owned(),
+            typed,
+            caret: self.focus,
+            revision: self.content_revision(),
+        };
         if let Ok(mut c) = CORRECTIONS.lock() {
-            c.last = Some(LastCorrection {
-                model: self.model_id(),
-                start,
-                with: with.to_owned(),
-                typed,
-                caret: self.focus,
-                revision: self.content_revision(),
-            });
+            c.last = Some(last);
         }
     }
 
@@ -649,9 +653,18 @@ impl TextEdit {
     /// as its own undo step. `false` when the last key was not a correction of this field, or the
     /// caret or the text moved since.
     pub(crate) fn restore_spelling_correction(&mut self) -> bool {
-        let Ok(mut c) = CORRECTIONS.lock() else { return false };
-        let Some(last) = c.last.take() else { return false };
+        // The lock is held only to take the last correction out and, below, to remember a word:
+        // never across a call into a model, whose drop (another model's last copy) takes it too.
+        let Some(last) = CORRECTIONS.lock().ok().and_then(|mut c| c.last.take()) else { return false };
         let end = last.start + last.with.len();
+        // Undone since (Undo gave the typed word back): it is not corrected again there.
+        if last.model == self.model_id()
+            && self.text.get(last.start..end) != Some(last.with.as_str())
+            && self.text.get(last.start..last.start + last.typed.len()) == Some(last.typed.as_str())
+        {
+            remember_restored(last.model, last.start, last.typed);
+            return false;
+        }
         if last.model != self.model_id()
             || last.revision != self.content_revision()
             || self.anchor != last.caret
@@ -667,11 +680,27 @@ impl TextEdit {
         if !self.apply_substitution(last.start, end, &last.typed, caret_after) {
             return false;
         }
-        if c.restored.len() >= MAX_RESTORED {
-            c.restored.remove(0);
-        }
-        c.restored.push((last.model, last.start, last.typed));
+        remember_restored(last.model, last.start, last.typed);
         true
+    }
+}
+
+fn remember_restored(model: u64, start: usize, typed: String) {
+    let Ok(mut c) = CORRECTIONS.lock() else { return };
+    if c.restored.len() >= MAX_RESTORED {
+        c.restored.remove(0);
+    }
+    c.restored.push((model, start, typed));
+}
+
+/// Forgets what was remembered about a model's corrections (its last one and the words given
+/// back), when the model's last copy is dropped.
+pub(crate) fn forget_spelling_corrections(model: u64) {
+    if let Ok(mut c) = CORRECTIONS.lock() {
+        if c.last.as_ref().is_some_and(|l| l.model == model) {
+            c.last = None;
+        }
+        c.restored.retain(|(m, _, _)| *m != model);
     }
 }
 
