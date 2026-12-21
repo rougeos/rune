@@ -71,7 +71,7 @@ struct SavedFast {
     motion_quads_len: usize,
     saved_effect_backdrops: Option<Vec<crate::render::EffectBackdropDraw>>,
     open_sfb_exempt: Vec<(usize, usize, u32, u8)>,
-    open_bands: Vec<crate::runtime::paint::clip_band::OpenBand>,
+    open_bands: Vec<rune_runtime::runtime::paint::clip_band::OpenBand>,
     shader_clocks_active: bool,
     icon_aprons_len: usize,
     scale_frame: Option<AnotherFrame>,
