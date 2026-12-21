@@ -19,6 +19,7 @@ pub(in crate::runtime) fn highlight_caret_style(h: &crate::text::TextHighlight) 
         extent: None,
         baseline: None,
         selection_follows: false,
+        selection_one_shape: false,
     }
     .sanitized()
 }

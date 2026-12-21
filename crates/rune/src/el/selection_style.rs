@@ -54,8 +54,9 @@ impl SelectionStyle {
 ///
 /// Defaults match Rune's built-in caret (`width: 1.5` pt, `inset: 0.0` pt, `radius: 0.0` pt,
 /// `pulse: None`, `cycle: None`, i.e. standard on/off blinking, `extent: None`, i.e. 80% of
-/// the line box, `baseline: None`, i.e. centred on the line box, and `selection_follows: false`,
-/// i.e. the selection highlight fills the line box). Non-finite or out-of-range values are clamped via [`Self::sanitized`] when
+/// the line box, `baseline: None`, i.e. centred on the line box, `selection_follows: false`,
+/// i.e. the selection highlight fills the line box, and `selection_one_shape: false`, i.e. each
+/// line's highlight is its selected boxes, each rounded). Non-finite or out-of-range values are clamped via [`Self::sanitized`] when
 /// applied to an element.
 ///
 /// ```
@@ -108,6 +109,15 @@ pub struct CaretStyle {
     /// left between them (default `false`: the whole line box). Applies where the caret is hung
     /// from the renderer's layout (fields, editable text).
     pub selection_follows: bool,
+    /// The field's selection over several lines is one shape, as AppKit draws it in a text view:
+    /// a line the selection runs past the end of is highlighted to the text's edge on the side
+    /// it ends (the right for a left-to-right paragraph, the left for a right-to-left one), each
+    /// line after the first from the edge it starts on, so a whole line or a blank one spans the
+    /// width; the last stops at its last selected character. Only the shape's outer corners are
+    /// rounded; the joins between lines are square. A selection within one line is unchanged
+    /// (default `false`: each line's selected boxes, each rounded). Applies to fields and
+    /// editable text the renderer lays out.
+    pub selection_one_shape: bool,
 }
 
 /// A caret blink cycle with fades ([`CaretStyle::cycle`]). After any activity (focus, typing, a
@@ -222,6 +232,7 @@ impl CaretStyle {
         extent: None,
         baseline: None,
         selection_follows: false,
+        selection_one_shape: false,
     };
 
     /// Creates the default caret style (`width: 1.5`, `inset: 0.0`, `radius: 0.0`, `pulse: None`).
@@ -288,6 +299,14 @@ impl CaretStyle {
         self
     }
 
+    /// Draws the field's selection over several lines as one shape, to the text's edges, with
+    /// square joins ([`Self::selection_one_shape`]).
+    #[inline]
+    pub const fn selection_one_shape(mut self) -> Self {
+        self.selection_one_shape = true;
+        self
+    }
+
     /// Sets the optional smooth pulse period (`None` uses standard on/off blinking).
     #[inline]
     pub const fn with_pulse(mut self, period: Option<std::time::Duration>) -> Self {
@@ -330,7 +349,7 @@ impl CaretStyle {
             .baseline
             .filter(|b| b.iter().all(|v| v.is_finite()))
             .map(|b| b.map(|v| v.clamp(0.0, Self::MAX_INSET)));
-        Self { width, inset, radius, pulse, cycle: self.cycle, extent, baseline, selection_follows: self.selection_follows }
+        Self { width, inset, radius, pulse, cycle: self.cycle, extent, baseline, selection_follows: self.selection_follows, selection_one_shape: self.selection_one_shape }
     }
 
     /// Whether every field matches [`Self::DEFAULT`] bit-for-bit.
@@ -341,7 +360,7 @@ impl CaretStyle {
 
     #[inline]
     #[allow(clippy::type_complexity)]
-    pub(crate) fn bits(self) -> (u32, u32, u32, Option<std::time::Duration>, Option<CaretCycle>, Option<u32>, Option<[u32; 2]>, bool) {
+    pub(crate) fn bits(self) -> (u32, u32, u32, Option<std::time::Duration>, Option<CaretCycle>, Option<u32>, Option<[u32; 2]>, bool, bool) {
         (
             self.width.to_bits(),
             self.inset.to_bits(),
@@ -351,6 +370,7 @@ impl CaretStyle {
             self.extent.map(f32::to_bits),
             self.baseline.map(|b| b.map(f32::to_bits)),
             self.selection_follows,
+            self.selection_one_shape,
         )
     }
 }
