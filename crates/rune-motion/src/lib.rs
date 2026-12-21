@@ -134,6 +134,7 @@ pub use transition::Edge;
 pub use transition::Effect;
 pub use transition::Reveal;
 pub use transition::SMALL_SCALE_FLOOR;
+pub use transition::{MAX_PRESENCE_BLUR, SIZED_BLUR_FRACTION, SIZED_BLUR_MAX, SIZED_BLUR_MIN, sized_blur_sigma};
 pub use transition::Transition;
 pub use value::Animatable;
 pub use value::Blur;

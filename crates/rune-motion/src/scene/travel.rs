@@ -83,10 +83,12 @@ impl Scene {
                 // completion token; only strip transient blur and bind `token` without duplicating.
                 if let PresenceSlot::Active(idx) = self.nodes[b].presence
                     && let Presence::Entering { mut at0, mut at1 } = *self.presences.get(idx)
-                    && (at0[6] != 0.0 || at1[6] != 0.0)
+                    && (at0[6] != 0.0 || at1[6] != 0.0 || at0[phase::FX_SIZED_BLUR] != 0.0 || at1[phase::FX_SIZED_BLUR] != 0.0)
                 {
                     at0[6] = 0.0;
                     at1[6] = 0.0;
+                    at0[phase::FX_SIZED_BLUR] = 0.0;
+                    at1[phase::FX_SIZED_BLUR] = 0.0;
                     self.presences.set(idx, Presence::Entering { at0, at1 });
                     self.mark_dirty(b);
                 }

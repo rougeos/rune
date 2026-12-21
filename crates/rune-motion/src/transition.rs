@@ -62,8 +62,14 @@ pub struct Effect {
     pub offset: Vec2,
     /// Offset in fractions of the node's own size when absent (`.move(edge)`, `.push`).
     pub offset_fraction: Vec2,
-    /// Gaussian blur sigma in points when absent (identity 0). At most 4; in-place replacement only.
+    /// Gaussian blur sigma in points when absent (identity 0). At most [`MAX_PRESENCE_BLUR`].
     pub blur: f32,
+    /// Gaussian blur when absent, by the node's size (identity 0): at 1, a sigma of
+    /// [`SIZED_BLUR_FRACTION`] of the node's smaller side, within [`SIZED_BLUR_MIN`] and
+    /// [`SIZED_BLUR_MAX`] points, resolved each frame from the size the node is drawn at and added
+    /// to `blur`. Blends with presence on the opacity's curve, as `blur` does.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub sized_blur: f32,
     pub reveal: Option<Reveal>,
     /// Lets `scale` go down to [`SMALL_SCALE_FLOOR`] instead of 0.9, for small glyphs
     /// ([`Transition::allow_small_scale`]).
@@ -90,6 +96,22 @@ fn full_window() -> (f32, f32) {
     (0.0, 1.0)
 }
 
+/// The largest presence blur sigma, in points ([`Effect::blur`]).
+pub const MAX_PRESENCE_BLUR: f32 = 12.0;
+/// [`Effect::sized_blur`] at 1: this share of the node's smaller side, within
+/// [`SIZED_BLUR_MIN`]..=[`SIZED_BLUR_MAX`] points (an eighth: a 13 pt line of digits blurs by 2,
+/// a 100 pt popover by 12).
+pub const SIZED_BLUR_FRACTION: f32 = 0.125;
+pub const SIZED_BLUR_MIN: f32 = 2.0;
+pub const SIZED_BLUR_MAX: f32 = 12.0;
+
+/// The sigma [`Effect::sized_blur`] at 1 gives a node of `w` × `h` points.
+#[inline]
+pub fn sized_blur_sigma(w: f32, h: f32) -> f32 {
+    let side = w.min(h);
+    if side.is_finite() && side > 0.0 { (side * SIZED_BLUR_FRACTION).clamp(SIZED_BLUR_MIN, SIZED_BLUR_MAX) } else { SIZED_BLUR_MIN }
+}
+
 /// The smallest scale a transition with [`Transition::allow_small_scale`] starts or ends at.
 /// Below it a glyph reads as appearing from a point, which the scale rule exists to avoid.
 pub const SMALL_SCALE_FLOOR: f32 = 0.5;
@@ -112,6 +134,7 @@ impl Effect {
         offset: Vec2::ZERO,
         offset_fraction: Vec2::ZERO,
         blur: 0.0,
+        sized_blur: 0.0,
         reveal: None,
         small_scale: false,
         draw: 1.0,
@@ -141,6 +164,7 @@ impl Effect {
                 self.offset_fraction.y + o.offset_fraction.y,
             ),
             blur: self.blur.max(o.blur),
+            sized_blur: self.sized_blur.max(o.sized_blur),
             reveal: self.reveal.or(o.reveal),
             small_scale: self.small_scale || o.small_scale,
             draw: self.draw * o.draw,
@@ -171,19 +195,22 @@ impl Effect {
             && self.offset == Vec2::ZERO
             && self.offset_fraction == Vec2::ZERO
             && self.blur == 0.0
+            && self.sized_blur == 0.0
             && self.reveal.is_none()
             && self.draw == 1.0
     }
 
     /// Kit's rules, enforced: scale in [0.9, 1.1] (never to or from 0; down to
-    /// [`SMALL_SCALE_FLOOR`] with `small_scale`), blur sigma ≤ 4 pt, no blur on anything that
-    /// travels (sliding content stays sharp), and nothing leaves at full opacity (removals force
+    /// [`SMALL_SCALE_FLOOR`] with `small_scale`), blur sigma ≤ [`MAX_PRESENCE_BLUR`] (travelling
+    /// content may blur too: a counter's digits blur as they roll), `sized_blur` in 0..=1, and
+    /// nothing leaves at full opacity (removals force
     /// `opacity = 0.0`, following `opacity_window`; use [`Transition::fade_last`] to hold a
     /// travelling exit's fade until the end of its travel).
     pub fn kit_rules(mut self, removal: bool) -> Effect {
         let floor = if self.small_scale { SMALL_SCALE_FLOOR } else { 0.9 };
         self.scale = self.scale.clamp(floor, 1.1);
-        self.blur = if self.travels() { 0.0 } else { self.blur.clamp(0.0, 4.0) };
+        self.blur = if self.blur.is_finite() { self.blur.clamp(0.0, MAX_PRESENCE_BLUR) } else { 0.0 };
+        self.sized_blur = if self.sized_blur.is_finite() { self.sized_blur.clamp(0.0, 1.0) } else { 0.0 };
         self.opacity = self.opacity.clamp(0.0, 1.0);
         self.draw = self.draw.clamp(0.0, 1.0);
         let (lo, hi) = self.opacity_window;
