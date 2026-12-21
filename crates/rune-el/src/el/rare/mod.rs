@@ -274,6 +274,7 @@ const fn effect_eq_bits(a: &Effect, b: &Effect) -> bool {
         offset: Vec2 { x: aox, y: aoy },
         offset_fraction: Vec2 { x: afx, y: afy },
         blur: ab,
+        sized_blur: asb,
         reveal: ar,
         small_scale: ass,
         draw: ad,
@@ -286,6 +287,7 @@ const fn effect_eq_bits(a: &Effect, b: &Effect) -> bool {
         offset: Vec2 { x: box_, y: boy },
         offset_fraction: Vec2 { x: bfx, y: bfy },
         blur: bb,
+        sized_blur: bsb,
         reveal: br,
         small_scale: bss,
         draw: bd,
@@ -307,6 +309,7 @@ const fn effect_eq_bits(a: &Effect, b: &Effect) -> bool {
         && afx.to_bits() == bfx.to_bits()
         && afy.to_bits() == bfy.to_bits()
         && ab.to_bits() == bb.to_bits()
+        && asb.to_bits() == bsb.to_bits()
         && reveal_eq
         && ass == bss
         && ad.to_bits() == bd.to_bits()
