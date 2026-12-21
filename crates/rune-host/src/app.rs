@@ -258,6 +258,8 @@ pub struct App<S: 'static> {
     #[doc(hidden)] pub ambient_period: Option<std::time::Duration>,
     #[cfg_attr(not(any(target_os = "macos", test, feature = "test-hooks")), allow(dead_code))]
     #[doc(hidden)] pub unfocused_period: Option<std::time::Duration>,
+    /// `App::fallback_fonts_before_drawing`.
+    #[doc(hidden)] pub fallback_fonts_before_drawing: bool,
     /// `App::layout_seed`'s seed and keeper; only desktop windows use them.
     #[cfg_attr(any(target_arch = "wasm32", target_os = "ios", target_os = "android"), allow(dead_code))]
     #[doc(hidden)] pub layout_seed: Option<crate::LayoutSeed>,
@@ -443,6 +445,7 @@ impl<S: 'static> App<S> {
             on_stall: None,
             ambient_period: None,
             unfocused_period: None,
+            fallback_fonts_before_drawing: false,
             layout_seed: None,
             keep_layout: None,
             same_tab_router: None,
