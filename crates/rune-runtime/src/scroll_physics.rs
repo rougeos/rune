@@ -24,6 +24,11 @@ pub struct ScrollPhysics {
     pub rebound_rate: f64,
     /// Fraction of the scrolling velocity carried into the stretch when momentum crosses an edge.
     pub rebound_carry: f32,
+    /// Fraction of the fingers' speed carried into the return when they lift past an edge while
+    /// moving away from the content (the return is then `(x0 + lift_carry * v0 * t) *
+    /// exp(-rebound_rate * t)`). The same as `rebound_carry` in every preset but
+    /// [`Self::APPKIT_NATIVE`], where a native list's recorded returns set it apart.
+    pub lift_carry: f32,
     /// Start the return at speed `rebound_rate * stretch` instead of from rest, as AppKit does.
     pub rebound_kick: bool,
     /// Exponential momentum deceleration rate (1/s): the speed falls by `exp(-decay * t)`
@@ -100,6 +105,7 @@ impl ScrollPhysics {
         rubber_length: RubberLength::Fixed,
         rebound_rate: 14.0,
         rebound_carry: 1.0,
+        lift_carry: 1.0,
         rebound_kick: false,
         momentum_decay: 2.002,
         glide: Glide::Exponential,
@@ -119,6 +125,7 @@ impl ScrollPhysics {
         rubber_length: RubberLength::Fixed,
         rebound_rate: 12.5,
         rebound_carry: 0.31,
+        lift_carry: 0.31,
         rebound_kick: true,
         momentum_decay: 3.6,
         glide: Glide::Exponential,
@@ -133,8 +140,10 @@ impl ScrollPhysics {
     /// movement weighted 0.8, movements under 2 ms apart counted with the next, a pause over
     /// 0.2 s starting over), up to 20,000 points per second, and none when the last movement
     /// before the lift is under 100 points per second; a stretch of `c x / (1 + c x / H)`
-    /// with `c` 0.075 and `H` the viewport's length; and the return of [`Self::APPKIT`]. The
-    /// launch is the least certain part: it follows the documented average, not a recording of
+    /// with `c` 0.075 and `H` the viewport's length; and the return of [`Self::APPKIT`], except
+    /// that fingers lifting past an end carry 0.273 of their speed into it, not 0.31 (fitted on a
+    /// native list's returns under a real trackpad: 37 lifts past its top at 1,100 to 20,000
+    /// points per second, whole returns within a median 1.2 points). The launch is the least certain part: it follows the documented average, not a recording of
     /// the drawn glide under a real trackpad.
     pub const APPKIT_NATIVE: Self = Self {
         rubber_coeff: 0.075,
@@ -142,6 +151,7 @@ impl ScrollPhysics {
         rubber_length: RubberLength::Viewport,
         rebound_rate: 12.5,
         rebound_carry: 0.31,
+        lift_carry: 0.273,
         rebound_kick: true,
         momentum_decay: 3.6,
         glide: Glide::Cubic { k: 0.063 },
@@ -153,7 +163,7 @@ impl ScrollPhysics {
 
     /// Whether momentum crossing an edge needs the split-frame entry (any non-Rune rebound shape).
     #[doc(hidden)] pub fn shaped_entry(&self) -> bool {
-        self.rebound_kick || self.rebound_carry != 1.0
+        self.rebound_kick || self.rebound_carry != 1.0 || self.lift_carry != 1.0
     }
 }
 

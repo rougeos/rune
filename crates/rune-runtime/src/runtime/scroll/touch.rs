@@ -414,9 +414,19 @@ impl TouchScroll {
 /// `rebound_kick`, starts moving back at once, so the motion is
 /// `(x0 + carry * v0 * t) * exp(-rate * t)`.
 #[doc(hidden)] pub fn rebound_entry(displacement: f64, velocity: f32) -> f32 {
+    entry_with(displacement, velocity, crate::scroll_physics::scroll_physics().rebound_carry)
+}
+
+/// [`rebound_entry`] for fingers that lift past an edge: the fraction of their speed carried is
+/// [`crate::scroll_physics::ScrollPhysics::lift_carry`].
+fn lift_entry(displacement: f64, velocity: f32) -> f32 {
+    entry_with(displacement, velocity, crate::scroll_physics::scroll_physics().lift_carry)
+}
+
+fn entry_with(displacement: f64, velocity: f32, carry: f32) -> f32 {
     let p = crate::scroll_physics::scroll_physics();
     let kick = if p.rebound_kick { p.rebound_rate * displacement } else { 0.0 };
-    (f64::from(velocity * p.rebound_carry) - kick) as f32
+    (f64::from(velocity * carry) - kick) as f32
 }
 
 /// The speed an axis that fingers let go at `offset` (against `[0.0, max]`, the stretch tending
@@ -424,15 +434,15 @@ impl TouchScroll {
 /// a pan locked to one axis ([`TouchEffect::Fling`]), a free pan's axes
 /// (`runtime/scroll/free_pan.rs`) and a return a touch caught and let go
 /// (`trackpad_release_catch`). In range, the velocity itself. Past an edge, under a shaped
-/// return, the return's start ([`rebound_entry`]); and when the fingers lift while moving back
-/// towards the content, the speed that carries the content on into it ([`through_entry`]), when
-/// that is faster.
+/// return, the return's start ([`lift_entry`], which carries `lift_carry` of the speed); and
+/// when the fingers lift while moving back towards the content, the speed that carries the
+/// content on into it ([`through_entry`]), when that is faster.
 #[doc(hidden)] pub fn lift_speed(offset: f64, max: f64, velocity: f32, len: f64) -> f32 {
     let edge = offset.clamp(0.0, max);
     if offset == edge || !crate::scroll_physics::scroll_physics().shaped_entry() {
         return velocity;
     }
-    let entry = rebound_entry(offset - edge, velocity);
+    let entry = lift_entry(offset - edge, velocity);
     through_entry(offset, edge, velocity, len, max).map_or(entry, |t| if t.abs() > entry.abs() { t } else { entry })
 }
 
