@@ -13,14 +13,16 @@ use super::*;
 
 /// Effect lanes: opacity, scale, offset x/y, size-fraction offset x/y, blur, hidden reveal,
 /// drawn shape, opacity fade window `(start, end)`, and blur by size.
-pub(super) type Fx = [f32; 12];
-pub(super) const FX_ID: Fx = [1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0];
+pub(super) type Fx = [f32; 13];
+pub(super) const FX_ID: Fx = [1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0];
 /// The blur-by-size lane ([`Effect::sized_blur`]); lane 6 is the blur in points.
 pub(super) const FX_SIZED_BLUR: usize = 11;
+/// How the blur trails the opacity ([`Effect::blur_trail`]): not blended, read by the blur lanes.
+pub(super) const FX_BLUR_TRAIL: usize = 12;
 
 pub(super) fn fx_of(e: &Effect) -> Fx {
     let hidden = if e.reveal.is_some() { 1.0 } else { 0.0 };
-    [e.opacity, e.scale, e.offset.x, e.offset.y, e.offset_fraction.x, e.offset_fraction.y, e.blur, hidden, e.draw, e.opacity_window.0, e.opacity_window.1, e.sized_blur]
+    [e.opacity, e.scale, e.offset.x, e.offset.y, e.offset_fraction.x, e.offset_fraction.y, e.blur, hidden, e.draw, e.opacity_window.0, e.opacity_window.1, e.sized_blur, e.blur_trail]
 }
 
 const SPATIAL_LANES: [usize; 7] = [1, 2, 3, 4, 5, 7, 8];
@@ -43,19 +45,32 @@ pub(super) fn lerp_fx_split(a: &Fx, b: &Fx, p_spatial: f32, p_fx: f32) -> Fx {
         a[k] * (1.0 - p) + b[k] * p
     });
     let (lo, hi) = (a[9], a[10]);
-    if hi - lo >= crate::transition::MIN_OPACITY_WINDOW && (lo > 0.0 || hi < 1.0) {
+    let windowed = hi - lo >= crate::transition::MIN_OPACITY_WINDOW && (lo > 0.0 || hi < 1.0);
+    // The effects' presence: the opacity's own, through its window when it has one.
+    let s = if p_fx <= 0.0 {
+        0.0
+    } else if p_fx >= 1.0 {
+        1.0
+    } else if windowed {
+        let t = ((p_fx - lo) / (hi - lo)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    } else {
+        p_fx
+    };
+    if windowed {
         for k in EFFECTS_LANES {
-            out[k] = if p_fx <= 0.0 {
-                a[k]
-            } else if p_fx >= 1.0 {
-                b[k]
-            } else {
-                let t = ((p_fx - lo) / (hi - lo)).clamp(0.0, 1.0);
-                let s = t * t * (3.0 - 2.0 * t);
-                a[k] * (1.0 - s) + b[k] * s
-            };
+            out[k] = a[k] * (1.0 - s) + b[k] * s;
         }
     }
+    // The blur trails the opacity: (1 − s)^trail of the way from present to absent.
+    let trail = a[FX_BLUR_TRAIL].max(b[FX_BLUR_TRAIL]);
+    if trail > 1.0 && s > 0.0 && s < 1.0 {
+        let q = 1.0 - (1.0 - s).powf(trail);
+        for k in [6, FX_SIZED_BLUR] {
+            out[k] = a[k] * (1.0 - q) + b[k] * q;
+        }
+    }
+    out[FX_BLUR_TRAIL] = trail;
     out
 }
 
@@ -68,7 +83,7 @@ pub(super) fn lerp_fx(a: &Fx, b: &Fx, p: f32) -> Fx {
 /// the opacity fade plays, sampled from `p_fx`.
 pub(super) fn sample_fx_split(a: &Fx, b: &Fx, p_spatial: f32, p_fx: f32, reduced: bool) -> Fx {
     if reduced {
-        [a[0] * (1.0 - p_fx) + b[0] * p_fx, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0]
+        [a[0] * (1.0 - p_fx) + b[0] * p_fx, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0]
     } else {
         lerp_fx_split(a, b, p_spatial, p_fx)
     }
