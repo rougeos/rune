@@ -689,7 +689,8 @@ impl Scene {
         let shown_y64 = world_y64 + f64::from(applied_own.y) + f64::from(s[3] + s[5] * world.h);
         let shown = Rect::new(shown_x64 as f32, shown_y64 as f32, world.w, world.h);
         let sc = (own_scale * s[1]).max(0.0);
-        let mut blur = (own_blur + s[6]).max(0.0);
+        let sized = if s[phase::FX_SIZED_BLUR] > 0.0 { s[phase::FX_SIZED_BLUR] * crate::transition::sized_blur_sigma(world.w, world.h) } else { 0.0 };
+        let mut blur = (own_blur + s[6] + sized).max(0.0);
         if blur < 1.0 / 64.0 {
             blur = 0.0;
         }

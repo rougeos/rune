@@ -12,28 +12,31 @@
 use super::*;
 
 /// Effect lanes: opacity, scale, offset x/y, size-fraction offset x/y, blur, hidden reveal,
-/// drawn shape, and opacity fade window `(start, end)`.
-pub(super) type Fx = [f32; 11];
-pub(super) const FX_ID: Fx = [1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0];
+/// drawn shape, opacity fade window `(start, end)`, and blur by size.
+pub(super) type Fx = [f32; 12];
+pub(super) const FX_ID: Fx = [1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0];
+/// The blur-by-size lane ([`Effect::sized_blur`]); lane 6 is the blur in points.
+pub(super) const FX_SIZED_BLUR: usize = 11;
 
 pub(super) fn fx_of(e: &Effect) -> Fx {
     let hidden = if e.reveal.is_some() { 1.0 } else { 0.0 };
-    [e.opacity, e.scale, e.offset.x, e.offset.y, e.offset_fraction.x, e.offset_fraction.y, e.blur, hidden, e.draw, e.opacity_window.0, e.opacity_window.1]
+    [e.opacity, e.scale, e.offset.x, e.offset.y, e.offset_fraction.x, e.offset_fraction.y, e.blur, hidden, e.draw, e.opacity_window.0, e.opacity_window.1, e.sized_blur]
 }
 
 const SPATIAL_LANES: [usize; 7] = [1, 2, 3, 4, 5, 7, 8];
-const EFFECTS_LANES: [usize; 2] = [0, 6];
+const EFFECTS_LANES: [usize; 3] = [0, 6, FX_SIZED_BLUR];
 
-/// Whether `Fx` lane `k` is driven by the separate non-spatial effects curve (`opacity` and
-/// `blur`) when `set_transition_opacity_motion` is installed.
+/// Whether `Fx` lane `k` is driven by the separate non-spatial effects curve (`opacity`, `blur`
+/// and `sized_blur`) when `set_transition_opacity_motion` is installed.
 #[inline]
 const fn is_effects_lane(k: usize) -> bool {
-    k == 0 || k == 6
+    k == 0 || k == 6 || k == FX_SIZED_BLUR
 }
 
 /// Exact at both ends: `a` at 0, `b` at 1. Spatial lanes (`scale`, `offset`, `offset_fraction`,
-/// `reveal`, `draw`) interpolate by `p_spatial`; effects lanes (`opacity`, `blur`) interpolate by
-/// `p_fx`, with lane 0 applying `a`'s opacity window when set.
+/// `reveal`, `draw`) interpolate by `p_spatial`; effects lanes (`opacity`, `blur`, `sized_blur`)
+/// interpolate by `p_fx`, applying `a`'s opacity window when set, so a blur fades with the
+/// opacity it goes with.
 pub(super) fn lerp_fx_split(a: &Fx, b: &Fx, p_spatial: f32, p_fx: f32) -> Fx {
     let mut out: Fx = core::array::from_fn(|k| {
         let p = if is_effects_lane(k) { p_fx } else { p_spatial };
@@ -41,15 +44,17 @@ pub(super) fn lerp_fx_split(a: &Fx, b: &Fx, p_spatial: f32, p_fx: f32) -> Fx {
     });
     let (lo, hi) = (a[9], a[10]);
     if hi - lo >= crate::transition::MIN_OPACITY_WINDOW && (lo > 0.0 || hi < 1.0) {
-        out[0] = if p_fx <= 0.0 {
-            a[0]
-        } else if p_fx >= 1.0 {
-            b[0]
-        } else {
-            let t = ((p_fx - lo) / (hi - lo)).clamp(0.0, 1.0);
-            let s = t * t * (3.0 - 2.0 * t);
-            a[0] * (1.0 - s) + b[0] * s
-        };
+        for k in EFFECTS_LANES {
+            out[k] = if p_fx <= 0.0 {
+                a[k]
+            } else if p_fx >= 1.0 {
+                b[k]
+            } else {
+                let t = ((p_fx - lo) / (hi - lo)).clamp(0.0, 1.0);
+                let s = t * t * (3.0 - 2.0 * t);
+                a[k] * (1.0 - s) + b[k] * s
+            };
+        }
     }
     out
 }
@@ -63,7 +68,7 @@ pub(super) fn lerp_fx(a: &Fx, b: &Fx, p: f32) -> Fx {
 /// the opacity fade plays, sampled from `p_fx`.
 pub(super) fn sample_fx_split(a: &Fx, b: &Fx, p_spatial: f32, p_fx: f32, reduced: bool) -> Fx {
     if reduced {
-        [a[0] * (1.0 - p_fx) + b[0] * p_fx, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0]
+        [a[0] * (1.0 - p_fx) + b[0] * p_fx, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0]
     } else {
         lerp_fx_split(a, b, p_spatial, p_fx)
     }
@@ -294,6 +299,8 @@ pub(super) fn step(state: &mut Presence, generation: &mut u32, event: Event) -> 
             if !allow_blur {
                 at0[6] = 0.0;
                 at1[6] = 0.0;
+                at0[FX_SIZED_BLUR] = 0.0;
+                at1[FX_SIZED_BLUR] = 0.0;
             }
             *state = Entering { at0, at1 };
             acts.extend([Act::Land(0.0), Act::Run { target: 1.0, anim: entrance }]);

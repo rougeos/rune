@@ -47,7 +47,9 @@ impl Scene {
             return 0.0;
         }
         let (at0, at1) = self.presence_pair(i);
-        at0[6].max(at1[6]).max(0.0)
+        // A blur by size is bounded by its largest sigma (the node's size is not read here).
+        let sized = at0[super::phase::FX_SIZED_BLUR].max(at1[super::phase::FX_SIZED_BLUR]).max(0.0) * crate::transition::SIZED_BLUR_MAX;
+        (at0[6].max(at1[6]).max(0.0) + sized).max(0.0)
     }
     /// Nodes currently in [`Phase::Exiting`], in no fixed order.
     pub fn exiting(&self) -> &[NodeId] {
