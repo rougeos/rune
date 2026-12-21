@@ -318,7 +318,7 @@ impl TextEdit {
     ) -> bool {
         if self.secure
             || !self.secondary.is_empty()
-            || !self.substitutions.any()
+            || (!self.substitutions.any() && spelling_corrector().is_none())
             || insert_start > insert_end
             || insert_end > self.text.len()
             || !self.text.is_char_boundary(insert_start)
@@ -370,6 +370,20 @@ impl TextEdit {
             return self.apply_substitution(word_start, insert_start, &word_with, caret_after);
         }
 
+        // 3b. Spelling correction of the word that just ended, when a corrector is installed
+        // (`set_spelling_corrector`). An apostrophe does not end a word here (`don't`).
+        if is_replacement_boundary(typed)
+            && !matches!(typed, '\'' | '\u{2019}')
+            && let Some((word_start, with)) = self.spelling_correction(insert_start)
+        {
+            let typed_word = self.text[word_start..insert_start].to_owned();
+            let caret_after = word_start + with.len() + (insert_end - insert_start);
+            if self.apply_substitution(word_start, insert_start, &with, caret_after) {
+                self.note_spelling_correction(word_start, &with, typed_word);
+                return true;
+            }
+        }
+
         // 4. Smart Dashes (`--` -> `–`, `–-` / `---` -> `—`).
         if self.substitutions.smart_dashes
             && typed == '-'
@@ -413,6 +427,123 @@ impl TextEdit {
         self.anchor = clamped;
         self.focus = clamped;
         self.record_ranged(before, replacement, EditKind::Other);
+        true
+    }
+}
+
+/// A spelling corrector for typed words (an autocorrect), installed for the process with
+/// [`set_spelling_corrector`]: given a field's model id ([`TextEdit::model_id`]) and a word that
+/// has just ended, the word to put in its place, or `None`. It is called on the thread that
+/// handles the key, so it must answer at once and never wait.
+pub type SpellingCorrector = Arc<dyn Fn(u64, &str) -> Option<String> + Send + Sync>;
+
+static SPELLING_CORRECTOR: std::sync::RwLock<Option<SpellingCorrector>> = std::sync::RwLock::new(None);
+
+/// The last correction, for Backspace right after it, and the words Backspace gave back, which are
+/// not corrected again in the same place of the same field.
+struct Corrections {
+    last: Option<LastCorrection>,
+    restored: Vec<(u64, usize, String)>,
+}
+
+struct LastCorrection {
+    model: u64,
+    start: usize,
+    with: String,
+    typed: String,
+    caret: usize,
+    revision: u64,
+}
+
+static CORRECTIONS: std::sync::Mutex<Corrections> =
+    std::sync::Mutex::new(Corrections { last: None, restored: Vec::new() });
+
+/// How many restored words are remembered (the oldest is forgotten first).
+const MAX_RESTORED: usize = 64;
+
+/// Installs the process's spelling corrector, or removes it with `None`. It is asked when a word
+/// ends (a space, Return or closing punctuation typed right after it; not an apostrophe) in a
+/// field that is not secure, has one caret and is not in code, and never inside an input method's
+/// composition. The word is a run of letters that starts the text or follows a space or opening
+/// punctuation. A correction is its own undo step; Backspace right after it (the caret where the
+/// correction left it, the text unchanged since) gives back what was typed and keeps what ended
+/// it, and that word is not corrected again in that place.
+pub fn set_spelling_corrector(corrector: Option<SpellingCorrector>) {
+    *SPELLING_CORRECTOR.write().unwrap_or_else(|e| e.into_inner()) = corrector;
+}
+
+pub(crate) fn spelling_corrector() -> Option<SpellingCorrector> {
+    SPELLING_CORRECTOR.read().ok().and_then(|c| c.clone())
+}
+
+impl TextEdit {
+    /// The start of the word ending at `end` and its correction, when a corrector is installed and
+    /// gives one.
+    fn spelling_correction(&self, end: usize) -> Option<(usize, String)> {
+        if self.preedit().is_some() {
+            return None;
+        }
+        let corrector = spelling_corrector()?;
+        let before = &self.text[..end];
+        let start = before.char_indices().rev().take_while(|&(_, c)| c.is_alphabetic()).last()?.0;
+        // Part of a longer token (a contraction, a hyphenated or dotted name, an address, a number).
+        if let Some(c) = before[..start].chars().next_back()
+            && !(c.is_whitespace() || matches!(c, '(' | '[' | '{' | '"' | '\u{201C}' | '\u{2018}' | '\u{2013}' | '\u{2014}'))
+        {
+            return None;
+        }
+        let word = &before[start..];
+        let model = self.model_id();
+        let restored = CORRECTIONS
+            .lock()
+            .map(|c| c.restored.iter().any(|(m, s, w)| *m == model && *s == start && w == word))
+            .unwrap_or(true);
+        if restored {
+            return None;
+        }
+        let with = corrector(model, word)?;
+        (!with.is_empty() && with != word).then_some((start, with))
+    }
+
+    fn note_spelling_correction(&self, start: usize, with: &str, typed: String) {
+        if let Ok(mut c) = CORRECTIONS.lock() {
+            c.last = Some(LastCorrection {
+                model: self.model_id(),
+                start,
+                with: with.to_owned(),
+                typed,
+                caret: self.focus,
+                revision: self.content_revision(),
+            });
+        }
+    }
+
+    /// Backspace right after a correction: gives back the word as typed, keeping what ended it,
+    /// as its own undo step. `false` when the last key was not a correction of this field, or the
+    /// caret or the text moved since.
+    pub(crate) fn restore_spelling_correction(&mut self) -> bool {
+        let Ok(mut c) = CORRECTIONS.lock() else { return false };
+        let Some(last) = c.last.take() else { return false };
+        let end = last.start + last.with.len();
+        if last.model != self.model_id()
+            || last.revision != self.content_revision()
+            || self.anchor != last.caret
+            || self.focus != last.caret
+            || self.secure
+            || !self.secondary.is_empty()
+            || end > last.caret
+            || self.text.get(last.start..end) != Some(last.with.as_str())
+        {
+            return false;
+        }
+        let caret_after = last.start + last.typed.len() + (last.caret - end);
+        if !self.apply_substitution(last.start, end, &last.typed, caret_after) {
+            return false;
+        }
+        if c.restored.len() >= MAX_RESTORED {
+            c.restored.remove(0);
+        }
+        c.restored.push((last.model, last.start, last.typed));
         true
     }
 }

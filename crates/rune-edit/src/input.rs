@@ -85,7 +85,7 @@ impl TextEdit {
         if self.content_rev.get() != prev_rev
             && self.secondary.is_empty()
             && !self.secure
-            && self.substitutions.text_replacement
+            && (self.substitutions.text_replacement || crate::substitutions::spelling_corrector().is_some())
             && let Some(insert_start) = self.focus.checked_sub(1)
             && self.anchor == self.focus
             && self.text.as_bytes().get(insert_start) == Some(&b'\n')
@@ -316,6 +316,8 @@ impl TextEdit {
                     out.blur = true;
                 }
             }
+            // Right after a spelling correction, Backspace gives back what was typed.
+            Key::Backspace if !word && !line && self.secondary.is_empty() && self.restore_spelling_correction() => {}
             Key::Backspace if !self.secondary.is_empty() => self.multi_backspace(word, line),
             Key::Backspace => {
                 let (a, b) = self.range();
@@ -503,7 +505,11 @@ impl TextEdit {
         let prev_rev = self.content_rev.get();
         let kind = if clean.contains(['\r', '\n']) { EditKind::LineBreak } else { EditKind::Text };
         self.insert_with(&clean, kind, EditOrigin::User);
-        if self.content_rev.get() != prev_rev && self.secondary.is_empty() && !self.secure && self.substitutions.any() {
+        if self.content_rev.get() != prev_rev
+            && self.secondary.is_empty()
+            && !self.secure
+            && (self.substitutions.any() || crate::substitutions::spelling_corrector().is_some())
+        {
             let mut chars = clean.chars();
             if let (Some(typed), None) = (chars.next(), chars.next()) {
                 let after_pos = self.focus;
