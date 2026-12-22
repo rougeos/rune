@@ -17,6 +17,7 @@ mod clipboard;
 #[doc(hidden)] pub mod content;
 mod drop_target;
 #[doc(hidden)] pub mod effects;
+#[doc(hidden)] pub mod fitted;
 #[doc(hidden)] pub mod input;
 #[doc(hidden)] pub mod motion;
 #[doc(hidden)] pub mod runtime;
