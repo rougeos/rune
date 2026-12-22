@@ -612,6 +612,12 @@ impl PopupSpec {
     pub const fn placement(&self) -> &PopupPlacement {
         &self.placement
     }
+    /// The same specification with its placement asking for `size` instead.
+    #[must_use]
+    pub fn with_size(mut self, size: (f32, f32)) -> Self {
+        self.placement = self.placement.with_size(size);
+        self
+    }
     pub const fn grab_policy(&self) -> PopupGrabPolicy {
         self.grab
     }

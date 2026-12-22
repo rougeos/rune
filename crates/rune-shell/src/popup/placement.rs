@@ -102,6 +102,12 @@ impl PopupPlacement {
         self.size
     }
 
+    /// The same placement asking for `size` (logical points) instead.
+    pub const fn with_size(mut self, size: (f32, f32)) -> Self {
+        self.size = size;
+        self
+    }
+
     pub const fn min_size(mut self, width: f32, height: f32) -> Self {
         self.min_size = (width, height);
         self

@@ -149,6 +149,14 @@ impl PopupContent {
         true
     }
 
+    /// Lays the content out now at the runtime's viewport, without painting, and returns the
+    /// laid-out rect of the element keyed `key` (how a fitted open measures its content).
+    #[doc(hidden)] pub fn layout_now(&mut self, key: &str) -> Option<[f32; 4]> {
+        self.inner.invalidate();
+        let _ = self.inner.frame_after_gap(0.0);
+        self.inner.core_mut().presented(key).map(|(rect, _)| rect)
+    }
+
     #[doc(hidden)] pub fn mark_dirty(&mut self) {
         if self.inner.should_invalidate_on_redraw() {
             self.inner.invalidate();

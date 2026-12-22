@@ -14,6 +14,7 @@ use crate::WindowHandle;
 #[doc(hidden)] pub mod backend;
 #[doc(hidden)] pub mod content;
 #[doc(hidden)] pub mod effects;
+#[doc(hidden)] pub mod fitted;
 #[doc(hidden)] pub mod input;
 #[doc(hidden)] pub mod motion;
 #[doc(hidden)] pub mod runtime;
