@@ -7,6 +7,8 @@
 #[cfg(target_os = "macos")]
 #[doc(hidden)] pub mod fn_key;
 #[doc(hidden)] pub mod host_events;
+#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+#[doc(hidden)] pub mod hold;
 #[cfg(any(target_os = "ios", target_os = "android"))]
 #[doc(hidden)] pub mod mobile_key_code;
 #[doc(hidden)] pub mod key_diagnostics;
