@@ -233,7 +233,7 @@ impl RuntimeCore {
             let _ = self.disarm_space_for_pointer(None);
             self.pointer.press.take_first();
             self.host.titlebar.other_press();
-            let now = self.now_clock();
+            let now = self.input_clock();
             let path = self.tree.node(mi).path.clone();
             let clicks = self.pointer.press_click(&path, crate::PointerButton::Primary, now, (x, y), self.double_click_interval, touch);
             let d = self.down_drag(mi, x, y, clicks, touch);
@@ -348,7 +348,7 @@ impl RuntimeCore {
             return false;
         }
         self.host.titlebar.other_press();
-        let now = self.now_clock();
+        let now = self.input_clock();
         let n = self.tree.node(ti);
         let clicks = self.pointer.press_click(&n.path, crate::PointerButton::Primary, now, (x, y), self.double_click_interval, touch);
         let second = n.handlers.on_double_press.is_some() && pending.is_some_and(|first| {

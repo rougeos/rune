@@ -590,6 +590,8 @@ pub use input::physical_input::{KeyFallback, PhysicalInput};
 pub use input::pointer_input::{
     PointerButtonEvent, PointerGrab, PointerInput, PointerMode, WheelDelta,
 };
+#[cfg(all(feature = "full-runtime", not(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))))]
+pub use input::hold::{HoldInput, InputHold, input_held, input_replayed, set_input_hold};
 #[cfg(feature = "full-runtime")]
 pub use input::time::last_input;
 #[cfg(feature = "full-runtime")]

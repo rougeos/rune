@@ -429,6 +429,10 @@ impl ApplicationHandler<WakeEvent> for Windows {
         });
     }
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        // Discrete input that must wait for the app's answer to earlier input (`input::hold`), or
+        // for the handlers of earlier input that the window has queued and not yet run.
+        let queued = self.hosts.iter().flatten().find(|h| h.owns(id)).and_then(|h| h.as_inspect_host_ref()).is_some_and(|h| h.app.rt().has_input_waiting());
+        let Some(event) = crate::input::hold::take(id, event, queued) else { return };
         self.guard(event_loop, |this| {
             let _handling = crate::quit::handling();
             // Coalesce consecutive pure-hover `CursorMoved` events per turn; drags/hooks stay raw.
@@ -534,6 +538,19 @@ impl ApplicationHandler<WakeEvent> for Windows {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // Held input the hold now lets go, in order, once its window's tree is rebuilt. Motion
+        // coalesced before it goes first: it came before.
+        if crate::input::hold::input_held() {
+            step_pending_hover(&mut self.hosts, HoverCoalesceEvent::Flush);
+        }
+        while crate::input::hold::input_held() && !event_loop.exiting()
+            && let Some((id, event, at)) = crate::input::hold::next(|w| {
+                self.hosts.iter().flatten().find(|h| h.owns(w)).map(|h| h.as_inspect_host_ref().is_none_or(|h| !h.app.rt().needs_commit() && !h.app.rt().has_input_waiting()))
+            })
+        {
+            let _replay = crate::input::hold::Replay::new(at);
+            self.window_event(event_loop, id, event);
+        }
         self.finish_event_loop_turn(event_loop);
     }
 

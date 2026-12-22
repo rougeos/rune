@@ -277,6 +277,7 @@ impl Windows {
                 .chain(this.quit_cleanup.deadline())
                 .chain(inspect_deadline)
                 .chain(wayland_drop_feedback_deadline)
+                .chain(crate::input::hold::deadline())
                 .min();
             if !event_loop.exiting()
                 && !crate::quit::quitting()

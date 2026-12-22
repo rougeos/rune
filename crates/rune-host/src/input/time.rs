@@ -58,6 +58,11 @@ impl Kind {
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 #[doc(hidden)] pub fn arrived(event: &winit::event::WindowEvent) -> Option<Scope> {
     let kind = Kind::of(event)?;
+    // Input fed from the hold keeps the time it arrived (`input::hold`).
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(at) = crate::input::hold::replay_time() {
+        return Some(scope(Some(at)));
+    }
     if let Some(given) = person_input(event) {
         crate::marks::first_input(given);
     }
