@@ -22,6 +22,7 @@ mod instance;
 mod layer;
 #[doc(hidden)]
 pub mod needs_gpu;
+mod pill_end;
 mod place;
 pub mod shader_consts;
 pub mod shader_spec;
@@ -69,6 +70,7 @@ pub use instance::{
     unpack_fade, unpack_u64_f32, word,
 };
 pub use layer::{ClipCurve, LayerFilter, LayerSpec, MAX_LAYER_BLUR_SIGMA, layer_blur_sigma, layer_mip_level_count};
+pub use pill_end::{PILL_END_MASK, PILL_END_TAG, is_pill_end, pill_end_radius, pill_end_shape, sd_pill_end};
 pub use place::Points;
 pub use rune_core::{Blend, BlendMode, Color};
 pub use shader_spec::{

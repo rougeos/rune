@@ -738,6 +738,12 @@ fn rounded_box_shape(inst: &Instance) -> Option<([f32; 4], [f32; 4])> {
         if sk == 0.0 || (sk < 0.0) != (rk < 0.0) {
             continue;
         }
+        // A pill's smoothed end covers only the same end on the same box.
+        if (rune_paint::is_pill_end(clip_radii[k]) || rune_paint::is_pill_end(shape_radii[k]))
+            && (clip_radii[k].to_bits() != shape_radii[k].to_bits() || shape_edges != clip_edges)
+        {
+            continue;
+        }
         let (dx, dy) = corner_deltas(shape_edges, clip_edges, k);
         if dx < -1e-4 || dy < -1e-4 {
             continue;

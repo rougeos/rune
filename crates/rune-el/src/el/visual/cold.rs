@@ -333,6 +333,9 @@ pub struct VisualRareExtra {
     /// Tangent of `El::slant`'s horizontal box lean (`tan(radians)`), positive leaning the top
     /// edge right; `0.0` is upright.
     #[doc(hidden)] pub slant: f32,
+    /// `El::pill_end`: the tagged radius of a pill's smoothed end (`rune_paint::pill_end_radius`),
+    /// or `0.0` for the plain continuous pill.
+    #[doc(hidden)] pub pill_end: f32,
     /// Cold 2D affine subtree transform (`El::scale_xy`, `El::skew_xy`, `El::transform_matrix`).
     #[doc(hidden)] pub affine: Option<Box<SubtreeTransform>>,
     /// Cold 3D subtree transform (`El::rotate_3d`, `El::transform_4x4`).
@@ -473,7 +476,7 @@ impl VisualRareExtra {
             hover_radius, group_radius, brightness_motion, color_matrix, ignores_invert_colors,
             blend_mode, layer_filter, layer_mips, paint_contain, motion_snaps, reflow_motion,
             glide_wrap, reflow_turn, hairline, growth_card, paint_alpha, blur, rotate, rotate_y,
-            rotate_x, perspective, slant, affine, transform_3d, mask, motion_blur, mark,
+            rotate_x, perspective, slant, pill_end, affine, transform_3d, mask, motion_blur, mark,
             screen_units, screen_box, no_occlude,
         } = self;
         #[cfg(feature = "media")]
@@ -512,7 +515,7 @@ impl VisualRareExtra {
             && paint_contain.is_none() && !*motion_snaps && !*reflow_motion && !*glide_wrap
             && reflow_turn.is_none() && !*hairline && growth_card.is_none() && *paint_alpha == 1.0
             && *blur == 0.0 && *rotate == 0.0 && *rotate_y == 0.0 && *rotate_x == 0.0
-            && *perspective == 0.0 && *slant == 0.0 && affine.is_none() && transform_3d.is_none()
+            && *perspective == 0.0 && *slant == 0.0 && *pill_end == 0.0 && affine.is_none() && transform_3d.is_none()
             && mask.is_none() && motion_blur.is_none() && *mark == 0
             && *screen_units == crate::el::ScreenUnitOverride::INHERIT && !*screen_box
             && !*no_occlude;
@@ -769,6 +772,7 @@ impl Empty for VisualRareExtra {
         rotate_x: 0.0,
         perspective: 0.0,
         slant: 0.0,
+        pill_end: 0.0,
         affine: None,
         transform_3d: None,
         mask: None,
@@ -1208,6 +1212,7 @@ mod pool_tests {
         reject("rotate_y", |c| c.rotate_y = 0.1);
         reject("perspective", |c| c.perspective = 500.0);
         reject("slant", |c| c.slant = 0.1);
+        reject("pill_end", |c| c.pill_end = rune_paint::pill_end_radius(1.25, 2.5));
         reject("paint_contain", |c| c.paint_contain = Some(PaintContain::SelfOrigin));
         reject("blend_mode", |c| c.blend_mode = crate::blend_mode::BlendMode::Multiply);
         reject("layer_filter", |c| c.layer_filter = crate::LayerFilter::Nearest);

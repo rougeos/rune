@@ -262,7 +262,7 @@ impl PaintBuildLayersCoreExt for RuntimeCore {
             let half = mw.min(mh) * 0.5;
             let radii = radii.map(|radius| {
                 let r = (radius.max(0.0) * sc * s).min(half);
-                if n.vis_flags.continuous_corners() && r > 0.0 { -r } else { r }
+                if n.vis_flags.continuous_corners() && r > 0.0 { helpers::continuous_radius(r, n.vis.pill_end, mw, mh) } else { r }
             });
             (mask_r, radii)
         });

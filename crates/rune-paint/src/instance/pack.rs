@@ -78,6 +78,11 @@ pub fn pack_clip_radii(clip: [f32; 4], radii: [f32; 4]) -> u32 {
     let w = (clip[2] - clip[0]).max(0.0);
     let h = (clip[3] - clip[1]).max(0.0);
     let half = (w.min(h) * 0.5).min(UNIFORM_MAX);
+    // A pill's smoothed end (`crate::is_pill_end`) passes whole when all four corners carry it;
+    // mixed with other corners, it clamps below as a plain continuous pill.
+    if crate::is_pill_end(radii[0]) && radii.iter().all(|r| r.to_bits() == radii[0].to_bits()) && half > 0.0 {
+        return radii[0].to_bits();
+    }
     let clamped = radii.map(|radius| {
         // Guard NaN before `.min(half)`: IEEE 754 `f32::min` returns the non-NaN operand (`half`).
         let r = if radius.is_nan() { 0.0 } else { radius.abs().min(half) };

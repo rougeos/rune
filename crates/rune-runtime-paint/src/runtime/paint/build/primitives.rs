@@ -157,7 +157,13 @@ impl PaintBuildPrimitivesCoreExt for RuntimeCore {
         let n = self.tree.node(i);
         // Shadows keep circular corners; the element's own shapes take the sign, and
         // negative radii draw continuous corners (shader.wgsl `sd_rounded`).
-        let radii = if n.vis_flags.continuous_corners() { radii.map(|v| -v) } else { radii };
+        // A pill's smoothed end (`El::pill_end`) takes its tagged radius.
+        let radii = if n.vis_flags.continuous_corners() {
+            let pill_end = n.vis.pill_end;
+            radii.map(|v| helpers::continuous_radius(v, pill_end, w, h))
+        } else {
+            radii
+        };
         let content_clip = if n.collapsing() && !n.clips_both_axes() {
             intersect(clip, r)
         } else {

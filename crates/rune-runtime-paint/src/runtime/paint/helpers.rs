@@ -358,6 +358,15 @@ impl PaintHelpersCoreExt for RuntimeCore {
     })
 }
 
+/// The signed radius a continuous corner of radius `v` (device px) draws with on a box `w` by
+/// `h`: negated, or the pill's smoothed end (`El::pill_end`, `pill_end` not zero) when the corner
+/// is a pill's, `v` at half the shorter side.
+#[doc(hidden)]
+#[inline]
+pub fn continuous_radius(v: f32, pill_end: f32, w: f32, h: f32) -> f32 {
+    if pill_end != 0.0 && v > 0.0 && v >= 0.5 * w.min(h) { pill_end } else { -v }
+}
+
 /// `rect` (x, y, w, h) magnified `k` times from `r_origin` to `origin`.
 #[doc(hidden)] pub fn scale_about(rect: [f32; 4], origin: [f32; 2], r_origin: [f32; 2], k: f32) -> [f32; 4] {
     [origin[0] + (rect[0] - r_origin[0]) * k, origin[1] + (rect[1] - r_origin[1]) * k, rect[2] * k, rect[3] * k]

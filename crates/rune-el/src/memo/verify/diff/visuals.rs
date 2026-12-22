@@ -213,6 +213,7 @@ fn diff_visual_rare_extra(
         rotate_x,
         perspective,
         slant,
+        pill_end,
         affine,
         transform_3d,
         mask,
@@ -346,6 +347,7 @@ fn diff_visual_rare_extra(
     cmp_f32!(a.rotate_x, rotate_x, "rotate_x");
     cmp_f32!(a.perspective, perspective, "perspective");
     cmp_f32!(a.slant, slant, "slant");
+    cmp_f32!(a.pill_end, pill_end, "pill_end");
     cmp_opt_box!(a.affine, affine, "affine");
     cmp_opt_box!(a.transform_3d, transform_3d, "transform_3d");
     cmp_opt_box!(a.mask, mask, "mask");

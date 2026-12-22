@@ -30,6 +30,29 @@ fn sd_continuous(p: [f32; 2], half: [f32; 2], r: f32) -> f32 {
     e * (f - 1.0) / (g[0] * g[0] + g[1] * g[1]).sqrt().max(1e-6)
 }
 
+/// A pill's smoothed end, a radius tagged with exponent 2^30: see `sd_pill_end` in `clip.wgsl`
+/// and `rune_paint::sd_pill_end`.
+fn sd_pill_end(p: [f32; 2], half: [f32; 2], radius: f32) -> f32 {
+    let bits = radius.to_bits();
+    let run = 1.0 + ((bits >> 12) & 0x7ff) as f32 * (3.0 / 2047.0);
+    let n = 2.0 + (bits & 0xfff) as f32 * (6.0 / 4095.0);
+    let (h, ap) = if half[0] >= half[1] {
+        (half, [p[0].abs(), p[1].abs()])
+    } else {
+        ([half[1], half[0]], [p[1].abs(), p[0].abs()])
+    };
+    let e = [(run * h[1]).min(h[0]), h[1]];
+    let q = [h[0] - ap[0], h[1] - ap[1]];
+    let v = [e[0] - q[0], e[1] - q[1]];
+    if v[0] <= 0.0 || v[1] <= 0.0 || h[1] <= 0.0 {
+        return (-q[0]).max(-q[1]);
+    }
+    let a = [v[0] / e[0], v[1] / e[1]];
+    let ax = a[0].powf(n - 1.0);
+    let g = [n * ax / e[0], 2.0 * a[1] / e[1]];
+    (ax * a[0] + a[1] * a[1] - 1.0) / (g[0] * g[0] + g[1] * g[1]).sqrt().max(1e-6)
+}
+
 fn sd_rrect(p: [f32; 2], half: [f32; 2], radii: [f32; 4]) -> f32 {
     let r = if p[0] > 0.0 {
         if p[1] > 0.0 { radii[2] } else { radii[1] }
@@ -38,6 +61,9 @@ fn sd_rrect(p: [f32; 2], half: [f32; 2], radii: [f32; 4]) -> f32 {
     } else {
         radii[0]
     };
+    if r.to_bits() & 0xff80_0000 == 0xce80_0000 {
+        return sd_pill_end(p, half, r);
+    }
     let m = half[0].min(half[1]);
     if r < 0.0 {
         return sd_continuous(p, half, (-r).min(m));

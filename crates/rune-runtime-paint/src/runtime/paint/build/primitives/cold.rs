@@ -119,7 +119,12 @@ impl PaintBuildPrimitivesColdCoreExt for RuntimeCore {
             c[15] == 0.0 && c[16] == 0.0 && c[17] == 0.0 && c[18].is_finite() && c[19].is_finite() && c[18] + c[19] >= 1.0
         });
         let box_rect = [r[0], r[1], w, h];
-        let box_shape = if n.vis_flags.continuous_corners() { radii.map(|v| -v) } else { radii };
+        let box_shape = if n.vis_flags.continuous_corners() {
+            let pill_end = n.vis.pill_end;
+            radii.map(|v| helpers::continuous_radius(v, pill_end, w, h))
+        } else {
+            radii
+        };
         let round_opaque = shadow_paint::own_round_preserves_opaque_caster(box_rect, box_shape, pc_rounded, rounded);
         let opaque = solid
             && o >= 1.0

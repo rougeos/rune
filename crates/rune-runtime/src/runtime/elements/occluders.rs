@@ -543,7 +543,9 @@ impl RuntimeCore {
             && blur <= 0.0
             && parent_fade == [0.0; 4]
             && !mask_feathered
-            && !has_row_mask;
+            && !has_row_mask
+            // A pill's smoothed end sits inside the circular corners the cull shape is made of.
+            && n.vis.pill_end == 0.0;
         let cull_radii = solid_geom.then(|| {
             if n.vis_flags.continuous_corners() {
                 let vis_half = rect[2].min(rect[3]) * 0.5;
