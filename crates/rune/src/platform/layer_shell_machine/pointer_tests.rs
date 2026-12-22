@@ -280,7 +280,7 @@ fn layer_shell_apply_wheel_line_scales_detents_and_keeps_touchpad_points() {
     assert!(!rt.frame(1.0 / 60.0));
     assert_eq!(offset(&rt), (75.0, 60.0));
 
-    // 4. Touchpad finger delta keeps exact FINGER_POINTS_PER_AXIS_UNIT (2.5 * 2.5 = 6.25 pt).
+    // 4. Touchpad finger delta keeps exact FINGER_POINTS_PER_AXIS_UNIT (1.0 * 2.5 = 2.5 pt).
     step(&mut ptr, Event::AxisSource(AxisSource::Finger));
     step(&mut ptr, Event::Axis { axis: Axis::Vertical, value: 2.5 });
     for Effect::Wheel(wheel) in step(&mut ptr, Event::Frame { mods: plain, framed: true }) {
@@ -289,7 +289,7 @@ fn layer_shell_apply_wheel_line_scales_detents_and_keeps_touchpad_points() {
         wheel_core(rt.core_mut(), wheel);
     }
     assert!(!rt.frame(1.0 / 60.0));
-    assert_eq!(offset(&rt), (81.25, 60.0));
+    assert_eq!(offset(&rt), (77.5, 60.0));
 }
 
 #[test]

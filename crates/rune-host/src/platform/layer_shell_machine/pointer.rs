@@ -8,10 +8,10 @@ use crate::machine::Effects;
 /// Window points per logical wheel detent on Linux (matches `runtime::scroll::x::LINE_POINTS`
 /// on Linux, Chromium `kWheelDelta`).
 #[doc(hidden)] pub const WHEEL_LINE_POINTS: f32 = 120.0;
-/// Window points per Wayland `wl_pointer.axis` surface unit for finger/continuous scrolling
-/// (matches `rune-window`'s Wayland `seat/axis.rs`, GTK4's `MAGIC_SCROLL_FACTOR`, and Chromium's
-/// `WaylandUnscaledTouchpadScrolling`).
-#[doc(hidden)] pub const FINGER_POINTS_PER_AXIS_UNIT: f64 = 2.5;
+/// Window points per Wayland `wl_pointer.axis` surface unit for finger/continuous scrolling:
+/// one, the protocol's unit being surface points; the compositor decides how far a finger's
+/// travel scrolls (matches `rune-window`'s `unix/wayland/seat/axis.rs`).
+#[doc(hidden)] pub const FINGER_POINTS_PER_AXIS_UNIT: f64 = 1.0;
 
 /// Rescales a non-precise layer-shell [`WheelInput`] (`axis_value120` / `axis_discrete`) from
 /// [`WHEEL_LINE_POINTS`] to `wheel_line`, leaving touchpad / continuous (`precise == true`)
