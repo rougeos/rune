@@ -113,7 +113,7 @@ fn axis_frame_saturates_drops_non_finite_and_sanitizes_scale_factor() {
         vertical: AxisFrame { absolute: f64::MAX, ..AxisFrame::default() },
         source: Some(AxisSource::Finger),
     };
-    assert_eq!(translate_axis_frame(gain_overflow, 1.0, true, &mut phase), None);
+    assert_eq!(translate_axis_frame(gain_overflow, 2.0, true, &mut phase), None);
     assert_eq!(phase, TouchPhase::Started);
 
     let scale_overflow = PendingAxisFrame {

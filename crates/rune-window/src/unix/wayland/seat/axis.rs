@@ -72,8 +72,11 @@ pub(crate) fn translate_axis_frame(
     framed: bool,
     stored_phase: &mut TouchPhase,
 ) -> Option<(MouseScrollDelta, TouchPhase, MouseScrollSource)> {
-    // Chromium 152 (`wayland_pointer.cc`): finger and continuous sources apply a 12.0 gain.
-    const FINGER_POINTS_PER_AXIS_UNIT: f64 = 120.0 / 10.0;
+    // A finger or continuous `wl_pointer.axis` value is in surface points, the unit of a
+    // pointer motion: one for one, as other toolkits take it. The compositor decides how far a
+    // finger's travel scrolls. (Chromium 152's kWheelDelta / kAxisValueScale, 12, made every
+    // finger scroll 12 times what the compositor sent.) A wheel's frames keep their own path.
+    const FINGER_POINTS_PER_AXIS_UNIT: f64 = 1.0;
 
     let clean = |v: f32| if v == 0.0 { 0.0 } else { v };
     let (h, v) = (frame.horizontal, frame.vertical);
