@@ -217,6 +217,14 @@ fn flush_axis_frame(state: &mut WaylandState, seat_id: &rune_wayland::backend::O
     if let Some((delta, phase, source)) =
         translate_axis_frame(frame, scale, framed, &mut ptr.scroll_phase)
     {
+        // The fingers that rested began to scroll: the scroll's own phases go on from here, and
+        // the hold's end, which may come after, sends nothing.
+        #[cfg(feature = "wayland-full")]
+        if phase == TouchPhase::Started {
+            if let Some(hold) = seat.hold_gesture.as_ref().and_then(|h| h.data::<super::gestures::HoldGestureData>()) {
+                hold.take();
+            }
+        }
         state.events_sink.push_window_event(
             WindowEvent::MouseWheel { device_id: WAYLAND_DEVICE_ID, delta, phase, source, inverted: None, momentum: None, may_begin: None, momentum_follows: None, time },
             window_id,

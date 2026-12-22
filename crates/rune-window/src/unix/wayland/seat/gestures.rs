@@ -1,9 +1,13 @@
-//! Wayland touchpad pinch/rotation gestures (`zwp_pointer_gestures_v1`).
+//! Wayland touchpad pinch/rotation and hold gestures (`zwp_pointer_gestures_v1`).
 
 use std::sync::{Arc, Mutex};
 
 use rune_core::FxHashMap;
+use rune_wayland::backend::ObjectId;
 use rune_wayland::{Connection, Dispatch, QueueHandle};
+use rune_wayland::wp::pointer_gestures::zv1::client::zwp_pointer_gesture_hold_v1::{
+    self, ZwpPointerGestureHoldV1,
+};
 use rune_wayland::wp::pointer_gestures::zv1::client::zwp_pointer_gesture_pinch_v1::{
     self, ZwpPointerGesturePinchV1,
 };
@@ -11,7 +15,8 @@ use rune_wayland::wp::pointer_gestures::zv1::client::zwp_pointer_gestures_v1::{
     self, ZwpPointerGesturesV1,
 };
 
-use crate::event::{TouchPhase, WindowEvent};
+use crate::dpi::PhysicalPosition;
+use crate::event::{MouseScrollDelta, MouseScrollSource, TouchPhase, WindowEvent};
 use crate::unix::EventSink;
 use crate::window::WindowId;
 
@@ -107,6 +112,90 @@ pub(crate) fn cancel_pinch_gesture(
             },
             window_id,
         );
+    }
+}
+
+/// User data attached to each `ZwpPointerGestureHoldV1` (version 3): the seat it belongs to, and
+/// the window a two-finger hold in progress began on.
+#[derive(Debug)]
+pub(crate) struct HoldGestureData {
+    pub(crate) seat: ObjectId,
+    pub(crate) window: Mutex<Option<WindowId>>,
+}
+
+impl HoldGestureData {
+    pub(crate) fn new(seat: ObjectId) -> Self {
+        Self { seat, window: Mutex::new(None) }
+    }
+
+    /// Forgets the hold in progress, so that its end sends nothing; returns its window.
+    pub(crate) fn take(&self) -> Option<WindowId> {
+        self.window.lock().unwrap().take()
+    }
+}
+
+/// The scroll phase a hold maps to: two fingers resting on a touchpad are the start of a
+/// touchpad scroll that has not moved yet, as macOS's may-begin phase is, so they catch a glide
+/// in progress; their end, lifted or turned into another gesture, cancels that scroll. One finger
+/// is not a scroll, nor are three or more.
+fn push_hold_phase(events_sink: &mut EventSink, window_id: WindowId, phase: TouchPhase, time: Option<u32>) {
+    let event = WindowEvent::MouseWheel {
+        device_id: WAYLAND_DEVICE_ID,
+        delta: MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, 0.0)),
+        phase,
+        source: MouseScrollSource::Touchpad,
+        inverted: None,
+        momentum: None,
+        may_begin: None,
+        momentum_follows: None,
+        time: time.map(|ms| std::time::Duration::from_millis(u64::from(ms))),
+    };
+    events_sink.push_window_event(event, window_id);
+}
+
+/// Ends a hold in progress when its `wl_pointer` or `wl_seat` disappears.
+pub(crate) fn cancel_hold_gesture(
+    events_sink: &mut EventSink,
+    windows: &FxHashMap<WindowId, Arc<Mutex<WaylandWindowState>>>,
+    data: &HoldGestureData,
+) {
+    if let Some(window_id) = data.take().filter(|w| windows.contains_key(w)) {
+        push_hold_phase(events_sink, window_id, TouchPhase::Cancelled, None);
+    }
+}
+
+impl Dispatch<ZwpPointerGestureHoldV1, HoldGestureData> for WaylandState {
+    fn event(
+        state: &mut Self,
+        _proxy: &ZwpPointerGestureHoldV1,
+        event: zwp_pointer_gesture_hold_v1::Event,
+        data: &HoldGestureData,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwp_pointer_gesture_hold_v1::Event::Begin { time, surface, fingers, .. } => {
+                cancel_hold_gesture(&mut state.events_sink, &state.windows, data);
+                let window_id = make_window_id(&surface);
+                // A hold while the fingers' scroll is still going (they paused) is part of it.
+                let scrolling = state
+                    .seats
+                    .get(&data.seat)
+                    .and_then(|s| s.pointer.as_ref())
+                    .is_some_and(|p| matches!(p.scroll_phase, TouchPhase::Started | TouchPhase::Moved));
+                if fingers != 2 || scrolling || !state.windows.contains_key(&window_id) {
+                    return;
+                }
+                *data.window.lock().unwrap() = Some(window_id);
+                push_hold_phase(&mut state.events_sink, window_id, TouchPhase::Started, Some(time));
+            }
+            zwp_pointer_gesture_hold_v1::Event::End { time, .. } => {
+                if let Some(window_id) = data.take().filter(|w| state.windows.contains_key(w)) {
+                    push_hold_phase(&mut state.events_sink, window_id, TouchPhase::Cancelled, Some(time));
+                }
+            }
+            _ => {}
+        }
     }
 }
 
