@@ -44,7 +44,8 @@ use super::configure::{
     ActiveTouches, ConfigureOutcome, ConfirmedConfigure, PendingConfigure, XdgSizeConstraintOp,
     XdgSizeConstraints, clamp_u32_to_xdg_i32, clamp_xdg_extent, commit_pending_configure,
     opaque_region_rects, plan_xdg_size_constraint_ops, resolve_effective_corner_radius,
-    resolve_resize_bounds, resolve_xdg_size_constraints, xdg_window_geometry,
+    resolve_resize_bounds, resolve_xdg_size_constraints, take_stale_floating_echo,
+    xdg_window_geometry,
 };
 
 /// Snapshot of an entered pointer's identity, logical position, and latest serials.
@@ -162,6 +163,11 @@ pub(crate) struct WaylandWindowState {
 
     pub(crate) size: LogicalSize<u32>,
     pub(crate) floating_size: LogicalSize<u32>,
+    /// Sizes this window has asked to leave (`request_inner_size`) since the compositor last
+    /// confirmed its current size, each with when it was left: a floating configure of one of
+    /// them soon after is the compositor's answer to that earlier size, sent before it saw the
+    /// newer one (`take_stale_floating_echo`).
+    pub(crate) superseded_sizes: Vec<(LogicalSize<u32>, std::time::Instant)>,
     pub(crate) min_inner_size: Option<LogicalSize<u32>>,
     pub(crate) max_inner_size: Option<LogicalSize<u32>>,
     /// Last normalized `(min, max)` pair marshalled to `xdg_toplevel`.
@@ -422,6 +428,16 @@ impl WaylandWindowState {
     }
 
     pub(crate) fn apply_configure(&mut self) -> ConfigureOutcome {
+        if take_stale_floating_echo(
+            &mut self.superseded_sizes,
+            &self.pending_configure,
+            self.size,
+            std::time::Instant::now(),
+        ) {
+            // The size is the client's to choose on a floating configure (xdg-shell: a hint), and
+            // it has chosen a newer one: resolved from `floating_size`, which holds it.
+            self.pending_configure.new_size = (None, None);
+        }
         let incoming_size = self.pending_configure.new_size;
         let (next, target_size, outcome) = commit_pending_configure(
             self.xdg_toplevel.version(),

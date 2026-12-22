@@ -221,6 +221,14 @@ impl WindowBackend for WaylandWindow {
         let Some(logical) = accepted else {
             return Some(logical_to_physical_rounded(st.size, st.scale_factor));
         };
+        if st.initial_configure_done && logical != st.size {
+            // The compositor may still answer the size being left (take_stale_floating_echo).
+            let left = st.size;
+            if st.superseded_sizes.len() >= 8 {
+                st.superseded_sizes.remove(0);
+            }
+            st.superseded_sizes.push((left, std::time::Instant::now()));
+        }
         st.size = logical;
         if !st.resizable {
             st.sync_size_constraints();
