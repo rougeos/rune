@@ -287,6 +287,10 @@ const _: () = assert!(std::mem::size_of::<BackendEvent>() <= 56);
     fn effective_shadow_insets(&self, _id: PopupId) -> f32 {
         0.0
     }
+    /// The popup's own Wayland surface (`wl_display`, `wl_surface`), where it has one.
+    fn wayland_surface(&self, _id: PopupId) -> Option<(*mut std::ffi::c_void, *mut std::ffi::c_void)> {
+        None
+    }
     fn destroy(&mut self, id: PopupId);
     fn drain_events(&mut self) -> Vec<BackendEvent>;
     fn shutdown(&mut self);

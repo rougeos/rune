@@ -191,6 +191,10 @@ impl PopupBackend for UnixDesktopBackend {
         self.active.as_ref().effective_shadow_insets(id)
     }
 
+    fn wayland_surface(&self, id: PopupId) -> Option<(*mut std::ffi::c_void, *mut std::ffi::c_void)> {
+        self.active.as_ref().wayland_surface(id)
+    }
+
     fn destroy(&mut self, id: PopupId) {
         self.active.as_mut().destroy(id);
     }

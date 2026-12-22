@@ -532,6 +532,17 @@ thread_local! {
     .flatten()
 }
 
+/// The `wl_surface` of popup `key`, as a raw `wl_proxy` pointer on `display_ptr`'s connection,
+/// while the popup is open (for a protocol of the compositor's keyed by the surface). The
+/// pointer is not to be kept past the popup's dismissal.
+#[doc(hidden)] pub fn popup_wl_surface(display_ptr: usize, key: WirePopupKey) -> Option<*mut c_void> {
+    try_with_live_controller(display_ptr, |c| {
+        use rune_wayland::Proxy as _;
+        c.popups.get(&key).map(|p| p.wl_surface.id().as_ptr().cast::<c_void>())
+    })
+    .flatten()
+}
+
 #[doc(hidden)] pub enum ParentEventKind {
     FocusLost,
     Key {

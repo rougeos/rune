@@ -1053,7 +1053,7 @@ pub use window::display_queue::{DisplayQueueWatch, watch_display_queue};
 pub use window::displays::{DisplayEvent, displays, primary_display_scale};
 #[cfg(feature = "full-runtime")]
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
-pub use window::displays::wayland_toplevel;
+pub use window::displays::{wayland_surface, wayland_toplevel};
 #[cfg(feature = "full-runtime")]
 pub use rune_runtime::scroll_physics::{Glide, Release, RubberLength, ScrollPhysics, scroll_physics, set_scroll_physics};
 #[cfg(feature = "full-runtime")]

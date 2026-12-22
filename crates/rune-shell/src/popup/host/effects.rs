@@ -347,6 +347,17 @@ impl PopupHost {
             && self.backend.as_ref().supports_transparency(id)
     }
 
+    /// The open popup `id`'s own Wayland surface, as raw `wl_display` and `wl_surface` pointers on
+    /// the window's connection (`None` elsewhere, or once it is dismissed): for a protocol of the
+    /// compositor's keyed by the surface. Valid until the popup's `Dismissed`.
+    ///
+    /// The surface exists as soon as [`Self::open`] returns, before its first commit with a buffer:
+    /// state set on it then is applied with the popup's first drawn frame.
+    pub fn wayland_surface(&self, id: PopupId) -> Option<(*mut std::ffi::c_void, *mut std::ffi::c_void)> {
+        self.entries.get(&id).filter(|e| e.state.is_open())?;
+        self.backend.as_ref().wayland_surface(id)
+    }
+
     /// Effective symmetric logical shadow bleed (in points) active on open popup `id`'s backing
     /// surface. Returns `0.0` when `id` is not open, when no insets were requested, or when an
     /// opaque WSI fallback clamped requested insets to `0.0`.
