@@ -124,6 +124,21 @@ pub fn wayland_toplevel() -> Option<(std::ptr::NonNull<std::ffi::c_void>, std::p
     })
 }
 
+/// Linux on Wayland: the `wl_display` and the `wl_surface` of the first window this thread made
+/// that is still open, as raw pointers (from winit's window handle), for a protocol of the
+/// compositor's that names the window's surface. `None` on X11, elsewhere, or with no window
+/// open. The pointers are valid while that window is open; the caller does not destroy them.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+pub fn wayland_surface() -> Option<(std::ptr::NonNull<std::ffi::c_void>, std::ptr::NonNull<std::ffi::c_void>)> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    WINDOWS.with(|windows| {
+        windows.borrow().iter().filter_map(Weak::upgrade).find_map(|w| {
+            let RawWindowHandle::Wayland(handle) = w.window_handle().ok()?.as_raw() else { return None };
+            Some((w.wayland_display_ptr()?, handle.surface))
+        })
+    })
+}
+
 /// Keeps `displays` as the displays last read (the headless run's virtual desktop).
 #[doc(hidden)] pub fn remember(displays: &[Display]) {
     publish_primary_metrics(displays);
