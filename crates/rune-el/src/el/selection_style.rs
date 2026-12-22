@@ -3,7 +3,13 @@
 //! its corner radius, and the ink the selected glyphs take, while the window is active and while
 //! it isn't, as a browser paints `::selection`.
 
+use core::sync::atomic::{AtomicU32, Ordering};
+
 use crate::color::Color;
+
+/// Every selection highlight's corner radius in logical points, as `f32` bits
+/// ([`SelectionStyle::set_corner_radius`]).
+static CORNER_RADIUS: AtomicU32 = AtomicU32::new(SelectionStyle::DEFAULT_CORNER_RADIUS.to_bits());
 
 /// Selection colours and highlight corner radius: active while the window has focus, inactive
 /// while it doesn't. `None` ink keeps the text's own colours.
@@ -17,8 +23,9 @@ pub struct SelectionStyle {
 }
 
 impl SelectionStyle {
-    /// Default highlight corner radius in logical points when no style overrides it.
-    const DEFAULT_RADIUS: f32 = 2.0;
+    /// A style that names no radius of its own: it takes the process's
+    /// ([`Self::set_corner_radius`]).
+    const UNSET_RADIUS: f32 = -1.0;
     /// Upper bound on highlight corner radius in logical points so device-pixel scaling stays finite.
     const MAX_RADIUS: f32 = 1e4;
 
@@ -28,12 +35,12 @@ impl SelectionStyle {
     /// over white), with white text, and #323232 text while the window is inactive.
     pub fn chromium() -> Self {
         let c = |h: &str| crate::color::hex(h).unwrap_or(Color::TRANSPARENT);
-        SelectionStyle { active: c("#0041c6cc"), active_ink: Some(Color::WHITE), inactive: c("#bababacc"), inactive_ink: Some(c("#323232")), radius: Self::DEFAULT_RADIUS }
+        SelectionStyle { active: c("#0041c6cc"), active_ink: Some(Color::WHITE), inactive: c("#bababacc"), inactive_ink: Some(c("#323232")), radius: Self::UNSET_RADIUS }
     }
 
     /// `highlight` under the selected text, active or not, the text keeping its colours.
     pub const fn new(highlight: Color) -> Self {
-        SelectionStyle { active: highlight, active_ink: None, inactive: highlight, inactive_ink: None, radius: Self::DEFAULT_RADIUS }
+        SelectionStyle { active: highlight, active_ink: None, inactive: highlight, inactive_ink: None, radius: Self::UNSET_RADIUS }
     }
 
     /// The selected glyphs take `ink` while the window is active.
@@ -49,7 +56,8 @@ impl SelectionStyle {
         self
     }
 
-    /// Sets the highlight's corner radius in logical points (`2.0` by default).
+    /// Sets the highlight's corner radius in logical points (by default the process's,
+    /// [`Self::set_corner_radius`]).
     ///
     /// Non-finite, negative, or `-0.0` values become `+0.0` (square corners). Values larger than
     /// half the highlight's shorter side are capped when painted.
@@ -63,15 +71,39 @@ impl SelectionStyle {
         self
     }
 
-    /// The highlight corner radius in logical points for `style`, or the default `2.0` when `None`.
+    /// The highlight corner radius in logical points for `style`: its own, else the process's.
     #[inline]
     #[doc(hidden)] pub fn radius_of(style: Option<Self>) -> f32 {
-        style.map_or(Self::DEFAULT_RADIUS, |st| st.radius)
+        match style {
+            Some(st) if st.radius >= 0.0 => st.radius,
+            _ => Self::corner_radius(),
+        }
     }
 
     /// The highlight and ink for a window that is `active`.
     #[doc(hidden)] pub fn pick(&self, active: bool) -> (Color, Option<Color>) {
         if active { (self.active, self.active_ink) } else { (self.inactive, self.inactive_ink) }
+    }
+
+    /// Default corner radius of a selection's highlight (`2.0` pt).
+    pub const DEFAULT_CORNER_RADIUS: f32 = 2.0;
+
+    /// Sets the corner radius, in logical points, of every selection highlight this process
+    /// draws: a text field's, [`El::selectable`](crate::El::selectable) text's, and the outer
+    /// corners of a field's selection drawn as one shape
+    /// ([`CaretStyle::selection_one_shape`]). `0.0` draws square corners. Negative or
+    /// non-finite becomes `0.0`, and it is capped at [`CaretStyle::MAX_RADIUS`]. Set it before
+    /// the first frame: a highlight already painted keeps its corners until it repaints.
+    pub fn set_corner_radius(pt: f32) {
+        let pt = if pt.is_finite() && pt > 0.0 { pt.min(CaretStyle::MAX_RADIUS) } else { 0.0 };
+        CORNER_RADIUS.store(pt.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Every selection highlight's corner radius in logical points
+    /// ([`Self::set_corner_radius`]; default [`Self::DEFAULT_CORNER_RADIUS`]).
+    #[inline]
+    pub fn corner_radius() -> f32 {
+        f32::from_bits(CORNER_RADIUS.load(Ordering::Relaxed))
     }
 }
 
@@ -140,7 +172,7 @@ pub struct CaretStyle {
     /// it ends (the right for a left-to-right paragraph, the left for a right-to-left one), each
     /// line after the first from the edge it starts on, so a whole line or a blank one spans the
     /// width; the last stops at its last selected character. Only the shape's outer corners are
-    /// rounded; the joins between lines are square. A selection within one line is unchanged
+    /// rounded ([`SelectionStyle::corner_radius`]); the joins between lines are square. A selection within one line is unchanged
     /// (default `false`: each line's selected boxes, each rounded). Applies to fields and
     /// editable text the renderer lays out.
     pub selection_one_shape: bool,
