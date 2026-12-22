@@ -89,7 +89,7 @@ fn clamp_vertical_overlap_excluding(
         if !super::super::visibility::rect_in_clip(rect, clip) { continue; }
         clamp_vertical_overlap(out, sel_rects, &mut rect, fill, clip);
         if rect[3] <= 0.0 { continue; }
-        let radius = 2.0 * s * k;
+        let radius = crate::SelectionStyle::corner_radius() * s * k;
         extend_run(out, sel_rects, rect, fill, radius, clip, fade, 40.0 * s * k, join_from);
     }
 }
@@ -116,7 +116,7 @@ fn clamp_vertical_overlap_excluding(
         let rect = super::super::text_marks::pixel_rect(origin, bb, k);
         rects.push((rect, li, 0.5 * (bb.y0 + bb.y1) as f32));
     }
-    let radius = 2.0 * s * k;
+    let radius = crate::SelectionStyle::corner_radius() * s * k;
     let corners = match shape {
         Some(edges) if !layout.is_multi_column() => one_shape(layout, &mut rects, b, edges, radius),
         _ => Vec::new(),

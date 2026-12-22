@@ -221,7 +221,7 @@ impl RuntimeCore {
         if let Some((a, end)) = selectable::range_in(sel_ranges, i) {
             let (highlight, _) = spec.cold.selection_style.map_or((spec.cold.selection, None), |st| st.pick(focused));
             let fill = premul(highlight, b.o, srgb);
-            let radius = 2.0 * s * tk;
+            let radius = crate::SelectionStyle::corner_radius() * s * tk;
             let (instances, sel_rects) = (&mut self.instances, &mut self.paint.selection_rect_indices);
             pt.for_each_range_box(a, end, |r| {
                 let mut pr = tf.pixel_rect(r);

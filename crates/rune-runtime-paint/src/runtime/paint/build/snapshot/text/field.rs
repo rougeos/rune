@@ -218,7 +218,7 @@ fn emit_snapshot_selection_boxes(
     for (bi, &(bb, _, line_idx)) in boxes.iter().enumerate() {
         let rect = selection::text_marks::pixel_rect(origin, bb, tk);
         let text_bytes = override_bytes.clone().unwrap_or_else(|| flow_box_text_bytes(flow, &boxes, bi, a, b));
-        push_snapshot_selection_box(rec, rect, [2.0 * s * tk; 4], inv_s, clip, element_index, key, "selection", hl_color, line_idx, text_bytes);
+        push_snapshot_selection_box(rec, rect, [crate::SelectionStyle::corner_radius() * s * tk; 4], inv_s, clip, element_index, key, "selection", hl_color, line_idx, text_bytes);
     }
 }
 

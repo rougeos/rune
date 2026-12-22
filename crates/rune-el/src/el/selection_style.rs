@@ -3,7 +3,13 @@
 //! and the ink the selected glyphs take, while the window is active and while it isn't, as a
 //! browser paints `::selection`.
 
+use core::sync::atomic::{AtomicU32, Ordering};
+
 use crate::color::Color;
+
+/// Every selection highlight's corner radius in logical points, as `f32` bits
+/// ([`SelectionStyle::set_corner_radius`]).
+static CORNER_RADIUS: AtomicU32 = AtomicU32::new(SelectionStyle::DEFAULT_CORNER_RADIUS.to_bits());
 
 /// Selection colours: active while the window has focus, inactive while it doesn't.
 /// `None` ink keeps the text's own colours.
@@ -46,6 +52,27 @@ impl SelectionStyle {
     /// The highlight and ink for a window that is `active`.
     #[doc(hidden)] pub fn pick(&self, active: bool) -> (Color, Option<Color>) {
         if active { (self.active, self.active_ink) } else { (self.inactive, self.inactive_ink) }
+    }
+
+    /// Default corner radius of a selection's highlight (`2.0` pt).
+    pub const DEFAULT_CORNER_RADIUS: f32 = 2.0;
+
+    /// Sets the corner radius, in logical points, of every selection highlight this process
+    /// draws: a text field's, [`El::selectable`](crate::El::selectable) text's, and the outer
+    /// corners of a field's selection drawn as one shape
+    /// ([`CaretStyle::selection_one_shape`]). `0.0` draws square corners. Negative or
+    /// non-finite becomes `0.0`, and it is capped at [`CaretStyle::MAX_RADIUS`]. Set it before
+    /// the first frame: a highlight already painted keeps its corners until it repaints.
+    pub fn set_corner_radius(pt: f32) {
+        let pt = if pt.is_finite() && pt > 0.0 { pt.min(CaretStyle::MAX_RADIUS) } else { 0.0 };
+        CORNER_RADIUS.store(pt.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Every selection highlight's corner radius in logical points
+    /// ([`Self::set_corner_radius`]; default [`Self::DEFAULT_CORNER_RADIUS`]).
+    #[inline]
+    pub fn corner_radius() -> f32 {
+        f32::from_bits(CORNER_RADIUS.load(Ordering::Relaxed))
     }
 }
 
@@ -97,7 +124,7 @@ pub struct CaretStyle {
     /// it ends (the right for a left-to-right paragraph, the left for a right-to-left one), each
     /// line after the first from the edge it starts on, so a whole line or a blank one spans the
     /// width; the last stops at its last selected character. Only the shape's outer corners are
-    /// rounded; the joins between lines are square. A selection within one line is unchanged
+    /// rounded ([`SelectionStyle::corner_radius`]); the joins between lines are square. A selection within one line is unchanged
     /// (default `false`: each line's selected boxes, each rounded). Applies to fields and
     /// editable text the renderer lays out.
     pub selection_one_shape: bool,
