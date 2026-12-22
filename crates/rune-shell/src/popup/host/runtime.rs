@@ -99,7 +99,11 @@ pub(super) fn configure_child_core(
     srgb_blend: bool,
 ) -> Runtime<S> {
     let core = configure_child_core(size, scale, system_dark, srgb_blend);
-    Runtime::from_parts(core, state, None, None, crate::runtime::RuntimeHooks::new(view))
+    let mut rt = Runtime::from_parts(core, state, None, None, crate::runtime::RuntimeHooks::new(view));
+    // Elements built for the parent window's state run here while the window lends it
+    // (`rune::popup::lend_parent_state`).
+    rt.hooks.borrows_lent_state = true;
+    rt
 }
 
 #[doc(hidden)] pub trait PopupRuntimeOps {
