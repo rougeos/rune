@@ -359,7 +359,12 @@ impl State {
 
 impl requests::ScrollTables {
     #[inline]
-    #[doc(hidden)] pub fn host_trackpad_momentum(&self) -> bool { self.trackpad_state().host_momentum() }
+    /// The platform's momentum moves the view after a lift: the host's choice, unless the scroll
+    /// physics asks for Rune's own glide (`ScrollPhysics::own_glide`), which every reader of the
+    /// choice goes through here.
+    #[doc(hidden)] pub fn host_trackpad_momentum(&self) -> bool {
+        self.trackpad_state().host_momentum() && !crate::scroll_physics::scroll_physics().own_glide
+    }
 }
 
 /// Events fed into the trackpad pan state machine.

@@ -18,6 +18,8 @@ impl Host {
         let wheel_now = crate::time::now();
         #[cfg(target_os = "macos")]
         {
+            // The host's choice; a scroll physics with its own glide (`ScrollPhysics::own_glide`)
+            // overrides it where it is read, so this write does not take the app's glide away.
             self.app.rt_mut().set_host_trackpad_momentum(true);
             if matches!(delta, winit::event::MouseScrollDelta::PixelDelta(_))
                 && let Some(pacing) = &mut l.native.pacing

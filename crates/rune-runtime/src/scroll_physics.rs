@@ -50,6 +50,12 @@ pub struct ScrollPhysics {
     /// scrolls nothing, as in AppKit (its axis is locked to the dominant one), instead of
     /// scrolling the other axis by its smaller share.
     pub cross_axis_inert: bool,
+    /// The glide after a trackpad lift is Rune's own on every platform, from this physics, even
+    /// where the platform makes its own momentum (macOS's momentum phase): the host's choice of
+    /// the platform's momentum (`set_host_trackpad_momentum`) is then not
+    /// taken, and an app that sets this drops the platform's momentum events itself. Off in
+    /// every preset: the host decides, as before.
+    pub own_glide: bool,
 }
 
 /// The shape of the glide after the fingers lift (a fling's momentum).
@@ -113,6 +119,7 @@ impl ScrollPhysics {
         max_glide_speed: 8000.0,
         min_lift_speed: 0.0,
         cross_axis_inert: false,
+        own_glide: false,
     };
 
     /// The classic AppKit model with WebKit's published constants (`rubberbandStiffness` 20,
@@ -133,6 +140,7 @@ impl ScrollPhysics {
         max_glide_speed: 8000.0,
         min_lift_speed: 0.0,
         cross_axis_inert: true,
+        own_glide: false,
     };
 
     /// How a native macOS list (`NSScrollView`) draws a trackpad flick, a pull past an end and its
@@ -159,7 +167,14 @@ impl ScrollPhysics {
         max_glide_speed: 20000.0,
         min_lift_speed: 100.0,
         cross_axis_inert: true,
+        own_glide: false,
     };
+
+    /// This physics with [`Self::own_glide`] set to `on`.
+    pub const fn with_own_glide(mut self, on: bool) -> Self {
+        self.own_glide = on;
+        self
+    }
 
     /// Whether momentum crossing an edge needs the split-frame entry (any non-Rune rebound shape).
     #[doc(hidden)] pub fn shaped_entry(&self) -> bool {
