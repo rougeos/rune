@@ -682,6 +682,12 @@ impl FontconfigSystem {
         let Some(mut pat) = PatternGuard::new(lib) else {
             return Vec::new();
         };
+        // Asked as `sans-serif`, as fc-match and browsers ask: with no family, the system's own
+        // preferences never apply, and the first face covering the sample wins (DejaVu Sans for
+        // Hebrew and Arabic, FreeSerif for Thai, where the system prefers Noto Sans for each).
+        // The fallback is shared by every text in the script, so it is not the text's own
+        // generic family: monospace or serif text gets the sans-serif face too.
+        pat.add_string(FC_FAMILY, c"sans-serif");
         let lang_guard = key.locale_str().and_then(|loc| LangSetGuard::new(lib, loc));
         let char_guard = script_sample(script).and_then(|s| CharSetGuard::from_sample(lib, s));
         if let Some(ref ls) = lang_guard {
