@@ -244,6 +244,10 @@ type OnFileDrag<S> = std::rc::Rc<dyn Fn(&mut S, bool, &mut Tx)>;
     #[doc(hidden)] pub playground: Option<Box<dyn PlaygroundLive<S>>>,
     #[doc(hidden)] pub shared_windows: Option<Box<dyn HeadlessSharedDriver<S>>>,
     #[doc(hidden)] pub headless_lifecycle: Option<Box<dyn HeadlessLifecycleDriver<S>>>,
+    /// This runtime's handlers and builders also see the state lent by [`with_lent_state`] while
+    /// it is lent, as a second state slot (a popup's runtime, which hosts elements built for its
+    /// parent window's state). Off for every other runtime.
+    #[doc(hidden)] pub borrows_lent_state: bool,
 }
 
 impl<S: 'static> RuntimeHooks<S> {
@@ -279,6 +283,7 @@ impl<S: 'static> RuntimeHooks<S> {
             playground: None,
             shared_windows: None,
             headless_lifecycle: None,
+            borrows_lent_state: false,
         }
     }
 }
@@ -302,7 +307,10 @@ impl<'a, S: 'static> AppRef<'a, S> {
     fn states_ref_inner(self) -> StatesRef<'a> {
         match self.hooks.playground.as_deref() {
             Some(playground) => playground.states_ref(self.state),
-            None => StatesRef::one(handler_state_ref(self.state)),
+            None => match self.hooks.borrows_lent_state.then(lent_ref).flatten() {
+                Some(lent) => StatesRef::two(handler_state_ref(self.state), lent),
+                None => StatesRef::one(handler_state_ref(self.state)),
+            },
         }
     }
 
@@ -396,7 +404,10 @@ impl<S: 'static> AppDriver for AppRefMut<'_, S> {
     fn states(&mut self) -> States<'_> {
         match &mut self.hooks.playground {
             Some(playground) => playground.states(self.state),
-            None => States::one(handler_state(self.state)),
+            None => match self.hooks.borrows_lent_state.then(lent_mut).flatten() {
+                Some(lent) => States::two(handler_state(self.state), lent),
+                None => States::one(handler_state(self.state)),
+            },
         }
     }
 
@@ -767,4 +778,44 @@ fn map_hot_slot_poll(
             HotSlotPoll::Continue
         }
     }
+}
+
+std::thread_local! {
+    /// The state lent by [`with_lent_state`], while it is lent.
+    static LENT: std::cell::Cell<Option<std::ptr::NonNull<dyn Any>>> = const { std::cell::Cell::new(None) };
+}
+
+/// Lends `state` to the runtimes on this thread that borrow lent state
+/// ([`RuntimeHooks::borrows_lent_state`]) while `f` runs: their handlers, row builders and
+/// edit accessors find it as a second state slot, after their own. A popup's runtime uses this
+/// to run elements built for its parent window's state, with the window's state lent while the
+/// window steps its popups. Lending again inside `f` lends the new state until it returns.
+#[doc(hidden)] pub fn with_lent_state<R>(state: &mut (dyn Any + 'static), f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<std::ptr::NonNull<dyn Any>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            LENT.with(|l| l.set(self.0));
+        }
+    }
+    // The pointer is stored only while `f` runs: the guard puts the earlier value back when `f`
+    // returns or unwinds, so it never outlives the borrow of `state`, which `f` cannot otherwise
+    // reach (it is borrowed mutably for the call).
+    let _restore = Restore(LENT.with(|l| l.replace(Some(std::ptr::NonNull::from(state)))));
+    f()
+}
+
+/// The lent state, for one handler dispatch.
+///
+/// SAFETY of the dereference: the pointer is live while it is stored (see [`with_lent_state`]),
+/// and a runtime hands out its states for one dispatch at a time, borrowed from its own driver,
+/// as it does its own state; popup runtimes are stepped one after another, never one inside
+/// another's dispatch.
+#[allow(unsafe_code)]
+fn lent_mut<'a>() -> Option<&'a mut dyn Any> {
+    LENT.with(std::cell::Cell::get).map(|mut p| unsafe { p.as_mut() })
+}
+
+#[allow(unsafe_code)]
+fn lent_ref<'a>() -> Option<&'a dyn Any> {
+    LENT.with(std::cell::Cell::get).map(|p| unsafe { p.as_ref() })
 }

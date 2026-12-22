@@ -85,6 +85,10 @@
 
 pub use actions::{MAX_ACTIONS_PER_HOST, PopupAction, PopupActionSender, PopupContext};
 pub use host::PopupHost;
+/// Lends the parent window's state to its popups while `f` steps them (`PopupHost::poll_events`,
+/// `render_popup`): elements built for the window's state then run in a popup's runtime, their
+/// handlers finding that state as a second slot after the popup's own.
+pub use rune_host::runtime::with_lent_state as lend_parent_state;
 #[cfg(any(
     target_os = "windows",
     all(unix, not(target_os = "ios"), not(target_os = "android"))

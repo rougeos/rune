@@ -73,6 +73,9 @@ fn to_view_point(rt: &RuntimeCore, x: f32, y: f32) -> Option<(f32, f32)> {
     // Apply discrete wheel notches immediately during `poll_events()` without an idle timer.
     rt.set_wheel_glide(false);
     rt.core_mut().transparent = true;
+    // Elements built for the parent window's state run here while the window lends it
+    // (`rune::popup::lend_parent_state`).
+    rt.hooks.borrows_lent_state = true;
     rt
 }
 

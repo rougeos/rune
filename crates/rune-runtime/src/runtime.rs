@@ -64,7 +64,7 @@ macro_rules! app_call {
 }
 
 #[doc(hidden)] pub mod driver;
-#[doc(hidden)] pub use driver::{AppDriver, AppRef, AppRefMut, PointerMap, RuntimeHooks, ViewDriver};
+#[doc(hidden)] pub use driver::{AppDriver, AppRef, AppRefMut, PointerMap, RuntimeHooks, ViewDriver, with_lent_state};
 
 #[doc(hidden)] pub mod anchor;
 #[doc(hidden)] pub mod api;
