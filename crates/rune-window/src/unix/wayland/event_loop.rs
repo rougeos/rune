@@ -583,6 +583,9 @@ impl WaylandEventLoopCore {
             for ev in events {
                 match ev {
                     QueuedEvent::Window { window_id, event } => app.window_event(&active, window_id, event),
+                    QueuedEvent::TimedWindow { window_id, event, at } => {
+                        super::with_input_time(at, || app.window_event(&active, window_id, event))
+                    }
                     #[cfg(any(feature = "wayland-full", feature = "x11"))]
                     QueuedEvent::Device { device_id, event } => app.device_event(&active, device_id, event),
                     QueuedEvent::ScaleFactorChanged { window_id, scale_factor, size_cell } => {

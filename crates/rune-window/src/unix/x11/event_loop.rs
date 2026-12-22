@@ -437,6 +437,10 @@ impl X11EventLoopCore {
                 QueuedEvent::Window { window_id, event } => {
                     app.window_event(active, window_id, event);
                 }
+                // Only the Wayland seat queues these; X11 has no times to give.
+                QueuedEvent::TimedWindow { window_id, event, .. } => {
+                    app.window_event(active, window_id, event);
+                }
                 QueuedEvent::Device { device_id, event } => {
                     app.device_event(active, device_id, event);
                 }

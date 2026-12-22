@@ -39,6 +39,10 @@ use crate::window::WindowId;
 #[derive(Debug)]
 pub(crate) enum QueuedEvent {
     Window { window_id: WindowId, event: WindowEvent },
+    /// A window event with the moment it happened, from the protocol's own time (a scroll's
+    /// axis frame): delivered with that moment as its input time (`wayland::input_time`).
+    #[cfg_attr(not(any(feature = "wayland", feature = "wayland-core")), allow(dead_code))]
+    TimedWindow { window_id: WindowId, event: WindowEvent, at: std::time::Instant },
     #[cfg(any(feature = "wayland-full", feature = "x11"))]
     Device { device_id: DeviceId, event: DeviceEvent },
     /// Keeps `InnerSizeWriter`'s shared cell alive across `ScaleFactorChanged` delivery so the
@@ -63,6 +67,12 @@ impl EventSink {
 
     pub(crate) fn push_window_event(&mut self, event: WindowEvent, window_id: WindowId) {
         self.events.push_back(QueuedEvent::Window { window_id, event });
+    }
+
+    /// Enqueues `event` with `at`, the moment it happened.
+    #[cfg_attr(not(any(feature = "wayland", feature = "wayland-core")), allow(dead_code))]
+    pub(crate) fn push_window_event_at(&mut self, event: WindowEvent, window_id: WindowId, at: std::time::Instant) {
+        self.events.push_back(QueuedEvent::TimedWindow { window_id, event, at });
     }
 
     /// Enqueues [`WindowEvent::Resized`] while dropping any earlier superseded queued resize for

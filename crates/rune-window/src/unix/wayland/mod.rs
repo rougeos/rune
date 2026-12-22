@@ -27,6 +27,26 @@ use crate::dpi::{LogicalSize, PhysicalSize};
 use crate::event::DeviceId;
 use crate::window::WindowId;
 
+thread_local! {
+    static INPUT_TIME: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// When the window event being delivered on this thread happened, from the compositor's own time
+/// for it, when it has one (a scroll's axis frame). A host stamps the input with it in place of
+/// the moment it got to the event, as it does with the native timestamp on macOS, so that
+/// events read together after a long frame keep their own spacing.
+pub fn input_time() -> Option<std::time::Instant> {
+    INPUT_TIME.with(std::cell::Cell::get)
+}
+
+/// Delivers `f` with `at` as [`input_time`].
+pub(crate) fn with_input_time<R>(at: std::time::Instant, f: impl FnOnce() -> R) -> R {
+    let before = INPUT_TIME.with(|c| c.replace(Some(at)));
+    let out = f();
+    INPUT_TIME.with(|c| c.set(before));
+    out
+}
+
 /// Dummy Wayland device ID matching winit's single-device convention.
 pub(crate) const WAYLAND_DEVICE_ID: DeviceId = DeviceId(1);
 

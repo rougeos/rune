@@ -363,7 +363,8 @@ fn wayland_frame_callback_paces_redraws_and_recovers_on_unsuspend_and_close() {
         .borrow_mut()
         .events_sink
         .drain()
-        .filter(|ev| matches!(ev, QueuedEvent::Window { event: WindowEvent::MouseWheel { .. }, .. }))
+        .filter(|ev| matches!(ev, QueuedEvent::Window { event: WindowEvent::MouseWheel { .. }, .. }
+            | QueuedEvent::TimedWindow { event: WindowEvent::MouseWheel { .. }, .. }))
         .count();
     assert_eq!(wheel_count, 2);
 

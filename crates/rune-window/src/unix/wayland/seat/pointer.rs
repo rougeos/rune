@@ -42,7 +42,7 @@ use super::super::shm::ShmBuffer;
 use super::super::state::WaylandState;
 use super::super::window::WindowPointerRef;
 use super::super::{WAYLAND_DEVICE_ID, make_window_id};
-use super::axis::{PendingAxisFrame, translate_axis_frame};
+use super::axis::{PendingAxisFrame, event_instant, translate_axis_frame};
 
 /// User data attached to each `WlPointer`.
 #[derive(Debug, Clone)]
@@ -180,10 +180,11 @@ fn flush_axis_frame(state: &mut WaylandState, seat_id: &rune_wayland::backend::O
     if let Some((delta, phase, source)) =
         translate_axis_frame(frame, scale, framed, &mut ptr.scroll_phase)
     {
-        state.events_sink.push_window_event(
-            WindowEvent::MouseWheel { device_id: WAYLAND_DEVICE_ID, delta, phase, source },
-            window_id,
-        );
+        let event = WindowEvent::MouseWheel { device_id: WAYLAND_DEVICE_ID, delta, phase, source };
+        match frame.at {
+            Some(at) => state.events_sink.push_window_event_at(event, window_id, at),
+            None => state.events_sink.push_window_event(event, window_id),
+        }
     }
 }
 
@@ -381,8 +382,9 @@ impl Dispatch<WlPointer, PointerData> for WaylandState {
                     window_id,
                 );
             }
-            wl_pointer::Event::Axis { axis: WEnum::Value(axis), value, .. } => {
+            wl_pointer::Event::Axis { time, axis: WEnum::Value(axis), value } => {
                 if let Some(ptr) = state.seats.get_mut(&seat_id).and_then(|s| s.pointer.as_mut()) {
+                    ptr.pending_axis.at = event_instant(time, std::time::Instant::now());
                     match axis {
                         Axis::HorizontalScroll => ptr.pending_axis.horizontal.add_absolute(value),
                         Axis::VerticalScroll => ptr.pending_axis.vertical.add_absolute(value),
@@ -400,8 +402,9 @@ impl Dispatch<WlPointer, PointerData> for WaylandState {
                     ptr.has_pending_axis = true;
                 }
             }
-            wl_pointer::Event::AxisStop { axis: WEnum::Value(axis), .. } => {
+            wl_pointer::Event::AxisStop { time, axis: WEnum::Value(axis) } => {
                 if let Some(ptr) = state.seats.get_mut(&seat_id).and_then(|s| s.pointer.as_mut()) {
+                    ptr.pending_axis.at = event_instant(time, std::time::Instant::now());
                     match axis {
                         Axis::HorizontalScroll => ptr.pending_axis.horizontal.stop = true,
                         Axis::VerticalScroll => ptr.pending_axis.vertical.stop = true,

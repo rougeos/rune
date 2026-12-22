@@ -44,6 +44,27 @@ pub(crate) struct PendingAxisFrame {
     pub(crate) horizontal: AxisFrame,
     pub(crate) vertical: AxisFrame,
     pub(crate) source: Option<AxisSource>,
+    /// When the frame's newest axis or stop event happened (`EventClock`).
+    pub(crate) at: Option<std::time::Instant>,
+}
+
+/// The moment, on this process's clock, of an event the compositor stamped `time` (milliseconds),
+/// read at `now`. Compositors stamp input with `CLOCK_MONOTONIC`, the input library's clock and
+/// the one `Instant` reads on Linux, so the event happened that clock's reading less `time`
+/// before `now`, however late it was read. The protocol leaves the base undefined: a time ahead
+/// of the clock, or more than a second behind it, is another clock's, and gives no moment.
+#[allow(unsafe_code)]
+pub(crate) fn event_instant(time: u32, now: std::time::Instant) -> Option<std::time::Instant> {
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: `ts` is a valid, writable timespec for the duration of the call.
+    if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) } != 0 {
+        return None;
+    }
+    let clock_us = u64::try_from(ts.tv_sec).ok()?.checked_mul(1_000_000)?.checked_add(u64::try_from(ts.tv_nsec).ok()? / 1000)?;
+    // The protocol's time wraps every 2^32 ms; the clock's milliseconds are cut the same way.
+    let clock_ms = (clock_us / 1000) as u32;
+    let ago_us = u64::from(clock_ms.wrapping_sub(time)) * 1000 + clock_us % 1000;
+    (ago_us <= 1_000_000).then(|| now.checked_sub(std::time::Duration::from_micros(ago_us))).flatten()
 }
 
 /// Converts a Wayland `wl_pointer::axis_value120` delta into `LineDelta` detents.

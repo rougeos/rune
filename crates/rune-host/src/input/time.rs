@@ -124,7 +124,19 @@ fn native(kind: Kind) -> Option<Instant> {
     matches.then(|| since_boot(crate::time::now(), NSProcessInfo::process_info().system_uptime(), timestamp))
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
+/// On Wayland, a scroll's moment from the compositor's own time for it (`wayland::input_time`),
+/// so that a flick read together after a long frame keeps the spacing its glide is launched from,
+/// as the native timestamp gives on macOS. Other input, and X11, Windows and the web, take the
+/// moment the host got to the event.
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+fn native(kind: Kind) -> Option<Instant> {
+    match kind {
+        Kind::Wheel => winit::unix::wayland::input_time(),
+        _ => None,
+    }
+}
+
+#[cfg(not(any(unix, target_os = "macos", target_os = "ios", target_os = "android")))]
 fn native(_: Kind) -> Option<Instant> { None }
 
 /// The `Instant` of an `NSEvent` timestamp, in seconds since boot like `uptime`, the system
