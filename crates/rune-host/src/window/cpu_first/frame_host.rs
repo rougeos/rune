@@ -560,7 +560,9 @@ impl FrameHost for CpuFrame<'_, '_, '_> {
     crate::marks::mark_once(&FIRST_PAINT, "frame.first.painted");
 }
 
-fn build_cpu_scene(rt: &RuntimeCore, size: (u32, u32), has_gpu_only_comp: bool) -> Scene<'_> {
+/// `rt`'s current scene for the CPU painter at `size` (device pixels): also a popup's, which
+/// paints its own runtime on the CPU when the host has no GPU.
+#[doc(hidden)] pub fn build_cpu_scene(rt: &RuntimeCore, size: (u32, u32), has_gpu_only_comp: bool) -> Scene<'_> {
     let atlas = &rt.text.atlas;
     let clear = rt.clear_color_for([size.0 as f32, size.1 as f32]);
     let mut scene = Scene::new(&rt.instances, atlas, &rt.images, size, clear)

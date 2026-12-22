@@ -20,6 +20,9 @@
 ))]
 #[doc(hidden)] pub mod surface;
 
+#[cfg(target_os = "linux")]
+#[doc(hidden)] pub mod cpu_surface;
+
 #[cfg(all(
     unix,
     not(target_os = "macos"),

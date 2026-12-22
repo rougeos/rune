@@ -317,7 +317,14 @@ impl DisplayPopups {
                 // SAFETY: `self.display_ptr` and `wl_surface_ptr` are live on this owning UI
                 // thread, and `PopupProxies::destroy` + declaration order drop the `wgpu::Surface`
                 // strictly before `wl_surface.destroy` (or forget it if `self.dead`).
-                unsafe { PopupSurface::try_create(self.display_ptr, wl_surface_ptr) }.map(Some)
+                // The same holds for the CPU surface, whose buffers are dropped (or forgotten)
+                // with it, before `wl_surface.destroy`.
+                if super::super::surface::has_live_gpu() {
+                    unsafe { PopupSurface::try_create(self.display_ptr, wl_surface_ptr) }.map(Some)
+                } else {
+                    // No GPU (a window drawn by the CPU painter): the popup is painted on the CPU.
+                    unsafe { cpu_popup_surface(self.display_ptr, wl_surface_ptr) }.map(Some)
+                }
             }
             #[cfg(any(test, feature = "test-hooks"))]
             SurfaceMode::Factory(factory) => {
@@ -604,5 +611,26 @@ impl Drop for DisplayPopups {
         }
         let _ = drain_queue(&mut self.queue, &mut self.state);
         self.queue.flush().ok();
+    }
+}
+
+/// A popup surface painted on the CPU, where the host has no live GPU (Linux), or none.
+///
+/// # Safety
+/// As [`PopupSurface::try_create`].
+#[allow(unsafe_code)]
+unsafe fn cpu_popup_surface(
+    display_ptr: usize,
+    wl_surface: NonNull<c_void>,
+) -> Result<Box<dyn super::super::surface::PopupSurfaceOps>, PopupFallbackReason> {
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: forwarded from the caller.
+        unsafe { super::super::cpu_surface::PopupCpuSurface::try_create(display_ptr, wl_surface) }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (display_ptr, wl_surface);
+        Err(PopupFallbackReason::NoSurfaceRenderer)
     }
 }

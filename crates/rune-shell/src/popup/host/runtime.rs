@@ -69,7 +69,13 @@ fn to_view_point(rt: &RuntimeCore, x: f32, y: f32) -> Option<(f32, f32)> {
     text.set_respect_user_font_smoothing(false);
     let mut rt = Runtime::with_text_hosted(state, view, size, Env::new(system_dark, scale), text);
     rt.set_srgb_blend(srgb_blend);
-    rt.set_renderer_kind(crate::RendererKind::Gpu);
+    // A popup is painted by the window's kind of painter: on Linux with no live GPU, on the CPU
+    // (`wayland::cpu_surface`), where images keep their pixels on the CPU.
+    #[cfg(target_os = "linux")]
+    let kind = if crate::popup::gpu_surface::has_live_gpu() { crate::RendererKind::Gpu } else { crate::RendererKind::Cpu };
+    #[cfg(not(target_os = "linux"))]
+    let kind = crate::RendererKind::Gpu;
+    rt.set_renderer_kind(kind);
     // Apply discrete wheel notches immediately during `poll_events()` without an idle timer.
     rt.set_wheel_glide(false);
     rt.core_mut().transparent = true;

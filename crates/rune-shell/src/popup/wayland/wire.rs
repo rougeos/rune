@@ -195,11 +195,17 @@ thread_local! {
     Ok(display_ptr)
 }
 
+/// Whether a popup's surface can be painted: on a live shared GPU, or (Linux) on the CPU into
+/// `wl_shm` buffers, as a window drawn by the CPU painter is.
+fn has_surface_renderer() -> bool {
+    cfg!(target_os = "linux") || surface::has_live_gpu()
+}
+
 /// Non-blocking readiness check: true when a live shared GPU exists for attaching popup
 /// `wgpu::Surface` instances and the cached controller (if already opened) is neither dead,
 /// unsupported, nor missing `wp_viewporter` for a fractional `scale_factor`.
 #[doc(hidden)] pub fn is_surface_renderer_ready(display_ptr: usize, scale_factor: f32) -> bool {
-    if !surface::has_live_gpu() {
+    if !has_surface_renderer() {
         return false;
     }
     let needs_vp = requires_viewport_scale(scale_factor);
@@ -333,7 +339,7 @@ thread_local! {
     shadow_insets: f32,
 ) -> Result<OpenWireResult, PopupFallbackReason> {
     let _display_ptr = check_wayland_window(window)?;
-    if !surface::has_live_gpu() {
+    if !has_surface_renderer() {
         return Err(PopupFallbackReason::NoSurfaceRenderer);
     }
     let display = RawDisplayHandle::Wayland(WaylandDisplayHandle::new(
