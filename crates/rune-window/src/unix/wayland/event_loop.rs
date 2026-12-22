@@ -227,6 +227,7 @@ impl ActiveLoopBackend for WaylandActiveLoop {
             color: super::color::WindowColorState::new(Arc::clone(&state.color), window_id, &wl_surface, &self.qh),
             size: initial_size,
             floating_size: initial_size,
+            superseded_sizes: Vec::new(),
             min_inner_size: attrs.min_inner_size.map(|s| s.to_logical::<u32>(1.0)),
             max_inner_size: attrs.max_inner_size.map(|s| s.to_logical::<u32>(1.0)),
             sent_size_constraints: None,

@@ -493,6 +493,52 @@ pub(crate) fn accept_requested_inner_size(
     )
 }
 
+/// How long after a window left a size a floating configure of that size is still taken for the
+/// compositor's answer to it. An answer comes within a few milliseconds of the commit it answers
+/// (0.2 ms after the newer request, seen under sway); a compositor that answers a client's size
+/// with no configure leaves the entry unanswered, and past this bound a configure of that size is
+/// the compositor's own (a window placed again, a person's resize landing on it) and is obeyed.
+/// A second is far above any answer's delay and far below a person's next deliberate act.
+pub(crate) const STALE_ECHO_WINDOW: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Whether `pending` is a floating configure whose size is one in `superseded`, left less than
+/// `STALE_ECHO_WINDOW` before `now`: a size this client asked to leave by its own request after
+/// the compositor sent it, so the compositor's answer to an earlier request rather than a size it
+/// wants now. Two sizes asked back to back otherwise end at the first: its configure arrives after
+/// the second request and takes the window back, and a compositor that answers each committed
+/// size (sway does) then has nothing left to correct. Consumes the entry it matched and drops the
+/// expired ones; a configure of the current size clears them all (the compositor has caught up),
+/// and one of any other size is the compositor's own choice, obeyed as before.
+pub(crate) fn take_stale_floating_echo(
+    superseded: &mut Vec<(LogicalSize<u32>, std::time::Instant)>,
+    pending: &PendingConfigure,
+    current: LogicalSize<u32>,
+    now: std::time::Instant,
+) -> bool {
+    superseded.retain(|&(_, left)| now.saturating_duration_since(left) < STALE_ECHO_WINDOW);
+    if superseded.is_empty() || pending.states.preserves_omitted_size() {
+        return false;
+    }
+    let (Some(w), Some(h)) = (pending.new_size.0.filter(|&v| v > 0), pending.new_size.1.filter(|&v| v > 0)) else {
+        return false;
+    };
+    let incoming = LogicalSize::new(w, h);
+    if incoming == current {
+        superseded.clear();
+        return false;
+    }
+    match superseded.iter().position(|&(s, _)| s == incoming) {
+        Some(i) => {
+            superseded.remove(i);
+            true
+        }
+        None => {
+            superseded.clear();
+            false
+        }
+    }
+}
+
 /// Clamps a client-requested logical window size into `1..=i32::MAX` and, while `RESIZING` is
 /// active, to any non-zero compositor-configured maximum axis per `xdg-shell`.
 #[inline]
