@@ -500,6 +500,15 @@ impl RuntimeCore {
         self.start_snap_fling(id, h, 0.0);
     }
 
+    /// [`Self::snap_at_rest`] where a person's own gesture ends: its settle onto the snap point
+    /// runs under Reduce Motion when the physics keeps a gesture's motion
+    /// (`ScrollPhysics::glide_under_reduced_motion`).
+    #[inline]
+    #[doc(hidden)] pub fn snap_at_rest_after_gesture(&mut self, id: NodeId, h: bool) {
+        let kept = crate::scroll_physics::scroll_physics().glide_under_reduced_motion;
+        self.start_snap_fling_with_stop(id, h, 0.0, crate::runtime::scroll_touch::DEFAULT_END_COAST_VEL, kept);
+    }
+
     /// Records a direct (non-notched) 1:1 wheel delta on viewport `id`.
     #[doc(hidden)] pub fn note_wheel_direct_snap(&mut self, id: NodeId, h: bool, before: f64, delta: f64, phased: bool) {
         let Some(&i) = self.tree.node_index.get(&id) else { return };

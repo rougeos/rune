@@ -635,7 +635,7 @@ impl RuntimeCore {
                 st.note_source(crate::ScrollSource::EdgeReturn);
             }
         }
-        self.snap_at_rest(p.id(), p.horizontal());
+        self.snap_at_rest_after_gesture(p.id(), p.horizontal());
     }
 
     /// The pan moved `d` points along its axis from where the touch went down.
@@ -740,10 +740,11 @@ impl RuntimeCore {
                             st.x.motion = XMotion::Rest;
                         }
                         *self.pointer.touch_scroll_mut() = None;
-                        self.snap_at_rest(id, horizontal);
+                        self.snap_at_rest_after_gesture(id, horizontal);
                         continue;
                     }
-                    if self.start_snap_fling_with_stop(id, horizontal, offset_vel, coast_stop_vel(touch_origin), false) {
+                    let kept = crate::scroll_physics::scroll_physics().glide_under_reduced_motion;
+                    if self.start_snap_fling_with_stop(id, horizontal, offset_vel, coast_stop_vel(touch_origin), kept) {
                         *self.pointer.touch_scroll_mut() = None;
                         continue;
                     }
@@ -791,6 +792,7 @@ impl RuntimeCore {
                     let allow_rubber = self.allows_rubber_band(id, horizontal);
                     let trackpad_hold = self.scroll.trackpad_state().holds_viewport(id, horizontal, self.pointer.touch_scroll());
                     let len = self.rubber_len(id, horizontal);
+                    let gesture_reduced = self.gesture_reduced_motion();
                     let correction = {
                         let Some(st) = self.scroll.scrolls.get_mut(&id) else { continue };
                         let (offset, old_max) = st.axis(horizontal);
@@ -803,7 +805,7 @@ impl RuntimeCore {
                         // Direct finger drag stays rubber-banded under reduced motion so
                         // pull-to-refresh still sees overscroll; trackpad holds, per-viewport
                         // `OverscrollBehavior::None`, and deliberate settle cuts clamp while held.
-                        if self.settled || !allow_rubber || (self.reduced_motion && trackpad_hold) {
+                        if self.settled || !allow_rubber || (gesture_reduced && trackpad_hold) {
                             *offset = offset.clamp(0.0, max);
                         }
                         // Bounds can expand or shrink past the elastic edge mid-drag. Rebase the
@@ -823,6 +825,7 @@ impl RuntimeCore {
                     let curve = self.pointer.touch_scroll().map_or(StretchCurve::Touch, TouchScroll::curve);
                     let allow_rubber = self.allows_rubber_band(id, horizontal);
                     let (track_hand, now) = (self.tracks_hand_scroll_hover(), self.clock);
+                    let gesture_reduced = self.gesture_reduced_motion();
                     let (moving, hand_stepped) = 'coast: {
                         let Some(st) = self.scroll.scrolls.get_mut(&id) else { continue 'effects };
                         let max = clamp_max(overflow);
@@ -843,7 +846,7 @@ impl RuntimeCore {
                                 max,
                                 dt,
                                 allow_rubber,
-                                self.reduced_motion || self.settled,
+                                gesture_reduced || self.settled,
                                 scroll_fling::CoastBrake::Touch,
                                 coast_stop_vel(touch_origin),
                             );
@@ -854,7 +857,7 @@ impl RuntimeCore {
                         }
                         let host_impact = curve == StretchCurve::HostTrackpad
                             && ((*offset == 0.0 && v < 0.0) || (*offset == max && v > 0.0));
-                        let source = if self.reduced_motion || self.settled {
+                        let source = if gesture_reduced || self.settled {
                             *offset = edge;
                             v = 0.0;
                             if (*offset - before).abs() > 1e-6 { crate::ScrollSource::EdgeReturn } else { crate::ScrollSource::None }

@@ -56,6 +56,13 @@ pub struct ScrollPhysics {
     /// taken, and an app that sets this drops the platform's momentum events itself. Off in
     /// every preset: the host decides, as before.
     pub own_glide: bool,
+    /// Under the system's Reduce Motion, the motion a person's own trackpad or touch gesture gives
+    /// runs as it does without it: the stretch past an end while the fingers pull, the glide after
+    /// they lift, and the return from past an end. What the app or the runtime starts on its own
+    /// (a scroll asked by code, a scroll into view, a wheel click's smooth step, a fling asked by
+    /// code, a settle onto a snap point that no gesture ended at) is still cut short as before. Off
+    /// in every preset: Reduce Motion stops a gesture's glide, as before.
+    pub glide_under_reduced_motion: bool,
 }
 
 /// The shape of the glide after the fingers lift (a fling's momentum).
@@ -120,6 +127,7 @@ impl ScrollPhysics {
         min_lift_speed: 0.0,
         cross_axis_inert: false,
         own_glide: false,
+        glide_under_reduced_motion: false,
     };
 
     /// The classic AppKit model with WebKit's published constants (`rubberbandStiffness` 20,
@@ -141,6 +149,7 @@ impl ScrollPhysics {
         min_lift_speed: 0.0,
         cross_axis_inert: true,
         own_glide: false,
+        glide_under_reduced_motion: false,
     };
 
     /// How a native macOS list (`NSScrollView`) draws a trackpad flick, a pull past an end and its
@@ -168,7 +177,14 @@ impl ScrollPhysics {
         min_lift_speed: 100.0,
         cross_axis_inert: true,
         own_glide: false,
+        glide_under_reduced_motion: false,
     };
+
+    /// This physics with [`Self::glide_under_reduced_motion`] set to `on`.
+    pub const fn with_glide_under_reduced_motion(mut self, on: bool) -> Self {
+        self.glide_under_reduced_motion = on;
+        self
+    }
 
     /// This physics with [`Self::own_glide`] set to `on`.
     pub const fn with_own_glide(mut self, on: bool) -> Self {

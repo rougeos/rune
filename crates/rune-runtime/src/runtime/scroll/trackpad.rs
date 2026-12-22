@@ -472,6 +472,12 @@ impl RuntimeCore {
     }
     #[inline]
     #[doc(hidden)] pub fn host_trackpad_momentum(&self) -> bool { self.scroll.host_trackpad_momentum() }
+    /// Reduce Motion as it applies to the motion a person's own gesture gives: the system's
+    /// setting, unless the physics keeps that motion (`ScrollPhysics::glide_under_reduced_motion`).
+    #[inline]
+    #[doc(hidden)] pub fn gesture_reduced_motion(&self) -> bool {
+        self.reduced_motion && !crate::scroll_physics::scroll_physics().glide_under_reduced_motion
+    }
     #[inline]
     #[doc(hidden)] pub fn uses_host_trackpad(&self) -> bool {
         self.scroll.trackpad_momentum() && self.host_trackpad_momentum()
@@ -624,7 +630,7 @@ impl RuntimeCore {
                     interrupted = true;
                 }
                 if interrupted {
-                    if self.reduced_motion || self.settled || !self.scroll.trackpad_momentum() {
+                    if self.gesture_reduced_motion() || self.settled || !self.scroll.trackpad_momentum() {
                         if horizontal {
                             crate::runtime::hooks::paint::snap_rigid_x(&mut self.paint, id);
                         } else {
@@ -780,7 +786,7 @@ impl RuntimeCore {
             if overscrolled
                 && self.scroll.trackpad_momentum()
                 && self.allows_rubber_band(id, horizontal)
-                && !self.reduced_motion
+                && !self.gesture_reduced_motion()
                 && !self.settled
             {
                 // A return caught and let go without moving starts as a free pan's does when its
@@ -808,7 +814,7 @@ impl RuntimeCore {
                     }
                 }
                 *self.pointer.touch_scroll_mut() = None;
-                self.snap_at_rest(id, horizontal);
+                self.snap_at_rest_after_gesture(id, horizontal);
             }
         }
     }
@@ -844,7 +850,7 @@ impl RuntimeCore {
     }
 
     fn trackpad_end_pan(&mut self, id: NodeId, horizontal: bool, velocity: f32) {
-        if self.reduced_motion || self.settled {
+        if self.gesture_reduced_motion() || self.settled {
             self.interrupt_scroll_coast(Some((id, horizontal)));
             self.snap_at_rest(id, horizontal);
             return;
@@ -870,7 +876,7 @@ impl RuntimeCore {
             if self.pointer.touch_scroll().is_some_and(|t| t.id() == id && t.horizontal() == horizontal) {
                 *self.pointer.touch_scroll_mut() = None;
             }
-            self.snap_at_rest(id, horizontal);
+            self.snap_at_rest_after_gesture(id, horizontal);
             return;
         }
         self.trackpad_scroll_end(Some(id), velocity);

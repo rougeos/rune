@@ -433,7 +433,7 @@ impl RuntimeCore {
                 self.trackpad_began(self.input_clock());
             }
             if apply_delta {
-                if self.reduced_motion || self.settled {
+                if self.gesture_reduced_motion() || self.settled {
                     self.cancel_trackpad_pan_clamped();
                     self.wheel_scroll_axes(gesture, x, y, ev, phased, start, sub_detent);
                 } else {
