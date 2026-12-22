@@ -138,6 +138,8 @@ fn diff_visual_rare_extra(
         border_dash_phase,
         blur_motion,
         clip_corners,
+        clip_inset,
+        clip_bands,
         cutouts,
         icon_stroke_scale,
         icon_anim_rate,
@@ -241,6 +243,8 @@ fn diff_visual_rare_extra(
     cmp_f32!(a.border_dash_phase, border_dash_phase, "border_dash_phase");
     cmp_opt_box!(a.blur_motion, blur_motion, "blur_motion");
     cmp_opt_eq!(a.clip_corners, clip_corners, "clip_corners");
+    cmp_opt_eq!(a.clip_inset, clip_inset, "clip_inset");
+    cmp_opt_eq!(a.clip_bands, clip_bands, "clip_bands");
     cmp_eq!(a.cutouts, cutouts, "cutouts");
     cmp_f32!(a.icon_stroke_scale, icon_stroke_scale, "icon_stroke_scale");
     cmp_eq!(a.icon_anim_rate, icon_anim_rate, "icon_anim_rate");
