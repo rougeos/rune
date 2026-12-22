@@ -61,6 +61,9 @@ pub(super) fn sd_rounded(p: [f32; 2], half: [f32; 2], radii: [f32; 4]) -> f32 {
     } else {
         radii[0]
     };
+    if rune_paint::is_pill_end(r) {
+        return rune_paint::sd_pill_end(p, half, r);
+    }
     let m = half[0].min(half[1]);
     if r < 0.0 {
         return sd_continuous(p, half, (-r).min(m));

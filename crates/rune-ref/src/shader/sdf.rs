@@ -11,6 +11,9 @@ pub(super) fn sd(p: [f32; 2], h: [f32; 2], radii: [f32; 4]) -> f32 {
     } else {
         0
     };
+    if rune_paint::is_pill_end(radii[index]) {
+        return rune_paint::sd_pill_end(p, h, radii[index]);
+    }
     if radii[index] < 0.0 {
         return sd_continuous(p, h, (-radii[index]).min(h[0].min(h[1])));
     }

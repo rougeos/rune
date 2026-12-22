@@ -24,6 +24,7 @@ mod layer;
 #[doc(hidden)]
 pub mod needs_gpu;
 pub mod paint_shader;
+mod pill_end;
 mod place;
 pub mod render_effect;
 pub mod shader_consts;
@@ -80,6 +81,7 @@ pub use paint_shader::{
     MAX_INLINE_WGSL_BLEND_MODE, MAX_PAINT_SHADER_STOPS, PaintShader, ShaderImage, ShaderSampling,
     TileMode, normalize_gradient_stops, sample_gradient_stops,
 };
+pub use pill_end::{PILL_END_MASK, PILL_END_TAG, is_pill_end, pill_end_radius, pill_end_shape, sd_pill_end};
 pub use place::Points;
 pub use render_effect::{
     BLUR_DOWNSAMPLE_SIGMA, BLUR_SIGMA_SCALE, BlurKernel, BlurPlan, BlurStyle,

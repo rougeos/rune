@@ -348,6 +348,9 @@ pub struct VisualRareExtra {
     /// Tangent of `El::slant`'s horizontal box lean (`tan(radians)`), positive leaning the top
     /// edge right; `0.0` is upright.
     #[doc(hidden)] pub slant: f32,
+    /// `El::pill_end`: the tagged radius of a pill's smoothed end (`rune_paint::pill_end_radius`),
+    /// or `0.0` for the plain continuous pill.
+    #[doc(hidden)] pub pill_end: f32,
     /// Cold 2D affine subtree transform (`El::scale_xy`, `El::skew_xy`, `El::transform_matrix`).
     #[doc(hidden)] pub affine: Option<Box<SubtreeTransform>>,
     /// Cold 3D subtree transform (`El::rotate_3d`, `El::transform_4x4`).
@@ -650,6 +653,7 @@ impl Empty for VisualRareExtra {
         perspective: 0.0,
         perspective_origin: None,
         slant: 0.0,
+        pill_end: 0.0,
         affine: None,
         transform_3d: None,
         mask: None,
@@ -1097,6 +1101,7 @@ mod pool_tests {
         reject("perspective", |c| c.perspective = 500.0);
         reject("perspective_origin", |c| c.perspective_origin = Some([0.5, 0.5]));
         reject("slant", |c| c.slant = 0.1);
+        reject("pill_end", |c| c.pill_end = rune_paint::pill_end_radius(1.25, 2.5));
         reject("paint_contain", |c| c.paint_contain = Some(PaintContain::SelfOrigin));
         reject("blend_mode", |c| c.blend_mode = crate::blend_mode::BlendMode::Multiply);
         reject("layer_filter", |c| c.layer_filter = crate::LayerFilter::Nearest);
