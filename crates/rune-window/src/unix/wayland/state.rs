@@ -244,6 +244,13 @@ impl WaylandState {
                     }
                 }
                 #[cfg(feature = "wayland-full")]
+                if let Some(hdata) = seat.hold_gesture.as_ref().and_then(|h| h.data::<super::seat::gestures::HoldGestureData>()) {
+                    let mut window = hdata.window.lock().unwrap();
+                    if *window == Some(id) {
+                        *window = None;
+                    }
+                }
+                #[cfg(feature = "wayland-full")]
                 if let Some(ti) = seat.text_input.as_mut() {
                     ti.on_window_closed(id);
                 }
