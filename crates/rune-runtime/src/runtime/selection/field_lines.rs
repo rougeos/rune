@@ -115,7 +115,9 @@ impl RuntimeCore {
         let redacted = spec.redacted || nodes.map_or_else(|| self.tree.node_is_secure(i), |ns| types::TreeState::node_is_secure_in(ns, i));
         let bb = self.edit.single_line_caret_box(&self.text, laid, inp, redacted, display_caret, affinity, width_pt * s);
         let h = if bb.y1 > bb.y0 { (bb.y1 - bb.y0) / s } else { spec.style.line_px() };
-        let lx = if half > 0.0 { (bb.x0 / s - half).max(0.0) } else { bb.x0 / s };
+        // As drawn (`caret_pixel_rect`): a centered caret hangs past the text into the box's padding,
+        // `lead` points wide.
+        let lx = |lead: f32| if half > 0.0 { (bb.x0 / s - half).max(-lead.max(0.0)) } else { bb.x0 / s };
         if let Some(b) = drawn_box && (prefer_drawn || turn.is_some() || (z - 1.0).abs() > 1e-5) {
             let flow = laid.view();
             let ins = self.node_inset(n);
@@ -129,10 +131,15 @@ impl RuntimeCore {
                     ox -= prev * z;
                 }
             }
-            return transform_caret_rect([ox + lx * z, oy + (bb.y0 / s) * z, width_pt, h * z], turn, s);
+            return transform_caret_rect([ox + lx((ox - b[0]) / z) * z, oy + (bb.y0 / s) * z, width_pt, h * z], turn, s);
         }
         let [x, y] = self.field_text_origin_opt(nodes, i, inp, spec, laid);
-        Some([x + lx, y + bb.y0 / s, width_pt, h])
+        let win = self.anchor_window_bounds(false);
+        let left = match nodes {
+            Some(nodes) => sticky::anchored_target(nodes, self.geom(), &self.scroll.scrolls, &self.commit.virtuals, i, self.viewport, win),
+            None => sticky::anchored_target_tree(&self.tree, self.geom(), &self.scroll.scrolls, &self.commit.virtuals, i, self.viewport, win),
+        }[0];
+        Some([x + lx(x - left), y + bb.y0 / s, width_pt, h])
     }
 
     /// The visual line holding byte `byte` of the text field named `key` (a key or key path, as

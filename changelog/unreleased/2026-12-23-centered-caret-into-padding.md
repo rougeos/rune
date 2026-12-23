@@ -1,0 +1,1 @@
+- **A centered caret at a line's start is centered there too (`rune-runtime-paint`).** A caret wider or narrower than the default hangs past the text's left edge as far as the field's padding has room. It was held inside the text, half its width to the right.

@@ -37,12 +37,14 @@ pub(crate) fn shaped_caret_rect(
     scale: f32,
     s: f32,
     glide_x: Option<f32>,
+    // The room the field's box has before the text, for a centered bar (`caret_pixel_rect`).
+    lead: f32,
     style: Option<crate::CaretStyle>,
 ) -> [f32; 4] {
     let shape = style.map_or(crate::CaretShape::Bar, |st| st.shape);
     if shape == crate::CaretShape::Bar {
         return helpers::caret_pixel_rect(
-            origin_x, origin_y, bb_x0, bb_y0, line_h, scale, s, glide_x, style,
+            origin_x, origin_y, bb_x0, bb_y0, line_h, scale, s, glide_x, lead, style,
         );
     }
 
@@ -121,6 +123,7 @@ pub(crate) fn caret_rect_for_content(
         tk,
         s,
         glide_x,
+        origin[0] - r0,
         style,
     )
 }
