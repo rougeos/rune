@@ -46,7 +46,8 @@
 ///   `UnknownKind`, `Target`), `NativeSurface`, [`CpuFirst::Gpu`], [`CpuFirst::Off`], and
 ///   pinned `WGPU_ADAPTER_NAME` adapters still allow WARP (with [`CpuFirst::Gpu`] deferring WARP
 ///   at idle under `Policy::Automatic`).
-/// - **Linux**: applies to visible opaque windows that do not already hold a GPU device. Under
+/// - **Linux**: applies to visible opaque windows, and on Wayland to visible transparent ones,
+///   that do not already hold a GPU device. Under
 ///   [`CpuFirst::Only`] with `Policy::Automatic`, background GPU handover does not start on idle
 ///   and `NeedsGpu` frames never escalate (degradable non-`NativeSurface` blockers paint degraded;
 ///   hard blockers return `GpuUnavailable`); `Policy::Pinned` still escalates on hard blockers.
@@ -58,7 +59,10 @@
 ///   Under [`CpuFirst::Gpu`], opaque windows still open on `CpuPainter` and start background GPU
 ///   handover on idle, but never defer software adapters (`lavapipe`/`llvmpipe`), handing over once
 ///   ready and staying gracefully on `CpuPainter` if no GPU device can be created at all.
-///   Transparent windows open on the GPU whenever a GPU surface can be made; under
+///   On Wayland with automatic adapter selection (`WGPU_ADAPTER_NAME` unset), a transparent
+///   window follows the same rules, painting its CPU frames into `wl_shm` ARGB8888 buffers until
+///   the handover. Other transparent windows (X11, a pinned adapter, a second window while a
+///   hardware GPU is live) open on the GPU whenever a GPU surface can be made; under
 ///   [`CpuFirst::Auto`], [`CpuFirst::Gpu`], or [`CpuFirst::Only`] with automatic adapter selection
 ///   (`WGPU_ADAPTER_NAME` unset), if pre-swapchain GPU startup fails (for example, no Vulkan driver
 ///   is installed), a
@@ -133,7 +137,7 @@
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum CpuFirst {
-    /// Default startup: open opaque windows on the CPU while no GPU exists yet and hand over to
+    /// Default startup: open opaque windows (and on Wayland transparent ones) on the CPU while no GPU exists yet and hand over to
     /// the GPU in the background once the first frame is shown (and on full-window web pages, paint
     /// first frames on the 2D canvas until WebGPU/WebGL2 takes over).
     ///
@@ -158,8 +162,9 @@ pub enum CpuFirst {
     /// Open opaque windows on the CPU renderer and do not start background GPU handover on idle.
     ///
     /// Under `Policy::Automatic` on Windows and Linux, stays on CPU for `NeedsGpu` frames (painting
-    /// degradable blockers degraded, never escalating); `Policy::Pinned`, transparent windows (unless Linux pre-swapchain GPU startup fails
-    /// with no pinned adapter) and windows that already have a GPU keep using the GPU. On web
+    /// degradable blockers degraded, never escalating); `Policy::Pinned`, transparent windows (except
+    /// on Wayland with no pinned adapter, or when pre-swapchain GPU startup fails on Linux with none)
+    /// and windows that already have a GPU keep using the GPU. On web
     /// full-window pages, inline canvases (`App::canvas_id`), and web islands, stays on the 2D
     /// CPU canvas without requesting WebGPU or WebGL2.
     Only,
@@ -252,6 +257,16 @@ impl CpuFirst {
     #[doc(hidden)] pub fn opens_on_cpu_with_pool_info(self, policy: crate::gpu::fallback::Policy, transparent: bool, has_gpu: bool, pool_gpu: Option<&rune_gpu::AdapterInfo>) -> bool {
         let ty = pool_gpu.map(|info| if crate::gpu::pick::is_auto_deferred_info(info) { rune_gpu::DeviceType::Cpu } else { info.device_type });
         self.opens_on_cpu_with_pool(policy, transparent, has_gpu, ty)
+    }
+
+    /// Whether a transparent window opens on `CpuPainter` by the rules of an opaque one
+    /// ([`Self::opens_on_cpu_with_pool_info`]): on Wayland, whose `wl_shm` buffers always offer
+    /// alpha, with the adapter Rune's own choice. X11 may have no 32-bit visual, and a pinned
+    /// adapter (`WGPU_ADAPTER_NAME`) asked for the GPU: such a window opens on the GPU.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg_attr(not(any(target_os = "linux", test, feature = "test-hooks")), allow(dead_code))]
+    #[doc(hidden)] pub const fn linux_transparent_opens_as_opaque(policy: crate::gpu::fallback::Policy, wayland: bool) -> bool {
+        wayland && matches!(policy, crate::gpu::fallback::Policy::Automatic)
     }
 
     /// Whether a CPU-opened desktop window should start background GPU handover on idle once its
@@ -619,14 +634,17 @@ impl WebStart {
     std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 12)
 }
 
-/// Whether a desktop window opens on the CPU: an opaque window without its own GPU, following
+/// Whether a desktop window opens on the CPU: an opaque window without its own GPU, or on Wayland
+/// a transparent one ([`CpuFirst::linux_transparent_opens_as_opaque`]), following
 /// [`Host::effective_cpu_first`] (`RUNE_CPU_FIRST` overrides `App::cpu_first` /
 /// `WindowSpec::cpu_first`).
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 #[doc(hidden)] pub fn opens_on_cpu(host: &crate::window::host::Host) -> bool {
     let pool_gpu = host.gpu_pool.borrow().upgrade().filter(|gpu| !gpu.is_lost()).map(|gpu| gpu.adapter.get_info());
+    let policy = crate::gpu::pick::env_policy();
+    let as_opaque = cfg!(target_os = "linux") && CpuFirst::linux_transparent_opens_as_opaque(policy, host.wayland);
     host.effective_cpu_first().opens_on_cpu_with_pool_info(
-        crate::gpu::pick::env_policy(), host.options.transparent,
+        policy, host.options.transparent && !as_opaque,
         host.gpu.is_some() || host.has_parked_gpu() || host.initial_gpu.is_some(), pool_gpu.as_ref(),
     )
 }

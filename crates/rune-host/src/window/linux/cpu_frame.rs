@@ -103,7 +103,8 @@ impl RetiredCpu {
 );
 
 impl Host {
-    /// The rest of `try_create` for an opaque window that opens on the CPU: no GPU, no surface. A
+    /// The rest of `try_create` for a window that opens on the CPU (`opens_on_cpu`): no GPU, no
+    /// surface. A
     /// Wayland window comes on screen with its first frame (it has no buffer, and so isn't
     /// shown, before). `Err` gives the window back when the display takes no CPU frames, for
     /// `try_create` to open it on the GPU.
