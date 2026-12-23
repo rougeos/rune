@@ -13,8 +13,9 @@ use raw_window_handle::{
 };
 use rune_objc::app_kit::{
     NSAppKitVersionNumber, NSAppKitVersionNumber10_12, NSBackingStoreType, NSColor, NSEvent,
-    NSEventType, NSScreen, NSView, NSWindow, NSWindowButton, NSWindowFullScreenButton,
-    NSWindowSharingType, NSWindowStyleMask, NSWindowTabbingMode, NSWindowTitleVisibility,
+    NSEventModifierFlags, NSEventType, NSScreen, NSView, NSWindow, NSWindowButton,
+    NSWindowFullScreenButton, NSWindowSharingType, NSWindowStyleMask, NSWindowTabbingMode,
+    NSWindowTitleVisibility,
 };
 use rune_objc::{
     AnyObject, BOOL, Class, NSPoint, NSRect, NSSize, NSString, Retained, Sel, YES, autoreleasepool,
@@ -50,9 +51,34 @@ unsafe extern "C-unwind" fn imp_return_yes(_this: *mut AnyObject, _cmd: Sel) -> 
     YES
 }
 
+/// The press of Control-Tab or Shift-Control-Tab, which `-[NSWindow sendEvent:]` keeps to move among
+/// the window's key views.
+fn is_control_tab(event: &NSEvent) -> bool {
+    if event.event_type() != NSEventType::KeyDown || event.key_code() != 0x30 {
+        return false;
+    }
+    let flags = event.modifier_flags();
+    flags.contains(NSEventModifierFlags::Control)
+        && (flags & (NSEventModifierFlags::Command | NSEventModifierFlags::Option)).is_empty()
+}
+
 unsafe extern "C-unwind" fn imp_send_event(this: *mut AnyObject, _cmd: Sel, event: *mut NSEvent) {
     if this.is_null() {
         return;
+    }
+    if !event.is_null() {
+        // SAFETY: `this` is a live `RuneWindow` and `event` is a non-null live `NSEvent`.
+        let (win, ev) = unsafe { (&*this.cast::<RuneWindow>(), &*event) };
+        // The content view hears it as every other key while it has the keyboard. The menus' key
+        // equivalents came before: `NSApplication` asks them before it sends the window an event.
+        if is_control_tab(ev)
+            && let Some(content_view) = win.content_view()
+            && let Some(rune_view) = RuneView::downcast_ref(content_view.as_any_object())
+            && rune_view.is_active_first_responder()
+        {
+            rune_view.ime_handle_key_down(ev);
+            return;
+        }
     }
     // SAFETY: Forwarding `sendEvent:` to `NSWindow`'s superclass implementation.
     unsafe {
