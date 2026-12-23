@@ -222,6 +222,8 @@ pub struct WaylandWmState {
     pub tiled_edges: Option<WaylandTiledEdges>,
     /// Supported compositor capabilities (`Some` on `xdg_toplevel` v5+, `None` below v5).
     pub capabilities: Option<WaylandWmCapabilities>,
+    /// The compositor said that the person is resizing the window (`RESIZING`).
+    pub resizing: bool,
 }
 
 impl WaylandWmState {

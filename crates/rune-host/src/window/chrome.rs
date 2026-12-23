@@ -137,9 +137,10 @@ fn place_chrome_for(window: &Window, chrome: Chrome, state: full_screen::State) 
 
 /// Reads platform window-manager state (decoration mode, tiled edges, allowed actions) and updates
 /// `rt`, returning whether the view was dirtied. Wayland reads `xdg_toplevel` / `xdg-decoration`
-/// configure state; X11 queries EWMH / `_GTK_EDGE_CONSTRAINTS` properties; macOS and Windows
-/// honestly leave the state at its default unknown values. On Linux this also updates the titlebar
-/// secondary-click window-menu trigger from the same state read.
+/// configure state; X11 queries EWMH / `_GTK_EDGE_CONSTRAINTS` properties; macOS reads only whether
+/// the person is resizing the window, and Windows leaves the state at its default unknown values.
+/// On Linux this also updates the titlebar secondary-click window-menu trigger from the same state
+/// read.
 #[doc(hidden)] pub fn sync_wm_state_core(rt: &mut RuntimeCore, w: &Win) -> bool {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     {
@@ -152,7 +153,12 @@ fn place_chrome_for(window: &Window, chrome: Chrome, state: full_screen::State) 
         rt.set_window_menu_trigger(resolve_window_menu_trigger(wayland, state.actions.window_menu, false));
         rt.sync_window_manager_state(state)
     }
-    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+    #[cfg(target_os = "macos")]
+    {
+        let resizing = crate::platform::macos::in_live_resize(&w.window);
+        rt.sync_window_manager_state(rt.window_manager_state().with_resizing(resizing))
+    }
+    #[cfg(not(any(target_os = "macos", all(unix, not(target_os = "ios"), not(target_os = "android")))))]
     {
         let _ = (rt, w);
         false

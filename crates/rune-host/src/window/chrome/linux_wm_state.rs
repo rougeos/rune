@@ -106,7 +106,8 @@ use crate::window::wm_state::{DecorationMode, TiledEdges, WindowActions, WindowM
     let buttons = window.enabled_buttons();
     let resizable = window.is_resizable() && buttons.contains(WindowButtons::MAXIMIZE);
     let closeable = buttons.contains(WindowButtons::CLOSE);
-    let raw = window.wayland_wm_state().map(|(server_decorations, tiled_edges, capabilities)| {
+    let state = window.wayland_wm_state_info();
+    let raw = state.map(|s| s.to_tuple()).map(|(server_decorations, tiled_edges, capabilities)| {
         WaylandConfigureState {
             server_decorations,
             tiled_edges,
@@ -115,5 +116,5 @@ use crate::window::wm_state::{DecorationMode, TiledEdges, WindowActions, WindowM
             closeable,
         }
     });
-    decode_wayland_wm_state(raw)
+    decode_wayland_wm_state(raw).with_resizing(state.is_some_and(|s| s.resizing))
 }

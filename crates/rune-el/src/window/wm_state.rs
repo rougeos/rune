@@ -219,6 +219,8 @@ pub struct WindowManagerState {
     /// `None` when unknown; `Some(TiledEdges::NONE)` when known untiled.
     pub tiled_edges: Option<TiledEdges>,
     pub actions: WindowActions,
+    /// The person is dragging an edge or a corner of the window.
+    pub resizing: bool,
 }
 
 impl WindowManagerState {
@@ -243,7 +245,15 @@ impl WindowManagerState {
         self
     }
 
-    /// Packs the full state into 17 bits (bits `0..=16`) for `Measurement::chrome_bits`:
+    /// Sets [`Self::resizing`].
+    #[inline]
+    pub const fn with_resizing(mut self, resizing: bool) -> Self {
+        self.resizing = resizing;
+        self
+    }
+
+    /// Packs the state into 17 bits (bits `0..=16`) for `Measurement::chrome_bits`, all but
+    /// [`Self::resizing`], which has a bit of its own there:
     /// - bits `0..=1`: `decoration_mode` (3 states)
     /// - bit `2`: `tiled_edges.is_some()`
     /// - bits `3..=6`: `tiled_edges` top/right/bottom/left when `Some`
@@ -269,7 +279,7 @@ impl WindowActions {
 impl WindowManagerState {
     #[doc(hidden)]
     pub const fn from_parts(decoration_mode: DecorationMode, tiled_edges: Option<TiledEdges>, actions: WindowActions) -> Self {
-        Self { decoration_mode, tiled_edges, actions }
+        Self { decoration_mode, tiled_edges, actions, resizing: false }
     }
 }
 

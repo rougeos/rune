@@ -142,6 +142,8 @@ unsafe extern "C-unwind" fn imp_did_end_live(this: *mut AnyObject, _cmd: Sel, _:
             // SAFETY: `target` is a live `NSWindow` on the main thread.
             unsafe { let (): () = msg_send![&*target, setContentResizeIncrements: NSSize::new(1.0, 1.0)]; }
         }
+        // The size does not change here: the frame asked for tells the app that the drag is over.
+        d.request_redraw();
     }
 }
 
