@@ -58,7 +58,10 @@ pub fn build_with_reuse(
 
 #[inline]
 fn may_have_text_sub_nodes(view: SemanticView<'_>, i: usize, n: &Node) -> bool {
-    if n.is_secure() || n.role() == "list-marker" {
+    if n.is_secure() {
+        return text::secure::tells_dots(n);
+    }
+    if n.role() == "list-marker" {
         return false;
     }
     if n.vis.grid.is_some() {
