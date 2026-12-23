@@ -287,6 +287,7 @@ impl RuntimeCore {
             }
             let id = self.tree.node(i).id;
             let axes = self.tree.node(i).scroll_axes;
+            let laid_y = self.scroll.scrolls.get_mut(&id).and_then(|st| st.laid_y.take());
             let shared_t_stop = self
                 .scroll
                 .scrolls
@@ -364,6 +365,7 @@ impl RuntimeCore {
                 sp.stick_bottom && axes.y() && self.tree.node(i).stick_bottom_stop.is_some();
             let keep_end = axes.y() && !sp.stick_bottom && self.tree.node(i).scroll_edges.keep_end;
             let mut scrolled_motion = false;
+            let mut end_kept = false;
             let Some((was_pinned, was_direct, prev_max, handled_stop)) =
                 self.scroll.scrolls.get_mut(&id).map(|st| {
                     let was_direct = st.mode.hand().direct;
@@ -377,16 +379,21 @@ impl RuntimeCore {
                     let prev_max = st.max;
                     st.max = overflow.max(0.0);
                     // `El::keep_end_in_view`: at rest at its end, it stays at its end through a
-                    // change of its extent, in this frame.
+                    // change of its extent, in this frame. Where it was is read before the layout
+                    // moved the offset with the rows (they wrap anew at another width): moved, a
+                    // list at its end reads as past it or short of it, and one short of its end
+                    // by as much as at it.
+                    let was_at = laid_y.filter(|&(_, to)| to == st.offset).map_or(st.offset, |(from, _)| from);
                     if keep_end
                         && !was_direct
                         && matches!(st.mode, ScrollMode::Rest(_))
                         && !st.coast_elastic[1]
                         && prev_max.is_finite()
                         && (st.max - prev_max).abs() > 1e-6
-                        && st.offset >= prev_max - 1.0
-                        && st.offset <= prev_max + 1e-6
+                        && was_at >= prev_max - 1.0
+                        && was_at <= prev_max + 1e-6
                     {
+                        end_kept = (st.max - st.offset).abs() > 1e-6;
                         st.offset = st.max;
                         st.note_source(crate::ScrollSource::Programmatic);
                     }
@@ -396,6 +403,7 @@ impl RuntimeCore {
             else {
                 continue;
             };
+            self.scroll.end_kept |= end_kept;
             if scrolled_motion {
                 self.scroll.scroll_motion_frame = frame_id;
             }

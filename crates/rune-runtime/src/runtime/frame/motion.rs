@@ -274,6 +274,9 @@ impl RuntimeCore {
             self.commit_for(app, &follow_tx, crate::runtime::CommitWhy::LAYOUT);
             self.apply_keeps(app);
             self.step_scroll(0.0);
+            if std::mem::take(&mut self.scroll.end_kept) {
+                self.build_kept_end_cold(app);
+            }
             if std::mem::take(&mut self.scroll.clamp_pending)
                 && !self.commit.virtuals.is_empty()
                 && self.virtual_viewport_uncovered()
@@ -405,6 +408,9 @@ impl RuntimeCore {
         let scroll_clamped = std::mem::take(&mut self.scroll.clamp_pending);
         self.settle_stick_bottom_stops(app);
         scroll_anim |= self.step_glide_reveal(app);
+        if std::mem::take(&mut self.scroll.end_kept) {
+            self.build_kept_end_cold(app);
+        }
         // A hand scroll can stop before a launch reaches the visible window.
         // Release its offscreen row even when there is no further scroll.
         let release = pruned && self.commit.virtuals.iter().any(|(path, v)| self.motion.launches().has_expired_pin(path, v));

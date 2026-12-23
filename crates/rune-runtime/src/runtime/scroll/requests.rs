@@ -75,6 +75,9 @@ use crate::machine::{Attempt, Effects};
     /// Outer-frame ID (`FrameState::last_outer_frame_id`) stamped on any scroll motion or landing.
     #[doc(hidden)] pub scroll_motion_frame: u64,
     #[doc(hidden)] pub clamp_pending: bool,
+    /// `El::keep_end_in_view` moved a viewport to its end since this was last taken: the rows there
+    /// may not be built yet.
+    #[doc(hidden)] pub end_kept: bool,
     #[doc(hidden)] pub has_tx_watch: bool,
     #[doc(hidden)] pub tell_followups: u8,
     #[doc(hidden)] pub scoped_anchors_skipped: bool,
@@ -107,6 +110,7 @@ impl ScrollTables {
             stop_reanchor: Vec::new(),
             scroll_motion_frame: 0,
             clamp_pending: false,
+            end_kept: false,
             has_tx_watch: false,
             tell_followups: 0,
             scoped_anchors_skipped: false,

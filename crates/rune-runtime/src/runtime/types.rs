@@ -243,6 +243,10 @@ impl GlideTo {
     #[doc(hidden)] pub user_scrolling: bool,
     /// Net keep/anchor/fold-hold vertical scroll shift (points) committed during the current frame.
     #[doc(hidden)] pub frame_keep_y: f64,
+    /// The vertical offset before and after the layout moved it with a virtual list's rows
+    /// ([`ScrollState::shift_anchor`]), since the last `step_scroll`. Holds only while the offset
+    /// is still the second: anything else that moved it since has the last word.
+    #[doc(hidden)] pub laid_y: Option<(f64, f64)>,
     /// Whether any hand, wheel, glide, momentum, or touch scroll moved this viewport on the frame.
     #[doc(hidden)] pub frame_scroll_motion: bool,
     /// Whether an in-flight `Tx::fling` momentum or elastic edge return owns `[x, y]` with

@@ -547,6 +547,8 @@ impl ScrollState {
         self.offset = next;
         let actual = self.offset - before;
         if actual.abs() > 1e-6 {
+            let from = self.laid_y.filter(|&(_, to)| to == before).map_or(before, |(from, _)| from);
+            self.laid_y = Some((from, next));
             self.note_anchor_shift(actual);
             self.note_source(crate::ScrollSource::Programmatic);
         }

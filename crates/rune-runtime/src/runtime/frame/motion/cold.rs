@@ -58,6 +58,24 @@ impl RuntimeCore {
         self.commit.sync_scene_gauge(&self.scene);
     }
 
+    /// A viewport was taken to its end (`El::keep_end_in_view`) after the layout built the rows
+    /// around where it was before. Builds the rows at the end in the same frame, so that none is
+    /// drawn empty; building them measures them, which can move the end again.
+    #[cold]
+    #[inline(never)]
+    #[doc(hidden)] pub fn build_kept_end_cold(&mut self, app: &mut dyn AppDriver) {
+        for _ in 0..crate::runtime::layout_read::PASSES {
+            if !self.virtual_viewport_uncovered() {
+                break;
+            }
+            self.commit_uncovered_virtual_scroll_cold(app);
+            self.step_scroll(0.0);
+            if !std::mem::take(&mut self.scroll.end_kept) {
+                break;
+            }
+        }
+    }
+
     #[cold]
     #[inline(never)]
     #[doc(hidden)] pub fn invalidate_resident_cache_idle_cold(&mut self) {
