@@ -729,8 +729,26 @@ impl RuntimeCore {
         if !self.rests() { return None; }
         let stale = self.poll_alone(app);
         let steps = self.frame.pending.has_immediate_wake_at(self.clock, self.frame.wall_now_ns(self.clock));
-        // A starved fill's wake draws the frame that resumes it; the poll alone never does.
-        Some(stale || self.host.window_frame.is_some() || self.host.window_opacity.is_some() || steps || self.commit.virtual_fill.resuming(self.clock) || self.commit.virtual_items.fill_resuming(self.clock))
+        // A starved fill's wake draws the frame that resumes it, and an input timer's the frame
+        // that fires it; the poll alone never does.
+        Some(stale || self.host.window_frame.is_some() || self.host.window_opacity.is_some() || steps || self.input_timer_due() || self.commit.virtual_fill.resuming(self.clock) || self.commit.virtual_items.fill_resuming(self.clock))
+    }
+
+    /// Whether an input timer that only a frame fires is due (`fire_frame_input_timers_cold`): a
+    /// finger's or the pointer's hold, a finger's delayed pressed look, a gesture arena's, a key
+    /// sequence's or a paste's timeout. A poll alone leaves it due and not fired.
+    #[doc(hidden)] pub fn input_timer_due(&self) -> bool {
+        [
+            self.pointer.touch_hold_deadline(),
+            self.pointer.touch_press_delay_deadline(),
+            self.pointer.mouse_long_press_deadline(),
+            self.pointer.gesture_arena_deadline(),
+            self.kbd.keymap.pending_deadline(),
+            self.edit.paste_queue.pending_deadline(),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|due| due <= self.clock)
     }
 
     /// Whether the host asked for a frame after `resting_wake`. That frame doesn't poll again
