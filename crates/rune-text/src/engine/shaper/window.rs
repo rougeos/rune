@@ -104,6 +104,7 @@ fn reset_window_builder(
         para_base_levels,
         l1_resettable_clusters,
         isolate_events,
+        soft_hyphens,
     } = builder;
     *dst_text_len = text_len;
     *dst_base_level = base_level;
@@ -112,6 +113,7 @@ fn reset_window_builder(
     *has_multi_span_cluster = false;
     *expected_clusters = 0;
     reset_window_vec(runs);
+    reset_window_vec(soft_hyphens);
     reset_window_vec(run_style_indices);
     reset_window_vec(clusters);
     reset_window_vec(glyphs);
@@ -163,9 +165,11 @@ impl Shaper {
             para_base_levels,
             l1_resettable_clusters,
             isolate_events,
+            soft_hyphens,
         } = b;
         std::mem::size_of::<ShapedParagraphBuilder>()
             + vec_heap_bytes(runs)
+            + vec_heap_bytes(soft_hyphens)
             + vec_heap_bytes(run_style_indices)
             + vec_heap_bytes(clusters)
             + vec_heap_bytes(glyphs)

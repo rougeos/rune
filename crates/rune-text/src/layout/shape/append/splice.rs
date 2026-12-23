@@ -39,6 +39,7 @@ pub(super) fn shaped_is_eligible(s: &ShapedParagraph) -> bool {
     s.base_level.to_u8() == 0
         && s.para_base_levels.is_empty()
         && s.inline_boxes.is_empty()
+        && s.soft_hyphens().is_empty()
         && s.logical_items().is_empty()
         && s.large_cluster_byte_lens().is_empty()
         && s.large_cluster_glyph_lens().is_empty()

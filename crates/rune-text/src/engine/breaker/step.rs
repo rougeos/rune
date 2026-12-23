@@ -8,6 +8,7 @@ use super::super::{Alignment, BreakReason, InlineBoxKind};
 use super::{
     BC_HAS_CONTENT, BC_NO_BREAK_AFTER, BC_TEXT_WRAP, BreakParams, BreakerCursor, BreakerScratch,
     GlyphSliceRecord, LineConstraint, LineExtra, LineRecord, LineSink, VisualItem, align,
+    soft_hyphen::record_soft_break,
 };
 
 /// Bitmask of `ShapedCluster` whitespace bits (`0..=2`) and `CF_SOFT_WRAP_BEFORE` (bit 4).
@@ -318,7 +319,7 @@ fn break_into_vecs_dyn(
                 let mut recorded_transparent_break = false;
                 if lc.char_cap.is_none() && cur.x != 0.0 && cur.text_wrap() {
                     if can_break_before {
-                        soft_break = Some(cur);
+                        record_soft_break(shaped, &cur, avail, false, &mut soft_break, &mut emerg_break);
                         if transparent {
                             recorded_transparent_break = true;
                         }
@@ -487,7 +488,7 @@ fn break_into_vecs_dyn(
                             if (flags & BC_NO_BREAK_AFTER) == 0 && prev_wrap && x != 0.0 {
                                 if c.is_soft_wrap_before() {
                                     (cur.cluster_idx, cur.x, cur.num_word_separators, cur.flags) = (ci as u32, x, num_ws, flags);
-                                    soft_break = Some(cur); has_break = true;
+                                    record_soft_break(shaped, &cur, avail, overflow_wrap, &mut soft_break, &mut emerg_break); has_break = true;
                                 } else if overflow_wrap {
                                     (cur.cluster_idx, cur.x, cur.num_word_separators, cur.flags) = (ci as u32, x, num_ws, flags);
                                     emerg_break = Some(cur); has_break = true;
@@ -575,7 +576,7 @@ fn break_into_vecs_dyn(
                     let suppress_before = (is_horizontal_ws(ws) && keep_prev.at(shaped, cur.item_idx, ci as u32))
                         || (keep_prev.has_zero_keep_prev && has_zero_keep_prev_at(shaped, cr.start));
                     if !cur.no_break_after() && !suppress_before && prev_wrap && cur.x != 0.0 {
-                        if c.is_soft_wrap_before() || cur.after_space() { soft_break = Some(cur); }
+                        if c.is_soft_wrap_before() || cur.after_space() { record_soft_break(shaped, &cur, avail, overflow_wrap, &mut soft_break, &mut emerg_break); }
                         else if overflow_wrap { emerg_break = Some(cur); }
                     }
 

@@ -718,6 +718,9 @@ pub(super) fn splice_shaped_paragraph(
             large_cluster_glyph_lens,
             large_run_coords: emitter.large_run_coords,
             logical_items: Vec::new(),
+            // Text with soft hyphens is shaped whole (`try_shape_incremental`).
+            soft_hyphens: Vec::new(),
+            unhyphenated: None,
         }
         .into_non_empty_box(),
     });

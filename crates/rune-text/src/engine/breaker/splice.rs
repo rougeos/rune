@@ -133,6 +133,8 @@ pub(crate) fn rebreak_incremental_from(
         || !old.shaped.inline_boxes.is_empty()
         || !new_shaped.inline_boxes.is_empty()
         || (has_isolates && !is_tail_edit)
+        || !old.shaped.soft_hyphens().is_empty()
+        || !new_shaped.soft_hyphens().is_empty()
         || !old.shaped.para_base_levels.is_empty()
         || !new_shaped.para_base_levels.is_empty()
         || old.shaped.logical_item_count() != old.shaped.runs.len()

@@ -522,6 +522,7 @@ fn expected_builder_bytes(b: &ShapedParagraphBuilder) -> usize {
         para_base_levels,
         l1_resettable_clusters,
         isolate_events,
+        soft_hyphens: _,
     } = b;
     std::mem::size_of::<ShapedParagraphBuilder>()
         + vb(runs)

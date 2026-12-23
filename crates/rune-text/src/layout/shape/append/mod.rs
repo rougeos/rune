@@ -371,6 +371,7 @@ impl TextSystem {
             || has_indented_blocks
             || pretty
             || (!cache && prev_hint.is_none())
+            || spec.content.contains('\u{AD}')
             || !spec_is_eligible(spec, keep, stamp_id, base, !self.font_state.script_fallbacks.is_empty() || !self.font_state.family_size_adjust.is_empty())
         {
             return None;

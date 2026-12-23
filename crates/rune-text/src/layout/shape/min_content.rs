@@ -317,7 +317,12 @@ fn scan_min_content_range(
             return None;
         }
         if x != 0.0 {
-            if c.is_soft_wrap_before() {
+            // As the breaker at width 0: no hyphen has room, so a word that may be cut anywhere is
+            // cut there without one, and any other ends its line with it.
+            let hyphen = if c.is_soft_wrap_before() { shaped.hyphen_before(ci) } else { None };
+            if let Some(h) = hyphen.filter(|_| !overflow_wrap) {
+                if soft_break.is_none() { soft_break = Some((ci, x + h.advance)); }
+            } else if c.is_soft_wrap_before() && hyphen.is_none() {
                 soft_break = Some((ci, x));
             } else if overflow_wrap {
                 emerg_break = Some((ci, x));
@@ -382,6 +387,7 @@ pub(in crate::layout) fn scan_min_content_width(
     shaped: &ShapedParagraph,
     wrap_anywhere: bool,
 ) -> Option<MinTop2> {
+    let shaped = shaped.unhyphenated().map_or(shaped, |s| &**s);
     let (start, end, overflow_wrap, preserve_ws) = single_ltr_run_flags(shaped, wrap_anywhere)?;
     let mut top2 = MinTop2::EMPTY;
     scan_min_content_range(shaped, start, end, overflow_wrap, preserve_ws, true, |lw| {
@@ -400,7 +406,7 @@ pub(super) fn update_min_content_width(
     wrap_anywhere: bool,
     mut top2: MinTop2,
 ) -> Option<MinTop2> {
-    if diff.run_delta != 0 {
+    if diff.run_delta != 0 || !old.soft_hyphens().is_empty() || !new.soft_hyphens().is_empty() {
         return None;
     }
     let (old_start, old_end, old_ow, old_pw) = single_ltr_run_flags(old, wrap_anywhere)?;

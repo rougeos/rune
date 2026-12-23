@@ -48,6 +48,8 @@ pub(super) fn clear_rare(rare: &mut ShapedRare) {
     rare.large_cluster_glyph_lens.clear();
     rare.large_run_coords.clear();
     rare.logical_items.clear();
+    rare.soft_hyphens.clear();
+    rare.unhyphenated = None;
 }
 
 #[cold]
@@ -60,6 +62,8 @@ pub(super) fn rare_heap_bytes(rare: &ShapedRare) -> usize {
         + vec_heap_bytes(&rare.large_cluster_glyph_lens)
         + vec_heap_bytes(&rare.large_run_coords)
         + vec_heap_bytes(&rare.logical_items)
+        + vec_heap_bytes(&rare.soft_hyphens)
+        + rare.unhyphenated.as_deref().map_or(0, ShapedParagraph::heap_bytes)
 }
 
 #[cold]
@@ -219,6 +223,7 @@ pub(super) fn from_recycled_arc(
         para_base_levels: std::mem::take(&mut inner.para_base_levels),
         l1_resettable_clusters: std::mem::take(&mut inner.l1_resettable_clusters),
         isolate_events: std::mem::take(&mut inner.isolate_events),
+        soft_hyphens: Vec::new(),
     };
     let inline_boxes = std::mem::take(&mut inner.inline_boxes);
     (builder, Some(arc), inline_boxes, logical_items)
