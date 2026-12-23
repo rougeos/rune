@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use super::super::types::{PopupId, PopupParent};
 use super::PopupHost;
 use crate::Waker;
 use crate::a11y_host::Adapter;
@@ -22,20 +23,26 @@ use crate::time::Instant;
 }
 
 impl PopupAccess {
-    /// Takes in what assistive clients asked of the popup, and tells them whether it has the
-    /// keyboard. Returns whether something was queued on `rt`, which needs a frame.
-    fn hear(&mut self, rt: &mut RuntimeCore, focused: bool, wake: Option<&Waker>) -> bool {
+    /// Takes in what assistive clients asked of the popup. Returns whether something was queued on
+    /// `rt`, which needs a frame.
+    fn hear(&mut self, rt: &mut RuntimeCore, wake: Option<&Waker>) -> bool {
         if matches!(self, Self::Waiting) {
             let Some(wake) = wake else { return false };
             *self = Adapter::windowless(Arc::clone(wake))
                 .map_or(Self::Closed, |a| Self::Offered { adapter: Box::new(a), focused: false });
         }
-        let Self::Offered { adapter, focused: told } = self else { return false };
-        if *told != focused {
+        let Self::Offered { adapter, .. } = self else { return false };
+        adapter.receive_core(rt, "popup")
+    }
+
+    /// Tells assistive clients whether the focus is in this popup, when that changed.
+    fn focus(&mut self, focused: bool) {
+        if let Self::Offered { adapter, focused: told } = self
+            && *told != focused
+        {
             adapter.focus(focused);
             *told = focused;
         }
-        adapter.receive_core(rt, "popup")
     }
 
     /// Sends what the last frame changed.
@@ -74,9 +81,8 @@ impl PopupHost {
             if !entry.state.is_mapped() {
                 continue;
             }
-            let focused = entry.state.holds_keyboard_focus();
             if let Some(content) = entry.content.as_deref_mut()
-                && entry.access.hear(content.core_mut(), focused, wake)
+                && entry.access.hear(content.core_mut(), wake)
             {
                 content.mark_deferred_dirty();
             }
@@ -90,6 +96,53 @@ impl PopupHost {
                 entry.access.tell(content.core_mut());
             }
         }
+        // The popup that loses the focus says so before the one that gains it.
+        let focused = self.access_focus();
+        for (id, entry) in &mut self.entries {
+            if Some(*id) != focused {
+                entry.access.focus(false);
+            }
+        }
+        if let Some(entry) = focused.and_then(|id| self.entries.get_mut(&id)) {
+            entry.access.focus(true);
+        }
+    }
+
+    /// The popup whose focus assistive clients follow: the one that holds the keyboard, or the
+    /// topmost popup opened from it that marks an element with `El::a11y_focused`. A submenu that
+    /// takes no grab gets its keys through its menu, and marks the row they act on.
+    fn access_focus(&mut self) -> Option<PopupId> {
+        let holds = |e: &super::PopupEntry| e.state.holds_keyboard_focus();
+        let holder = self.order.iter().copied().find(|id| self.entries.get(id).is_some_and(holds))?;
+        for at in (0..self.order.len()).rev() {
+            let id = self.order[at];
+            if id != holder && self.is_opened_from(id, holder) && self.marks_focus(id) {
+                return Some(id);
+            }
+        }
+        Some(holder)
+    }
+
+    /// Whether popup `id` was opened from `from`, or from a popup that was.
+    fn is_opened_from(&self, id: PopupId, from: PopupId) -> bool {
+        let mut at = id;
+        while let Some(PopupParent::Popup(parent)) = self.entries.get(&at).map(|e| e.parent) {
+            if parent == from {
+                return true;
+            }
+            at = parent;
+        }
+        false
+    }
+
+    /// Whether an element of popup `id` is marked with `El::a11y_focused`. Asked only while a
+    /// client listens to it.
+    fn marks_focus(&mut self, id: PopupId) -> bool {
+        let Some(entry) = self.entries.get_mut(&id).filter(|e| e.state.is_mapped()) else { return false };
+        let Some(content) = entry.content.as_deref_mut() else { return false };
+        let rt = content.core_mut();
+        rt.a11y_active()
+            && rt.semantic_view().nodes().iter().any(|n| n.a11y.more.as_deref().is_some_and(|m| m.proxy.focused))
     }
 
     /// Seconds until an update held back for assistive clients is due.

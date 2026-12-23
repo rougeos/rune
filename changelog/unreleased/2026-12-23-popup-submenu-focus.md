@@ -1,0 +1,1 @@
+- **An assistive client follows the focus into a popup without a grab (`rune-shell`).** A submenu opened with no grab gets its keys through its menu, and clients went on hearing the menu. `PopupHost` now tells them that the focus is in the topmost popup opened from the one with the keyboard that marks an element with `El::a11y_focused`. Without such a mark nothing changes.
