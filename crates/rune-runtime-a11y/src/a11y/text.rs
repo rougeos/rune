@@ -20,6 +20,7 @@ use crate::text::TextFlow;
 #[doc(hidden)] pub mod long_field;
 #[doc(hidden)] pub mod positioned;
 #[doc(hidden)] pub mod runs;
+pub(crate) mod secure;
 mod selection;
 #[doc(hidden)] pub use selection::{
     caret_active_descendant, caret_selection, field_display_selection_impl, field_selection_impl,
@@ -125,7 +126,8 @@ const FIELD_SELECTION: bool = cfg!(any(target_os = "windows", target_os = "macos
 ) -> (u32, usize) {
     let none = (NO_DEFERRED_TEXT, 0);
     let n = view.node(i);
-    if n.is_secure() || n.role() == "list-marker" { return none; }
+    if n.is_secure() { secure::push_dots(view, i, w, out); return none; }
+    if n.role() == "list-marker" { return none; }
     if let Some(g) = n.vis.grid.as_deref() {
         crate::runtime::hooks::a11y_grid_rows(view, i, g, w, out);
         return none;

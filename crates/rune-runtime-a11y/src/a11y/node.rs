@@ -386,6 +386,8 @@ fn role_with_text(
         crate::runtime::hooks::a11y_hash_grid_node(g, &mut h);
     }
     let sub_print = text::text_sub_print(view, i, w, long_field, text_content_hash);
+    // Its content is left out above: a password field changes when its dots do.
+    if secure { sub_print.hash(&mut h); }
     (h.finish(), sub_print)
 }
 

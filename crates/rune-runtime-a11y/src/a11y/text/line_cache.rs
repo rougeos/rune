@@ -27,7 +27,7 @@ use crate::text::TextLayout;
 /// Fingerprint of a shaped `TextLayout`'s wrap dimensions and line-break geometry so in-place
 /// `Rc::make_mut` rebreaks on resize invalidate cached `Line` geometry even when `tl.address()`,
 /// `text_epoch`, and local origin stay unchanged.
-fn layout_break_sig(tl: &TextLayout) -> u64 {
+pub(super) fn layout_break_sig(tl: &TextLayout) -> u64 {
     let mut h = FxHasher::default();
     let flow = tl.view();
     (
@@ -285,8 +285,8 @@ fn entry_heap_bytes(lines: &[Line]) -> usize {
 /// [`crate::a11y::tree::walk::build`] to reuse existing non-`lines_box` sub-node children and
 /// `text_selection` when only non-text attributes on the parent element changed.
 ///
-/// Returns `0` when `i` cannot reuse sub-nodes (secure nodes, list markers, `long_field`
-/// containers, or non-selectable text with no links or named inline icons).
+/// Returns `0` when `i` cannot reuse sub-nodes (secure nodes but a password field, list markers,
+/// `long_field` containers, or non-selectable text with no links or named inline icons).
 /// Hashes a terminal grid's visual sub-node inputs for incremental accessibility reuse.
 #[doc(hidden)] pub fn grid_sub_print(
     view: SemanticView<'_>,
@@ -435,7 +435,10 @@ fn entry_heap_bytes(lines: &[Line]) -> usize {
     text_content_hash: u64,
 ) -> u64 {
     let n = view.node(i);
-    if n.is_secure() || n.role() == "list-marker" {
+    if n.is_secure() {
+        return super::secure::dots_print(view, i, w);
+    }
+    if n.role() == "list-marker" {
         return 0;
     }
     if let Some(g) = n.vis.grid.as_deref() {
