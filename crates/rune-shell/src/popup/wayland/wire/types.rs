@@ -360,6 +360,8 @@ impl WireScaleState {
     #[doc(hidden)] pub requested_width: i32,
     #[doc(hidden)] pub requested_height: i32,
     #[doc(hidden)] pub shadow_insets: i32,
+    /// `false` for a passive popup, whose input region stays empty.
+    #[doc(hidden)] pub takes_input: bool,
     #[doc(hidden)] pub phase: WirePopupPhase,
     #[doc(hidden)] pub pending: StagedGeometry,
     #[doc(hidden)] pub scale_state: WireScaleState,
