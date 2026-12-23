@@ -4,7 +4,7 @@ pub(crate) mod configure;
 pub(crate) mod state;
 
 pub(crate) use self::state::{
-    FrameCallbackData, FrameCallbackState, WaylandWindowState, WindowPointerRef,
+    FirstFrameSyncData, FrameCallbackData, FrameCallbackState, WaylandWindowState, WindowPointerRef,
 };
 
 use std::ffi::c_void;

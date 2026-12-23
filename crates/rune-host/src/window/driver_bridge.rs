@@ -45,6 +45,10 @@ use crate::time::Instant;
         self.driver(|rt, app| rt.window_focus(app, focused));
     }
 
+    fn window_activated(&mut self, active: bool) {
+        self.driver(|rt, app| rt.window_activated(app, active));
+    }
+
     fn keys_lost(&mut self) {
         self.driver(|rt, app| rt.keys_lost(app));
     }

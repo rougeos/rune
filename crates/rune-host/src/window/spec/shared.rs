@@ -29,6 +29,7 @@ pub struct SharedWindowSpec<S: 'static> {
     #[doc(hidden)] pub on_key_capture: Option<fn(&mut S, &KeyEvent, &mut Tx) -> bool>,
     #[doc(hidden)] pub on_key_up_capture: Option<fn(&mut S, &KeyEvent, &mut Tx) -> bool>,
     #[doc(hidden)] pub on_focus: Option<fn(&mut S, bool, &mut Tx)>,
+    #[doc(hidden)] pub on_activated: Option<fn(&mut S, bool, &mut Tx)>,
     #[doc(hidden)] pub on_mods: Option<fn(&mut S, Mods, &mut Tx)>,
     #[doc(hidden)] pub on_visibility: Option<fn(&mut S, bool, &mut Tx)>,
     #[doc(hidden)] pub on_network_change: Option<fn(&mut S, crate::NetworkStatus, &mut Tx)>,
@@ -177,7 +178,7 @@ impl<S: 'static> SharedWindowSpec<S> {
         Self {
             key, title, size, min_size: None, view,
             poll: None, on_key: None, on_key_capture: None, on_key_up_capture: None,
-            on_focus: None, on_mods: None, on_visibility: None, on_network_change: None, on_clock_change: None, on_frame_landed: None, on_ime: None,
+            on_focus: None, on_activated: None, on_mods: None, on_visibility: None, on_network_change: None, on_clock_change: None, on_frame_landed: None, on_ime: None,
             on_back_gesture: None,
             #[cfg(not(target_arch = "wasm32"))]
             on_window_event: None,
@@ -277,6 +278,8 @@ impl<S: 'static> SharedWindowSpec<S> {
         on_key_up_capture(f: fn(&mut S, &KeyEvent, &mut Tx) -> bool) => on_key_up_capture; rune_core::render_used::mark_layer_isolation;
         /// Runs on focus transitions of this window.
         on_focus(f: fn(&mut S, bool, &mut Tx)) => on_focus; rune_core::render_used::mark_layer_isolation;
+        /// Runs when this window becomes the active one or stops being it, like `App::on_activated`.
+        on_activated(f: fn(&mut S, bool, &mut Tx)) => on_activated; rune_core::render_used::mark_layer_isolation;
         /// Runs when modifier keys change while this window has focus.
         on_mods(f: fn(&mut S, Mods, &mut Tx)) => on_mods; rune_core::render_used::mark_layer_isolation;
     }

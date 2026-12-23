@@ -60,6 +60,7 @@ impl<S> TurnScope<S> {
 #[doc(hidden)] pub struct RuntimeConfig<S: 'static> {
     #[doc(hidden)] pub map_pointer: Option<crate::runtime::PointerMap<S>>,
     #[doc(hidden)] pub on_focus: Option<fn(&mut S, bool, &mut Tx)>,
+    #[doc(hidden)] pub on_activated: Option<fn(&mut S, bool, &mut Tx)>,
     #[doc(hidden)] pub on_focus_exit: Option<fn(&mut S, crate::FocusExit, &mut Tx)>,
     #[doc(hidden)] pub on_key_capture: Option<fn(&mut S, &crate::KeyEvent, &mut Tx) -> bool>,
     #[doc(hidden)] pub on_key_up_capture: Option<fn(&mut S, &crate::KeyEvent, &mut Tx) -> bool>,
@@ -117,6 +118,7 @@ impl<S: 'static> Clone for RuntimeConfig<S> {
         Self {
             map_pointer: self.map_pointer.clone(),
             on_focus: self.on_focus,
+            on_activated: self.on_activated,
             on_focus_exit: self.on_focus_exit,
             on_key_capture: self.on_key_capture,
             on_key_up_capture: self.on_key_up_capture,
@@ -147,6 +149,7 @@ impl<S: 'static> Default for RuntimeConfig<S> {
         Self {
             map_pointer: None,
             on_focus: None,
+            on_activated: None,
             on_focus_exit: None,
             on_key_capture: None,
             on_key_up_capture: None,
@@ -212,6 +215,7 @@ pub(crate) fn configure_parts<S: 'static>(
     let RuntimeConfig {
         map_pointer,
         on_focus,
+        on_activated,
         on_focus_exit,
         on_key_capture,
         on_key_up_capture,
@@ -243,6 +247,7 @@ pub(crate) fn configure_parts<S: 'static>(
     };
     hooks.map_pointer = map_pointer;
     hooks.on_focus = on_focus;
+    hooks.on_activated = on_activated;
     hooks.on_focus_exit = on_focus_exit;
     hooks.on_key_capture = on_key_capture;
     hooks.on_key_up_capture = on_key_up_capture;
