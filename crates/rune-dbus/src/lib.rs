@@ -80,6 +80,8 @@ pub use server::CallContext;
 pub use server::Interface;
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 pub use server::ObjectServer;
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+pub use server::Reply;
 #[cfg(unix)]
 pub use value::Fd;
 pub use value::Value;
