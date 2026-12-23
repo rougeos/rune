@@ -315,7 +315,7 @@ impl Host {
         }
         // A held first present's bound passed: the next frame is drawn and shown.
         if self.win.as_ref().is_some_and(|w| w.first_frame.hold_deadline().is_some_and(|at| at <= crate::time::now())) {
-            self.release_first_present();
+            self.release_first_present(None);
         }
         if let Some(w) = &mut self.win && let Some((retry, until)) = w.first_frame.deadline() && retry <= crate::time::now() {
             if until <= crate::time::now() {

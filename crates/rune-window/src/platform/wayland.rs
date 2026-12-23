@@ -163,6 +163,9 @@ pub trait WindowExtWayland {
 
     /// Returns the structured [`WaylandWmState`] configure snapshot, if configured.
     fn wayland_wm_state_info(&self) -> Option<WaylandWmState>;
+    /// Returns the logical size the compositor last said a toplevel fits its screen in
+    /// (`xdg_toplevel.configure_bounds`), or `None` when it said none, or off Wayland.
+    fn wayland_suggested_bounds(&self) -> Option<(u32, u32)>;
     /// Returns the most recently active entered pointer's surface-local position on Wayland.
     fn wayland_pointer_position(&self) -> Option<(f64, f64)>;
 }
@@ -262,6 +265,9 @@ impl WindowExtWayland for Window {
     }
     fn wayland_wm_state_info(&self) -> Option<WaylandWmState> {
         if_wayland!(as_wayland_window(self).and_then(WaylandWindow::wayland_wm_state), else None)
+    }
+    fn wayland_suggested_bounds(&self) -> Option<(u32, u32)> {
+        if_wayland!(as_wayland_window(self).and_then(WaylandWindow::wayland_suggested_bounds), else None)
     }
     fn wayland_pointer_position(&self) -> Option<(f64, f64)> {
         if_wayland!(as_wayland_window(self).and_then(WaylandWindow::wayland_pointer_position), else None)

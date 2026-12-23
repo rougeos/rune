@@ -103,6 +103,10 @@ impl WaylandWindow {
         self.state.lock().unwrap().wl_surface.clone()
     }
 
+    pub(crate) fn wayland_suggested_bounds(&self) -> Option<(u32, u32)> {
+        self.state.lock().unwrap().pending_configure.suggested_bounds
+    }
+
     pub(crate) fn wayland_toplevel(&self) -> XdgToplevel {
         self.state.lock().unwrap().xdg_toplevel.clone()
     }

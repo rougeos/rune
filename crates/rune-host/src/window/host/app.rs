@@ -308,6 +308,12 @@ impl dyn WindowApp + '_ {
         self.driver(|rt, app| rt.build_for_show(app))
     }
 
+    /// Runs the view and the layout now, drawing nothing, and what `El::on_layout` reports of it
+    /// (a held first present's size). Returns whether the layout settled.
+    #[doc(hidden)] pub fn layout_undrawn(&mut self) -> bool {
+        self.driver(|rt, app| rt.layout_undrawn(app))
+    }
+
     #[doc(hidden)] pub fn content_height(&mut self) -> f32 {
         self.driver(|rt, app| rt.content_height(app))
     }

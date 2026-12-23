@@ -810,12 +810,85 @@ impl Host {
     }
 
     /// `AppHandle::release_first_present`: a held window draws its next frame and shows it. With
-    /// no window, the next one made is not held.
-    #[doc(hidden)] pub fn release_first_present(&mut self) {
+    /// no window, the next one made is not held. With `fit`
+    /// (`AppHandle::release_first_present_fitted`), the window takes its size first.
+    #[doc(hidden)] pub fn release_first_present(&mut self, fit: Option<crate::app::FirstPresentFit>) {
+        let fits = fit.is_some();
+        if let Some(fit) = fit { self.shared.set_first_present_fit(fit); }
         let Some(w) = self.win.as_mut() else {
             self.shared.first_present_released_early();
             return;
         };
+        if !w.first_frame.held() {
+            if fits { self.shared.take_first_present_fit(); }
+            return;
+        }
+        // The size waits for the window's first configure, which says the room its screen gives
+        // it and its scale: for the gate of its next frame, which comes only after it. The hold's
+        // bound is spent (an early release's is no time at all): only the configure ends it now.
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        if self.wayland && self.shared.first_present_fit_waits() {
+            w.first_frame.unbound_hold();
+            w.request_redraw();
+            return;
+        }
+        if !self.fit_first_present() { self.show_released(); }
+    }
+
+    /// Chooses a released window's first size, if that is still to do, and lets it show. While
+    /// nothing is drawn, the content is laid out at the size the window has, and again after a
+    /// change. Returns whether there was a size to choose.
+    #[doc(hidden)] pub fn fit_first_present(&mut self) -> bool {
+        /// A second look after the first change, for surroundings that depend on the size (a
+        /// sidebar that folds away in a narrow window); a third size is not looked for.
+        const LOOKS: usize = 2;
+        let Some(mut fit) = self.shared.take_first_present_fit() else { return false };
+        for _ in 0..LOOKS {
+            // Not settled, the window opens all the same, at the size `fit` makes of what is known.
+            let settled = self.app.layout_undrawn();
+            self.clipboard.flush_core(self.app.rt_mut());
+            let size = self.app.rt().window_viewport();
+            let Some(to) = fit(size, self.screen_room(), settled) else { break };
+            if (to.0 - size.0).abs() < 0.5 && (to.1 - size.1).abs() < 0.5 { break; }
+            let request = crate::window::frame::FrameRequest {
+                size: Some(to),
+                center: true,
+                automatic: true,
+                ..Default::default()
+            };
+            let frame = &mut self.app.rt_mut().host.window_frame;
+            *frame = Some(frame.unwrap_or_default().merge(request));
+            self.take_frame_request(0.0, false);
+        }
+        self.show_released();
+        true
+    }
+
+    /// The most the window's content may take on its screen, in points: the bounds the compositor
+    /// sent on Wayland, the screen's visible area less the window's own frame on macOS.
+    fn screen_room(&self) -> Option<(f32, f32)> {
+        let w = self.win.as_ref()?;
+        #[cfg(target_os = "macos")]
+        {
+            let (_, visible, _) = crate::platform::macos::window_geometry(&w.window)?;
+            let (frame_w, frame_h) = crate::platform::macos::outer_size(&w.window, (0.0, 0.0))?;
+            Some((visible[2] - frame_w, visible[3] - frame_h))
+        }
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        {
+            use winit::platform::wayland::WindowExtWayland;
+            w.window.wayland_suggested_bounds().map(|(w, h)| (w as f32, h as f32))
+        }
+        #[cfg(not(any(target_os = "macos", all(unix, not(target_os = "ios"), not(target_os = "android")))))]
+        {
+            let _ = w;
+            None
+        }
+    }
+
+    /// A held window's hold ends: it draws its next frame and shows it.
+    fn show_released(&mut self) {
+        let Some(w) = self.win.as_mut() else { return };
         if !w.first_frame.release() {
             return;
         }
