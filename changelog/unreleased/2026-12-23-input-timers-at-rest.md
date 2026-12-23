@@ -1,0 +1,1 @@
+- Fixed a press held still (`El::on_long_press`) never firing in a window at rest: a due timer there polls and draws only for what the poll changed, and an armed hold, a finger's hold, a gesture arena's deadline, a key sequence's timeout and a paste's timeout fire only within a frame. Such a timer now draws its frame.
