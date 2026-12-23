@@ -356,6 +356,22 @@ fn clamp_middle_tail(
             }
         }
     }
+    // Fitting is not monotone in the head: one that ends with a line's last word can fail, the
+    // ellipsis and the tail joined to that word, where one that goes on past the break fits. So the
+    // search also starts one grapheme into the last line of the whole text.
+    if lines > 1
+        && let Some(last) = full.lines().nth(lines - 1)
+    {
+        let start = last.text_range().start;
+        let k_l = bounds.partition_point(|&b| b <= start);
+        if k_l > lo && k_l <= hi_max {
+            let e = cut(k_l);
+            let l = make(text, e);
+            if fits(&l) {
+                (lo, best) = search_elision(text, k_l, hi_max, Some((k_l, l, e)), &cut, make, &fits);
+            }
+        }
+    }
     let (l, e) = finish_elision(text, lo, best, &cut, make);
     match refine_middle_tail(
         text, mt, content, &bounds, scale, l, e,
