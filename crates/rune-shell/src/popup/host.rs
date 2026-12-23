@@ -19,6 +19,8 @@ mod drop_target;
 #[doc(hidden)] pub mod effects;
 #[doc(hidden)] pub mod fitted;
 #[doc(hidden)] pub mod input;
+#[cfg(feature = "json")]
+#[doc(hidden)] pub mod inspect;
 #[doc(hidden)] pub mod motion;
 #[doc(hidden)] pub mod runtime;
 #[doc(hidden)] pub mod shared;
@@ -177,6 +179,8 @@ pub struct PopupHost {
     actions: Option<PopupActionQueue>,
     clipboard: clipboard::HostClipboard,
     #[cfg(any(test, feature = "test-hooks"))] a11y: a11y::HostA11y,
+    /// Gets the host polled for an assistive client, where the app polls it in a way of its own.
+    access_wake: Option<crate::Waker>,
     pointer_focus: HostPointerFocus,
     retry: FrameRetryState,
     clock: PopupClock,
@@ -258,6 +262,7 @@ impl PopupHost {
             actions: None,
             clipboard: clipboard::HostClipboard::default(),
             #[cfg(any(test, feature = "test-hooks"))] a11y: a11y::HostA11y::default(),
+            access_wake: None,
             pointer_focus: HostPointerFocus::Outside,
             retry: FrameRetryState::Idle,
             clock: PopupClock::System,
@@ -286,6 +291,12 @@ impl PopupHost {
         self.clipboard.set_window(&parent);
         self.parent = Some(parent);
         self.overlay_scale = None;
+    }
+
+    /// Sets how an assistive client's request, which comes on a thread of its own, gets this host
+    /// polled. Without it the bound window or overlay is woken. Call it before a popup opens.
+    pub fn set_accessibility_waker(&mut self, wake: impl Fn() + Send + Sync + 'static) {
+        self.access_wake = Some(std::sync::Arc::new(wake));
     }
 
     /// Binds (or rebinds) this host to a parent [`OverlayHandle`](rune_host::overlay::OverlayHandle)

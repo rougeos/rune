@@ -270,7 +270,7 @@ impl PopupHost {
 
             let mut just_attached = false;
             if needs_attach {
-                let base_wake = self.clipboard.waker().unwrap_or_else(|| Arc::new(|| {}));
+                let base_wake = self.access_wake.clone().or_else(|| self.clipboard.waker()).unwrap_or_else(|| Arc::new(|| {}));
                 let woken = Arc::new(AtomicBool::new(true));
                 let woken_cb = Arc::clone(&woken);
                 let wake: Waker = Arc::new(move || {
