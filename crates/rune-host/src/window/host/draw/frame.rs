@@ -49,6 +49,12 @@ impl FrameHost for WindowFrame<'_> {
         let Some(l) = self.host.win.as_ref() else {
             return Gate::Skip;
         };
+        // A held first present (`App::hold_first_present`): nothing is drawn or presented.
+        if l.first_frame.held() {
+            self.state.frame_scope.end();
+            self.host.held_frame();
+            return Gate::Skip;
+        }
         let hidden = launcher && !self.host.life.shown();
         let covered = (!launcher && !self.host.life.uncovered()) || l.minimized();
         #[cfg(target_os = "windows")]

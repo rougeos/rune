@@ -151,7 +151,8 @@ impl Host {
                         self.sync_metal_surface_host_occluded(false);
                         restored_hidden |= self.win.as_ref().is_some_and(|w| w.native.hidden_drawable == crate::window::surface::HiddenDrawable::Shrunk);
                     }
-                    if let Some(w) = &mut self.win { w.show(focus); }
+                    // On macOS a held first present is ordered in at its release, not before.
+                    if let Some(w) = &mut self.win && !(cfg!(target_os = "macos") && w.first_frame.held()) { w.show(focus); }
                     #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")), feature = "x11"))]
                     if !self.wayland
                         && self.linux_window.skip_taskbar

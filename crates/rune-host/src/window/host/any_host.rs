@@ -229,6 +229,7 @@ impl AnyHost for Host {
             .chain(under_opaque)
             .chain(win.and_then(|w| w.first_frame.deadline().map(|(retry, _)| retry)))
             .chain(win.and_then(|w| w.first_frame.ready_deadline()))
+            .chain(win.and_then(|w| w.first_frame.hold_deadline()))
             .chain(win.and_then(Win::cloak_deadline))
             .chain(self.frame_cap_deadline(now))
             .chain(win.and_then(|w| w.backoff.deadline()))

@@ -99,6 +99,8 @@ impl Host {
         let open_as = plan.open_as;
         #[cfg(target_os = "macos")]
         let mac_defer_show = plan.defer_show;
+        #[cfg(target_os = "macos")]
+        let mac_held = plan.held;
         #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")), feature = "x11"))]
         let x11_defer_show = plan.x11_defer_show;
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
@@ -259,7 +261,8 @@ impl Host {
                 if open_as.full_screens() {
                     window.set_fullscreen(Some(winit::window::Fullscreen::Borderless(None)));
                 }
-                if visible {
+                // A held first present is ordered front at its release.
+                if visible && !mac_held {
                     crate::platform::macos::order_front(&window, focus);
                 }
                 if open_as.maximizes() && !maximize_first {
@@ -734,7 +737,7 @@ impl Host {
         self.win = Some(Win {
             a11y,
             native,
-            first_frame: FirstFrame::opened(crate::time::now()),
+            first_frame: self.opened_first_frame(),
             surface: Some(surface),
             config,
             surface_ok: true,
@@ -784,5 +787,67 @@ impl Host {
         }
         self.first_frame_after_create(event_loop, visible, launcher);
         Ok(())
+    }
+}
+
+impl Host {
+    /// A new native window's first-frame state, its first present held when the app asks
+    /// (`App::hold_first_present`), on Linux and macOS: never a launcher's or a panel's, which
+    /// `window_plan` makes ordered out for the same reason on macOS.
+    #[doc(hidden)] pub fn opened_first_frame(&self) -> FirstFrame {
+        let now = crate::time::now();
+        #[allow(unused_mut)]
+        let mut first = FirstFrame::opened(now);
+        #[cfg(target_os = "macos")]
+        if self.launcher() || self.macos_window.nonactivating_panel {
+            return first;
+        }
+        #[cfg(any(target_os = "macos", all(unix, not(target_os = "ios"), not(target_os = "android"))))]
+        if let Some(bound) = self.shared.take_first_present_hold() {
+            first.hold(bound.map(|b| now + b));
+        }
+        first
+    }
+
+    /// `AppHandle::release_first_present`: a held window draws its next frame and shows it. With
+    /// no window, the next one made is not held.
+    #[doc(hidden)] pub fn release_first_present(&mut self) {
+        let Some(w) = self.win.as_mut() else {
+            self.shared.first_present_released_early();
+            return;
+        };
+        if !w.first_frame.release() {
+            return;
+        }
+        // On macOS the window was made ordered out: it comes front with its first frame.
+        #[cfg(target_os = "macos")]
+        if self.life.shown() && !crate::platform::macos::is_visible(&w.window) {
+            self.order_in_released();
+            return;
+        }
+        w.request_redraw();
+    }
+
+    /// macOS: a window whose first present was held comes front with its first frame in the same
+    /// Core Animation transaction, as a window's launch frame does (`first_frame_after_create`).
+    #[cfg(target_os = "macos")]
+    fn order_in_released(&mut self) {
+        let focus = crate::window::host::lifecycle::reveal_focus(crate::window::state::Reveal::Open, self.open_inactive, self.shown, self.no_activate());
+        let presents = self.meter.totals().presents;
+        self.ime_waits = true;
+        self.pacing_waits = self.win.as_ref().is_some_and(|w| w.native.pacing.is_none());
+        if let Some(w) = self.win.as_mut() {
+            w.set_launch_transaction(true);
+            crate::platform::macos::order_front(&w.window, focus);
+        }
+        self.redraw();
+        self.ime_waits = false;
+        self.pacing_waits = false;
+        let drew = self.meter.totals().presents > presents;
+        if drew { crate::platform::macos::flush_launch_transaction(); }
+        if let Some(w) = self.win.as_mut() {
+            w.set_launch_transaction(false);
+            if drew { w.arm_launch_display(); } else { w.request_redraw(); }
+        }
     }
 }

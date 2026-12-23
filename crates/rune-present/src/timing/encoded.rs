@@ -276,6 +276,8 @@ pub enum FrameSkip {
     /// The surface was outdated (including when a final reconfigure succeeded at the end of
     /// the attempt) or unconfigured, or the GPU device was lost during submission or present.
     Surface,
+    /// The window's first present is held until its app releases it (`App::hold_first_present`).
+    Held,
 }
 
 // Generates by-value field getters, each with its own docs.

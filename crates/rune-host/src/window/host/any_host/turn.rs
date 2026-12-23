@@ -313,6 +313,10 @@ impl Host {
         if let Some(w) = &mut self.win && w.native.under_alpha.opaque_due(crate::time::now()) {
             w.request_redraw();
         }
+        // A held first present's bound passed: the next frame is drawn and shown.
+        if self.win.as_ref().is_some_and(|w| w.first_frame.hold_deadline().is_some_and(|at| at <= crate::time::now())) {
+            self.release_first_present();
+        }
         if let Some(w) = &mut self.win && let Some((retry, until)) = w.first_frame.deadline() && retry <= crate::time::now() {
             if until <= crate::time::now() {
                 let notified = w.first_frame.notified();

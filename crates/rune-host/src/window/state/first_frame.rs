@@ -59,11 +59,14 @@ const PREPARE_FOR: Duration = Duration::from_secs(2);
     reveal: Reveal,
     notice: Notice,
     on_ready: OnReady,
+    /// `App::hold_first_present`: the window presents nothing until the app releases it, or until
+    /// the bound, when one was given.
+    held: Option<Option<Instant>>,
 }
 
 impl Default for FirstFrame {
     fn default() -> Self {
-        FirstFrame { frame: Frame::Stale, reveal: Reveal::Idle, notice: Notice::Owed, on_ready: OnReady::Waiting { fallback: None } }
+        FirstFrame { frame: Frame::Stale, reveal: Reveal::Idle, notice: Notice::Owed, on_ready: OnReady::Waiting { fallback: None }, held: None }
     }
 }
 
@@ -251,6 +254,18 @@ impl FirstFrame {
     /// A finished frame still owes the first readiness, or a refresh owes its reveal.
     #[doc(hidden)] pub fn pending(&self) -> bool { self.ready() && (!self.notified() || self.revealing()) }
     #[doc(hidden)] pub fn complete(&mut self) -> bool { Self::shows(self.step(FirstFrameEvent::Complete)) }
+
+    /// The window's first present waits for `release` (`App::hold_first_present`), or for
+    /// `until` when given. Only before anything was presented.
+    #[doc(hidden)] pub fn hold(&mut self, until: Option<Instant>) {
+        if self.notice == Notice::Owed { self.held = Some(until); }
+    }
+    /// The first present is held: each frame is skipped (`FrameSkip::Held`), drawing nothing.
+    #[doc(hidden)] pub fn held(&self) -> bool { self.held.is_some() }
+    /// The bound of a held first present.
+    #[doc(hidden)] pub fn hold_deadline(&self) -> Option<Instant> { self.held.flatten() }
+    /// Ends the hold: true when the window was held.
+    #[doc(hidden)] pub fn release(&mut self) -> bool { self.held.take().is_some() }
 
     /// A launcher whose first frame has completed and been reported.
     #[cfg(any(test, feature = "test-hooks"))]

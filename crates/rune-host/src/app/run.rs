@@ -261,6 +261,20 @@ impl<S: 'static> App<S> {
         self
     }
 
+    /// Each native window this app opens presents nothing until
+    /// [`AppHandle::release_first_present`](crate::AppHandle::release_first_present), so that it
+    /// never shows before the app has given it content; with `bound`, at most that long from the
+    /// window's making. Its frames are reported skipped (`FrameSkip::Held`) meanwhile. A release
+    /// that comes while no window is there is for the next one made. On macOS the window is made
+    /// ordered out and is ordered front at the release, with its first frame in the same Core
+    /// Animation transaction; a launcher panel and a nonactivating panel are never held. On
+    /// Wayland the surface has no buffer until then, so nothing is mapped; on X11 the window is
+    /// mapped when made and shows the display's background meanwhile. Windows does nothing yet.
+    pub fn hold_first_present(self, bound: Option<std::time::Duration>) -> Self {
+        self.shared.core.set_hold_first_present(bound);
+        self
+    }
+
     /// Releases this window's GPU device, renderer, and swap-chain surface once the window stays
     /// minimized for `after`, while keeping the native window, node tree, focus, scroll state,
     /// and timers intact. Restoring the window recreates the GPU device and surface automatically

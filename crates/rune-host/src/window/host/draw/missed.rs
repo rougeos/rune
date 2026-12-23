@@ -230,7 +230,13 @@ impl Host {
     /// A frame for a window that's hidden, covered, asleep or minimised: while shown, what it
     /// would have run runs without drawing (`covered_step`). It isn't live: a minimize X11
     /// reports with no event lands here first, and the frame that next draws settles.
-    #[doc(hidden)] pub fn covered_frame(&mut self) {
+    #[doc(hidden)] pub fn covered_frame(&mut self) { self.unseen_frame(crate::FrameSkip::Covered); }
+
+    /// A frame of a window whose first present is held (`App::hold_first_present`): it runs as
+    /// a covered window's does, drawing nothing, and is reported held.
+    #[doc(hidden)] pub fn held_frame(&mut self) { self.unseen_frame(crate::FrameSkip::Held); }
+
+    fn unseen_frame(&mut self, reason: crate::FrameSkip) {
         #[cfg(target_os = "macos")]
         self.revoke_metal_pose_lease();
         self.reset_frame_hold();
@@ -240,10 +246,11 @@ impl Host {
         l.presented = None;
         l.stop_pacing();
         let shown = self.life.shown();
-        l.first_frame.skipped(crate::time::now());
+        // A held window waits for its app, not for being uncovered: `on_ready` keeps waiting.
+        if reason == crate::FrameSkip::Covered { l.first_frame.skipped(crate::time::now()); }
         // Covered by other windows, it still draws what changed, later (`CoveredDraw`).
         #[cfg(target_os = "windows")]
-        if shown && self.life.covered() && !l.minimized() {
+        if reason == crate::FrameSkip::Covered && shown && self.life.covered() && !l.minimized() {
             l.covered_draw = l
                 .covered_draw
                 .step(CoveredDrawEvent::Asked(crate::time::now()));
@@ -275,7 +282,7 @@ impl Host {
             }
             let _ = self.app.rt_mut().take_hold_frame();
             self.clipboard.flush_core(self.app.rt_mut());
-            self.frame_reports.skipped(crate::FrameSkip::Covered);
+            self.frame_reports.skipped(reason);
         }
         crate::haptics::flush_live(self.app.rt_mut(), false);
         #[cfg(target_os = "macos")]

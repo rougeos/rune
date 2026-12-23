@@ -95,6 +95,12 @@ impl<S: 'static> AppHandle<S> {
     #[inline]
     pub fn activate(&self, token: impl Into<String>) { self.shared.core.activate(token.into()); }
 
+    /// Lets the window's held first present go (`App::hold_first_present`): its next frame is
+    /// drawn and shown. With no window, the next one made is not held. Applied on the window's
+    /// thread after the current handler.
+    #[inline]
+    pub fn release_first_present(&self) { self.shared.core.release_first_present(); }
+
     /// Close the window as the close button would (`App::on_close` runs; without
     /// `keep_running` the app quits).
     #[inline]

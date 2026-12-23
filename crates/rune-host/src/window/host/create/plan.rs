@@ -17,6 +17,10 @@ use super::*;
     #[doc(hidden)] pub open_as: crate::windows::OpenAs,
     #[cfg(target_os = "macos")]
     #[doc(hidden)] pub defer_show: bool,
+    /// Its first present is held (`App::hold_first_present`): made ordered out, ordered front at
+    /// the release (`Host::release_first_present`).
+    #[cfg(target_os = "macos")]
+    #[doc(hidden)] pub held: bool,
     #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")), feature = "x11"))]
     #[doc(hidden)] pub x11_defer_show: bool,
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
@@ -75,6 +79,8 @@ impl Host {
         );
         #[cfg(not(target_os = "macos"))]
         let defer_show = false;
+        #[cfg(target_os = "macos")]
+        let held = !launcher && !self.macos_window.nonactivating_panel && self.shared.first_present_hold_wanted();
         #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")), feature = "x11"))]
         let x11_defer_show = x11_defers_initial_show(
             self.wayland,
@@ -88,7 +94,7 @@ impl Host {
             attrs = attrs.with_visible(false);
         }
         #[cfg(target_os = "macos")]
-        if self.macos_window.nonactivating_panel || defer_show {
+        if self.macos_window.nonactivating_panel || defer_show || held {
             attrs = attrs.with_visible(false).with_active(false);
         }
         #[cfg(target_os = "macos")]
@@ -189,6 +195,8 @@ impl Host {
             open_as,
             #[cfg(target_os = "macos")]
             defer_show,
+            #[cfg(target_os = "macos")]
+            held,
             #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")), feature = "x11"))]
             x11_defer_show,
             #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]

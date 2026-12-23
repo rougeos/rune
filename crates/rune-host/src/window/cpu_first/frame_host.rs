@@ -297,7 +297,15 @@ impl FrameHost for CpuFrame<'_, '_, '_> {
     type Drawable = ();
     type Prepared = PreparedFrame;
 
-    fn gate(&mut self) -> Gate { self.backend.gate(self.host, &mut self.state) }
+    fn gate(&mut self) -> Gate {
+        // A held first present (`App::hold_first_present`): no buffer is attached or committed.
+        if self.host.win.as_ref().is_some_and(|l| l.first_frame.held()) {
+            self.state.frame_scope.end();
+            self.host.held_frame();
+            return Gate::Skip;
+        }
+        self.backend.gate(self.host, &mut self.state)
+    }
 
     fn before_acquire(&mut self) {
         if (self.policy.step_when_hidden || !self.state.hidden) && !self.state.resizing {

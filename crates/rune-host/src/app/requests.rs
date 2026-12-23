@@ -110,6 +110,8 @@ fn replace_handle_quit_consent(
     pub quit: Option<crate::quit::After>,
     /// Consent-gated quit, relaunch, update handoff, or cancel queued via `AppHandle`.
     pub quit_consent: Option<HandleQuitConsent>,
+    /// `AppHandle::release_first_present`: the window's held first present may go.
+    pub release_first_present: bool,
     /// `AppHandle::wake` asked for `poll`.
     pub woken: bool,
     /// `AppHandle::wake_urgent` asked for one-shot urgent frame admission on macOS.
@@ -211,6 +213,11 @@ impl Drop for SharedCoreId {
     #[cfg_attr(not(any(target_arch = "wasm32", test, feature = "test-hooks")), allow(dead_code))]
     release_surface_buffers: AtomicBool,
     #[doc(hidden)] pub window_error: Mutex<Option<String>>,
+    /// `App::hold_first_present`: each native window's first present waits for
+    /// `AppHandle::release_first_present`, or for the bound when one is given.
+    hold_first_present: Mutex<Option<Option<std::time::Duration>>>,
+    /// A release that came while no window was there: the next window made is not held.
+    first_present_released: AtomicBool,
     gpu_adapter_info: Mutex<Option<Arc<rune_gpu::AdapterInfo>>>,
     /// Shared terminal GPU-loss latch synced from `App::gpu_loss_policy` so any `AppHandle`
     /// cloned before or after `.gpu_loss_policy(...)` sees the app's latch.
@@ -399,6 +406,33 @@ impl SharedCore {
 
     #[doc(hidden)] pub fn close(&self) {
         self.request(|q| { q.window = Some(WindowRequest::Close); q.cancel_minimize(); });
+    }
+
+    #[doc(hidden)] pub fn set_hold_first_present(&self, bound: Option<std::time::Duration>) {
+        *crate::sync::lock_unpoisoned(&self.hold_first_present) = Some(bound);
+    }
+
+    /// Whether a window made now holds its first present, and its bound: `None` when it does
+    /// not, or when a release came before it was made (which that release spends).
+    #[doc(hidden)] pub fn take_first_present_hold(&self) -> Option<Option<std::time::Duration>> {
+        let hold = *crate::sync::lock_unpoisoned(&self.hold_first_present);
+        hold.filter(|_| !self.first_present_released.swap(false, Ordering::AcqRel))
+    }
+
+    /// Whether a window made now would hold its first present (`take_first_present_hold`),
+    /// without spending an early release.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    #[doc(hidden)] pub fn first_present_hold_wanted(&self) -> bool {
+        crate::sync::lock_unpoisoned(&self.hold_first_present).is_some() && !self.first_present_released.load(Ordering::Acquire)
+    }
+
+    #[doc(hidden)] pub fn release_first_present(&self) {
+        self.request(|q| q.release_first_present = true);
+    }
+
+    /// A release with no window there: it is for the next window made.
+    #[doc(hidden)] pub fn first_present_released_early(&self) {
+        self.first_present_released.store(true, Ordering::Release);
     }
 
     #[doc(hidden)] pub fn minimize(&self) {

@@ -45,6 +45,7 @@ impl Host {
         let mut drew = false;
         #[cfg(target_os = "macos")]
         if visible && !self.closing_at_creation() && !self.life.finished() && !event_loop.exiting()
+            && !self.win.as_ref().is_some_and(|w| w.first_frame.held())
             && self.win.as_ref().is_some_and(|w| w.native.panel.is_none() && w.window.is_minimized() != Some(true))
         {
             let presents = self.meter.totals().presents;
