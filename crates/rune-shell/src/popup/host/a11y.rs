@@ -12,7 +12,7 @@ use crate::Waker;
 use crate::runtime::RuntimeCore;
 use crate::time::Instant;
 
-use super::super::types::PopupId;
+use super::super::types::{PopupId, PopupParent};
 use super::PopupHost;
 #[cfg(any(target_os = "linux", test, feature = "test-hooks"))]
 use super::expand_surface_rect;
@@ -235,6 +235,42 @@ impl PopupHost {
         }
     }
 
+    /// The popup whose focus assistive clients follow: the one that holds the keyboard, or the
+    /// topmost popup opened from it that marks an element with `El::a11y_focused`. A submenu that
+    /// takes no grab gets its keys through its menu, and marks the row they act on.
+    fn a11y_focus(&mut self) -> Option<PopupId> {
+        let holder = self.order.iter().copied().find(|id| self.entries.get(id).is_some_and(|e| e.state.holds_keyboard_focus()))?;
+        for at in (0..self.order.len()).rev() {
+            let id = self.order[at];
+            if id != holder && self.is_opened_from(id, holder) && self.marks_focus(id) {
+                return Some(id);
+            }
+        }
+        Some(holder)
+    }
+
+    /// Whether popup `id` was opened from `from`, or from a popup that was.
+    fn is_opened_from(&self, id: PopupId, from: PopupId) -> bool {
+        let mut at = id;
+        while let Some(PopupParent::Popup(parent)) = self.entries.get(&at).map(|e| e.parent) {
+            if parent == from {
+                return true;
+            }
+            at = parent;
+        }
+        false
+    }
+
+    /// Whether an element of popup `id` is marked with `El::a11y_focused`. Asked only while a
+    /// client listens to it.
+    fn marks_focus(&mut self, id: PopupId) -> bool {
+        let Some(entry) = self.entries.get_mut(&id).filter(|e| e.state.is_mapped()) else { return false };
+        let Some(content) = entry.content.as_deref_mut() else { return false };
+        let rt = content.core_mut();
+        rt.a11y_active()
+            && rt.semantic_view().walk_nodes().any(|(_, n)| n.a11y.more.as_deref().is_some_and(|m| m.proxy.focused))
+    }
+
     /// Lazily attaches accessibility adapters to mapped popups and pushes focus, bounds, and
     /// paced non-blocking tree updates after `flush_dirty_popups`.
     pub(super) fn sync_a11y(&mut self) {
@@ -242,6 +278,7 @@ impl PopupHost {
             return;
         }
         let ids = self.order.clone();
+        let holder = self.a11y_focus();
         let mut reset_retry = false;
         for id in ids {
             let Some((focused, is_shared, scale, needs_attach)) =
@@ -255,7 +292,7 @@ impl PopupHost {
                     let focused = if is_shared {
                         self.shared_popup_a11y_focused(id, os_focused)
                     } else {
-                        os_focused
+                        holder == Some(id)
                     };
                     Some((
                         focused,
