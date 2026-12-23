@@ -161,6 +161,8 @@ fn is_notification_evictable_first(n: &PopupNotification) -> bool {
 /// escape `PopupHost`.
 pub struct PopupHost {
     parent: Option<WindowHandle>,
+    /// The scale of the overlay the host is bound to, as it is now (`None` with a window).
+    overlay_scale: Option<Box<dyn Fn() -> Option<f32>>>,
     scale_factor: f32,
     system_dark: bool,
     srgb_blend: bool,
@@ -241,6 +243,7 @@ impl PopupHost {
     fn from_backend(backend: HostBackend) -> Self {
         Self {
             parent: None,
+            overlay_scale: None,
             scale_factor: 1.0,
             system_dark: true,
             srgb_blend: true,
@@ -282,6 +285,7 @@ impl PopupHost {
         }
         self.clipboard.set_window(&parent);
         self.parent = Some(parent);
+        self.overlay_scale = None;
     }
 
     /// Binds (or rebinds) this host to a parent [`OverlayHandle`](rune_host::overlay::OverlayHandle)
@@ -295,12 +299,23 @@ impl PopupHost {
         self.parent = None;
         self.clipboard.set_overlay(parent);
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
-        if let Some(snap) = *crate::sync::lock_unpoisoned(&parent.shared.core.wayland_layer_popup) {
-            self.scale_factor = sanitize_scale_factor(snap.scale);
+        {
+            let core = std::sync::Arc::clone(&parent.shared.core);
+            self.overlay_scale = Some(Box::new(move || crate::sync::lock_unpoisoned(&core.wayland_layer_popup).map(|s| s.scale)));
+            self.follow_overlay_scale();
         }
         self.backend.as_mut().attach_overlay(std::sync::Arc::clone(&parent.shared.core));
         if let Some(baseline) = self.backend.as_ref().peek_input_serial(None) {
             self.last_observed_wire_serial = Some(baseline);
+        }
+    }
+
+    /// Reads the overlay's scale again: the display's may have changed since the host was bound.
+    fn follow_overlay_scale(&mut self) {
+        if let Some(scale) = self.overlay_scale.as_ref().and_then(|read| read())
+            && sanitize_scale_factor(scale) != self.scale_factor
+        {
+            self.set_scale_factor(scale);
         }
     }
 
@@ -438,6 +453,7 @@ impl PopupHost {
         if self.order.len() >= MAX_POPUPS_PER_HOST {
             return PopupOutcome::FallbackInWindow(PopupFallbackReason::PopupLimitExceeded);
         }
+        self.follow_overlay_scale();
 
         let (parent_popup, depth, parent_grabbed) = match spec.get_parent() {
             PopupParent::RootWindow => (None, 0, true),

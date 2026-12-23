@@ -1,0 +1,1 @@
+- **A popup fitted to its content is measured at the overlay's current scale (`rune-shell`).** `PopupHost::open_fitted`, for a host bound to an overlay, laid the content out at the scale of the popup before it, so the first one opened after the display's scale changed was asked for a point too tall or too short where its size depends on whole pixels.
