@@ -819,6 +819,12 @@ impl Host {
         if !w.first_frame.release() {
             return;
         }
+        // Its held frames ran as a covered window's, which stops its motion (`unseen_frame`), and
+        // no uncovering follows to start it again. Nothing was drawn, so nothing settles: what
+        // the first frame starts plays from its start.
+        if self.life.uncovered() && !w.minimized() {
+            self.app.set_live_visible(true);
+        }
         // On macOS the window was made ordered out: it comes front with its first frame.
         #[cfg(target_os = "macos")]
         if self.life.shown() && !crate::platform::macos::is_visible(&w.window) {
