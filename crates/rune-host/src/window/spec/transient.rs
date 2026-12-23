@@ -173,6 +173,18 @@ impl TransientSpec {
         self.parent.is_some()
     }
 
+    /// Whether both name the same parent, or none.
+    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(dead_code))]
+    #[doc(hidden)] pub fn has_same_parent(&self, other: &Self) -> bool {
+        match (&self.parent, &other.parent) {
+            (None, None) => true,
+            (Some(TransientParent::WaylandXdgForeign(a)), Some(TransientParent::WaylandXdgForeign(b))) => a == b,
+            (Some(TransientParent::X11Window(a)), Some(TransientParent::X11Window(b))) => a == b,
+            (Some(TransientParent::Window(a)), Some(TransientParent::Window(b))) => std::sync::Arc::ptr_eq(&a.native, &b.native),
+            _ => false,
+        }
+    }
+
     #[doc(hidden)] pub fn merge_from(&mut self, other: Self) {
         if let Some(parent) = other.parent {
             self.parent = Some(parent);

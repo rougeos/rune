@@ -120,6 +120,8 @@ fn replace_handle_quit_consent(
     pub first_present_fit: Option<FirstPresentFit>,
     /// `AppHandle::fit_held_present`: the held window is laid out and sized, and stays held.
     pub held_present_fit: Option<FirstPresentFit>,
+    /// `AppHandle::set_transient_for`: the window's parent, and whether it is modal; last-wins.
+    pub transient: Option<crate::window::spec::TransientSpec>,
     /// `AppHandle::wake` asked for `poll`.
     pub woken: bool,
     /// `AppHandle::wake_urgent` asked for one-shot urgent frame admission on macOS.
@@ -477,6 +479,13 @@ impl SharedCore {
         // The one it replaces is dropped outside the lock: it is the app's.
         let mut replaced = None;
         self.request(|q| replaced = q.held_present_fit.replace(fit));
+        drop(replaced);
+    }
+
+    #[doc(hidden)] pub fn set_transient(&self, transient: crate::window::spec::TransientSpec) {
+        // The one it replaces may hold a window's handle: dropped outside the lock.
+        let mut replaced = None;
+        self.request(|q| replaced = q.transient.replace(transient));
         drop(replaced);
     }
 

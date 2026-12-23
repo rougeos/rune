@@ -121,6 +121,8 @@ impl Host {
         if let Some(position) = requests.position { self.set_position(event_loop, position); }
         if let Some(position) = requests.logical_position { self.set_logical_position(event_loop, position); }
         if let Some(place) = requests.place { self.place(event_loop, place); }
+        // Before a show, an open or a release, so that the window comes on screen with its parent.
+        if let Some(transient) = requests.transient { self.set_transient(transient); }
         if let Some(request) = requests.window { self.window_request(event_loop, request); }
         // After an open, so that a release sent with it is for the window it made.
         if let Some(fit) = requests.held_present_fit.filter(|_| !requests.release_first_present) { self.fit_held_present(fit); }

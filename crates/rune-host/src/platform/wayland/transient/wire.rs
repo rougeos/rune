@@ -32,7 +32,7 @@ use winit::window::Window;
 use super::{SyncResult, classify_foreign_import, validate_foreign_handle};
 use crate::platform::wayland::drain_queue;
 use crate::platform::wayland::drop::watch::destroy_globals;
-use crate::window::spec::{TransientOutcome, TransientParent};
+use crate::window::spec::{TransientOutcome, TransientParent, TransientSpec};
 
 /// Empty no-op [`wayland_client::Dispatch`] impls for globals/managers whose events are unused.
 #[macro_export]
@@ -388,6 +388,25 @@ impl Drop for TransientGuard {
     }
 }
 
+impl TransientGuard {
+    /// Marks the window modal to its parent, or takes the mark away.
+    fn set_modal(&mut self, toplevel: Option<NonNull<c_void>>, modal: bool) {
+        CONTROLLERS.try_with(|controllers| {
+            let Ok(mut controllers) = controllers.try_borrow_mut() else { return };
+            let Some(ForeignSlot::Live(controller)) = controllers.get_mut(&self.display_ptr) else { return };
+            if !controller.fq.check_alive() { return; }
+            match &self.dialog {
+                Some(dialog) => {
+                    if modal { dialog.set_modal(); } else { dialog.unset_modal(); }
+                    controller.fq.flush_checked();
+                }
+                None if modal => self.dialog = controller.set_modal(toplevel),
+                None => {}
+            }
+        }).ok();
+    }
+}
+
 #[doc(hidden)] pub enum RawParent<'a> {
     Foreign(&'a str),
     Toplevel(NonNull<c_void>),
@@ -548,6 +567,34 @@ fn with_live_controller(
             attach_raw(display, child_handle, child_toplevel, RawParent::Toplevel(parent_toplevel), modal)
         }
     }
+}
+
+/// Takes a window that is there from what `before` says of its parent to what `next` says, and
+/// returns the outcome, `None` without a parent. With the parent it has, only the modal mark
+/// changes; one that was refused is tried again.
+#[doc(hidden)] pub fn change(
+    window: &Window,
+    guard: &mut Option<TransientGuard>,
+    outcome: Option<TransientOutcome>,
+    before: &TransientSpec,
+    next: &TransientSpec,
+) -> Option<TransientOutcome> {
+    let same_parent = before.has_same_parent(next);
+    if same_parent && outcome.is_some_and(TransientOutcome::is_applied) {
+        if before.is_modal() == next.is_modal() { return outcome; }
+        if let Some(guard) = guard {
+            guard.set_modal(window.xdg_toplevel(), next.is_modal());
+            return outcome;
+        }
+    }
+    // The old one goes first: destroying its import after the new one is set could undo that one.
+    *guard = None;
+    if !same_parent && matches!(before.parent, Some(TransientParent::Window(_))) {
+        window.set_wayland_parent(None);
+    }
+    let (attached, outcome) = attach(window, next.parent.as_ref()?, next.is_modal());
+    *guard = attached;
+    Some(outcome)
 }
 
 /// Marks the cached transient controller for `display_ptr` dead so `Drop` and surviving

@@ -473,8 +473,9 @@ impl WindowHandle {
         self.native.transient_outcome.store(crate::TransientOutcome::to_raw(outcome), Ordering::Release);
     }
     /// Outcome of attaching this window to its configured [`TransientParent`](crate::TransientParent)
-    /// before it mapped for the current native lifetime. Returns `None` when no transient parent was
-    /// configured, before the native window exists, or after it closes.
+    /// before it mapped for the current native lifetime, or to the one that
+    /// [`AppHandle::set_transient_for`](crate::AppHandle::set_transient_for) gave it since. Returns
+    /// `None` when it has no transient parent, before the native window exists, or after it closes.
     pub fn transient_outcome(&self) -> Option<crate::TransientOutcome> {
         #[cfg(any(target_os = "ios", target_os = "android"))] { None }
         #[cfg(not(any(target_os = "ios", target_os = "android")))]

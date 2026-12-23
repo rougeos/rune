@@ -136,6 +136,22 @@ impl<S: 'static> AppHandle<S> {
         self.shared.core.fit_held_present(Box::new(fit));
     }
 
+    /// Makes the window transient for `parent`, modal to it with `modal`, or belonging to no other
+    /// window with `None`: what [`App::transient_for`](crate::App::transient_for) and
+    /// [`App::modal`](crate::App::modal) say before the app runs, for a window that is there.
+    /// Retained across native window recreation; the last call wins. Applied on the window's thread
+    /// after the current handler, ahead of a show, an open or a
+    /// [`release_first_present`](Self::release_first_present) asked with it, so that the window
+    /// comes on screen with its parent. With the parent it has already, only the modal mark
+    /// changes.
+    ///
+    /// On Wayland it applies at once, also to a window on screen; on X11 the next time the window
+    /// is made. Ignored on other platforms.
+    /// [`WindowHandle::transient_outcome`](crate::WindowHandle::transient_outcome) says how it went.
+    pub fn set_transient_for(&self, parent: Option<crate::TransientParent>, modal: bool) {
+        self.shared.core.set_transient(crate::window::spec::TransientSpec { parent, modal: Some(modal) });
+    }
+
     /// Close the window as the close button would (`App::on_close` runs; without
     /// `keep_running` the app quits).
     #[inline]
