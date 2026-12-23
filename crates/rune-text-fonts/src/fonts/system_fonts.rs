@@ -297,12 +297,13 @@ impl Fallbacks {
     }
 }
 
-/// Characters no font is looked up for: controls, joiners, bidi marks, variation selectors,
-/// tags and private-use icons (an app's icon font has them or nothing does).
+/// Characters no font is looked up for: controls, the soft hyphen (a line that ends at one draws
+/// the hyphen of its text's font), joiners, bidi marks, variation selectors, tags and private-use
+/// icons (an app's icon font has them or nothing does).
 pub fn needs_no_font(ch: char) -> bool {
     ch.is_control()
         || matches!(ch as u32,
-            0x200B..=0x200F | 0x2028..=0x202E | 0x2060..=0x206F | 0xFE00..=0xFE0F | 0xFEFF | 0xE0000..=0xE0FFF
+            0xAD | 0x200B..=0x200F | 0x2028..=0x202E | 0x2060..=0x206F | 0xFE00..=0xFE0F | 0xFEFF | 0xE0000..=0xE0FFF
             | 0xE000..=0xF8FF | 0xF0000..=0x10FFFF)
 }
 

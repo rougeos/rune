@@ -482,9 +482,12 @@ fn paragraph(
             match item {
                 PositionedItem::GlyphRun(g) => {
                     for c in g.clusters() {
-                        let advance = c.advance();
+                        let at = c.text_range().start;
+                        // A hyphen counts only where a line ends at it (`if_break`), not where this
+                        // layout's happened to.
+                        let advance = if ctx.layout.shaped.soft_hyphen_at_byte(at).is_some() { 0.0 } else { c.advance() };
                         scratch.clusters.push((
-                            c.text_range().start,
+                            at,
                             x,
                             advance,
                             c.is_space_or_nbsp() || c.is_hard_line_break(),
@@ -507,6 +510,11 @@ fn paragraph(
     // Where a line ending before cluster `i` ends: after the last cluster that isn't a space.
     let clusters = &scratch.clusters;
     let end_before = |i: usize| clusters[..i].iter().rfind(|c| !c.3).map_or(0.0, |c| c.1 + c.2);
+    let hyphen_before = |b: usize| {
+        b.checked_sub('\u{AD}'.len_utf8())
+            .and_then(|at| ctx.layout.shaped.soft_hyphen_at_byte(at))
+            .map_or(0.0, |h| h.advance)
+    };
     let css = |px: f32| px / ctx.scale;
     scratch.cands.clear();
     scratch.cands.push(Candidate { at: span.start, no_break: 0.0, if_break: 0.0, penalty: 0.0 });
@@ -519,7 +527,7 @@ fn paragraph(
         scratch.cands.push(Candidate {
             at: b,
             no_break: css(clusters[i].1),
-            if_break: css(end_before(i)),
+            if_break: css(end_before(i) + hyphen_before(b)),
             penalty: 0.0,
         });
     }

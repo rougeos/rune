@@ -6,7 +6,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use rune_font::F2Dot14;
+use rune_font::{F2Dot14, FontRef, GlyphId};
 use crate::fonts::blob::FontBlob;
 use crate::fonts::collection::FamilyId;
 use crate::fonts::locale::Synthesis;
@@ -127,6 +127,23 @@ impl ShapedCluster {
     pub const fn is_space_or_nbsp(self) -> bool {
         self.whitespace().is_space_or_nbsp()
     }
+
+    /// This soft hyphen's cluster with its hyphen drawn, as one inline glyph.
+    pub(super) const fn with_hyphen(mut self, hyphen: SoftHyphen) -> Self {
+        self.advance = hyphen.advance;
+        self.glyph_data = hyphen.glyph;
+        self.flags = (self.flags & ((1 << CF_GLYPH_LEN_SHIFT) - 1)) | CF_INLINE_GLYPH | (1 << CF_GLYPH_LEN_SHIFT);
+        self
+    }
+}
+
+/// What a soft hyphen (`U+00AD`) draws when a line ends at it: the hyphen of its run's face.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SoftHyphen {
+    /// The mark's own cluster, which has no width and draws nothing anywhere else.
+    pub cluster: u32,
+    pub glyph: u32,
+    pub advance: f32,
 }
 
 /// Resolved face entry stored once per distinct font instance in [`ShapedParagraph::faces`].
@@ -233,7 +250,7 @@ fn vec_heap_bytes<T>(v: &Vec<T>) -> usize {
 /// Allocated lazily behind `Option<Box<ShapedRare>>` only when at least one table is non-empty so
 /// plain single-script ASCII labels pay a single nullable pointer (`8 B` on 64-bit) instead of
 /// six inline `Vec` headers (`144 B`).
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct ShapedRare {
     /// Empty when every cluster in every run shares its run's `style_index`; otherwise dense `style_index` 1:1 with `clusters`.
     pub cluster_style_indices: Vec<u32>,
@@ -247,10 +264,15 @@ pub struct ShapedRare {
     pub large_run_coords: Vec<(u32, u32, u32)>,
     /// Explicit logical item order interleaving runs and inline boxes (elided when `inline_boxes` is empty).
     pub logical_items: Vec<LogicalItem>,
+    /// The soft hyphens a line may end at, in cluster order.
+    pub soft_hyphens: Vec<SoftHyphen>,
+    /// Set on the copy a layout keeps when some of its lines end in a drawn hyphen: the paragraph
+    /// as it was shaped, which the next line breaking starts from.
+    pub unhyphenated: Option<Arc<ShapedParagraph>>,
 }
 
 impl ShapedRare {
-    /// Returns `true` when all six side tables are empty.
+    /// Returns `true` when all side tables are empty.
     #[inline]
     pub fn is_empty(&self) -> bool {
         self.cluster_style_indices.is_empty()
@@ -259,9 +281,11 @@ impl ShapedRare {
             && self.large_cluster_glyph_lens.is_empty()
             && self.large_run_coords.is_empty()
             && self.logical_items.is_empty()
+            && self.soft_hyphens.is_empty()
+            && self.unhyphenated.is_none()
     }
 
-    /// Clears all six side tables while preserving their backing `Vec` capacities.
+    /// Clears all side tables while preserving their backing `Vec` capacities.
     pub fn clear(&mut self) {
         self.cluster_style_indices.clear();
         self.ligature_advances.clear();
@@ -269,6 +293,8 @@ impl ShapedRare {
         self.large_cluster_glyph_lens.clear();
         self.large_run_coords.clear();
         self.logical_items.clear();
+        self.soft_hyphens.clear();
+        self.unhyphenated = None;
     }
 
     /// Boxes `self` only when at least one side table is non-empty.
@@ -277,7 +303,8 @@ impl ShapedRare {
         if self.is_empty() { None } else { Some(Box::new(self)) }
     }
 
-    /// Exact Rust heap bytes owned by this boxed `ShapedRare` (struct plus all six `Vec` capacities).
+    /// Exact Rust heap bytes owned by this boxed `ShapedRare` (struct plus all `Vec` capacities, and
+    /// the paragraph a hyphenated copy keeps).
     #[inline]
     pub fn heap_bytes(&self) -> usize {
         std::mem::size_of::<Self>()
@@ -287,6 +314,8 @@ impl ShapedRare {
             + vec_heap_bytes(&self.large_cluster_glyph_lens)
             + vec_heap_bytes(&self.large_run_coords)
             + vec_heap_bytes(&self.logical_items)
+            + vec_heap_bytes(&self.soft_hyphens)
+            + self.unhyphenated.as_deref().map_or(0, ShapedParagraph::heap_bytes)
     }
 }
 
@@ -297,7 +326,7 @@ impl ShapedRare {
 /// struct from `488 B` to `352 B` on 64-bit (`-136 B`, `-27.9%`) and from `248 B` to `180 B` on
 /// 32-bit / `wasm32`. `normalized_coords` stays inline so variable-font labels do not allocate a
 /// `ShapedRare` box.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ShapedParagraph {
     pub text_len: u32,
     pub base_level: BidiLevel,
@@ -396,6 +425,31 @@ impl ShapedParagraph {
     #[inline] pub fn large_run_coords(&self) -> &[(u32, u32, u32)] { self.rare.as_deref().map_or(&[], |r| r.large_run_coords.as_slice()) }
     #[inline] pub fn l1_resettable_clusters(&self) -> &[u32] { self.l1_resettable_clusters.as_slice() }
     #[inline] pub fn logical_items(&self) -> &[LogicalItem] { self.rare.as_deref().map_or(&[], |r| r.logical_items.as_slice()) }
+
+    #[inline] pub fn soft_hyphens(&self) -> &[SoftHyphen] { self.rare.as_deref().map_or(&[], |r| r.soft_hyphens.as_slice()) }
+
+    /// The paragraph as it was shaped: this one, or the one a copy with drawn hyphens was made from.
+    #[inline]
+    pub fn unhyphenated(&self) -> Option<&Arc<Self>> {
+        self.rare.as_deref()?.unhyphenated.as_ref()
+    }
+
+    /// The hyphen a line draws when it ends right before cluster `next`, or `None` when the cluster
+    /// before it isn't a soft hyphen.
+    #[inline]
+    pub fn hyphen_before(&self, next: usize) -> Option<SoftHyphen> {
+        let marks = self.soft_hyphens();
+        if marks.is_empty() { return None; }
+        let cluster = next.checked_sub(1)? as u32;
+        marks.binary_search_by_key(&cluster, |m| m.cluster).ok().map(|i| marks[i])
+    }
+
+    /// The soft hyphen at UTF-8 byte `byte` of the text.
+    #[inline]
+    pub fn soft_hyphen_at_byte(&self, byte: usize) -> Option<SoftHyphen> {
+        let marks = self.soft_hyphens();
+        marks.binary_search_by_key(&byte, |m| self.clusters[m.cluster as usize].byte_start as usize).ok().map(|i| marks[i])
+    }
 
     /// Logical item count (`runs.len()` when `inline_boxes` is empty and `logical_items` is elided).
     #[inline]
@@ -802,6 +856,49 @@ impl ShapedParagraphBuilder {
         }
     }
 
+    /// The soft hyphens (`U+00AD`) of `text` a line may end at, each with the hyphen its run's face
+    /// has: `U+2010`, else `-`. A face with neither has no entry, and a line ends there as it is.
+    fn soft_hyphens(&self, text: &str) -> Vec<SoftHyphen> {
+        let mut out = Vec::new();
+        if !text.contains('\u{AD}') { return out; }
+        for run in &self.runs {
+            if !text[run.byte_range()].contains('\u{AD}') { continue; }
+            let Some((glyph, advance)) = self.hyphen_of(run) else { continue };
+            for ci in run.cluster_range() {
+                let c = self.clusters[ci];
+                // A mark inside a ligature has no cluster of its own, and no line ends there.
+                if text.get(c.byte_range()) == Some("\u{AD}")
+                    && c.advance == 0.0
+                    && !c.is_ligature_cont()
+                    && self.clusters.get(ci + 1).is_none_or(|n| !n.is_ligature_cont())
+                {
+                    out.push(SoftHyphen { cluster: ci as u32, glyph, advance });
+                }
+            }
+        }
+        out
+    }
+
+    /// The hyphen of `run`'s face and its width at the run's size and variations.
+    fn hyphen_of(&self, run: &ShapedRun) -> Option<(u32, f32)> {
+        let face = self.faces.get(run.face_id as usize)?;
+        let font = FontRef::from_index(face.blob.data(), face.index).ok()?;
+        let cmap = font.cmap().ok()?;
+        let glyph = ['\u{2010}', '-'].into_iter().find_map(|c| cmap.map(c).filter(|&g| g != GlyphId::NOTDEF))?;
+        let (start, len) = if run.coords_start < u16::MAX {
+            (usize::from(run.coords_start), usize::from(run.coords_len))
+        } else {
+            let run_idx = self.runs.iter().position(|r| r.cluster_start == run.cluster_start)? as u32;
+            self.large_run_coords.iter().find(|c| c.0 == run_idx).map_or((0, 0), |c| (c.1 as usize, c.2 as usize))
+        };
+        let coords: Vec<F2Dot14> = self.normalized_coords.get(start..start + len)?.iter().map(|&c| F2Dot14::from_raw(c)).collect();
+        // In font units and scaled as the shaper's advances are.
+        let units = font.advance_width(glyph, None, &coords)?;
+        let upem = f32::from(font.head().ok()?.units_per_em).max(1.0);
+        let advance = units * (run.font_size / upem);
+        (advance.is_finite() && advance > 0.0).then_some((u32::from(glyph.0), advance))
+    }
+
     /// Finalizes the builder, interleaving `inline_boxes` into `logical_items` in byte order.
     pub fn finish(self, inline_boxes: &[InlineBox]) -> Arc<ShapedParagraph> {
         let text_len = self.text_len as usize;
@@ -839,7 +936,7 @@ impl ShapedParagraphBuilder {
             || (inline_boxes.iter().all(|b| snap_box_index(b.index) == b.index)
                 && inline_boxes.windows(2).all(|w| w[0].index <= w[1].index))
         {
-            self.finish_ordered_into(inline_boxes, None, Vec::new(), Vec::new())
+            self.finish_ordered_into(inline_boxes, None, Vec::new(), Vec::new(), Vec::new())
         } else {
             let mut v: Vec<InlineBox> = inline_boxes
                 .iter()
@@ -850,7 +947,7 @@ impl ShapedParagraphBuilder {
                 })
                 .collect();
             rune_core::sort::sort_by_u64_key_stable(&mut v, |b| b.index as u64);
-            self.finish_ordered_into(&v, None, Vec::new(), Vec::new())
+            self.finish_ordered_into(&v, None, Vec::new(), Vec::new(), Vec::new())
         }
     }
 
@@ -867,9 +964,10 @@ impl ShapedParagraphBuilder {
         logical_items: Vec<LogicalItem>,
     ) -> Arc<ShapedParagraph> {
         debug_assert_eq!(self.text_len as usize, text.len());
+        let soft_hyphens = self.soft_hyphens(text);
         if inline_boxes.is_empty() {
             return self.finish_ordered_into(
-                inline_boxes, recycled_arc, shaped_boxes, logical_items,
+                inline_boxes, recycled_arc, shaped_boxes, logical_items, soft_hyphens,
             );
         }
         let sorted = inline_boxes.windows(2).all(|w| w[0].index <= w[1].index);
@@ -879,7 +977,7 @@ impl ShapedParagraphBuilder {
             )
         {
             return self.finish_ordered_into(
-                inline_boxes, recycled_arc, shaped_boxes, logical_items,
+                inline_boxes, recycled_arc, shaped_boxes, logical_items, soft_hyphens,
             );
         }
         assert!(u32::try_from(inline_boxes.len()).is_ok(), "inline_boxes length exceeds u32::MAX");
@@ -905,7 +1003,7 @@ impl ShapedParagraphBuilder {
                 b
             })
             .collect();
-        self.finish_ordered_into(&boxes, recycled_arc, shaped_boxes, logical_items)
+        self.finish_ordered_into(&boxes, recycled_arc, shaped_boxes, logical_items, soft_hyphens)
     }
 
     #[inline(never)]
@@ -915,6 +1013,7 @@ impl ShapedParagraphBuilder {
         mut recycled_arc: Option<Arc<ShapedParagraph>>,
         mut shaped_boxes: Vec<ShapedInlineBox>,
         mut logical_items: Vec<LogicalItem>,
+        soft_hyphens: Vec<SoftHyphen>,
     ) -> Arc<ShapedParagraph> {
         let box_len = ordered_boxes.len();
         let is_fresh = recycled_arc.is_none();
@@ -977,6 +1076,8 @@ impl ShapedParagraphBuilder {
             large_cluster_glyph_lens: self.large_cluster_glyph_lens,
             large_run_coords: self.large_run_coords,
             logical_items,
+            soft_hyphens,
+            unhyphenated: None,
         };
         let rare = if rare_data.is_empty() {
             None

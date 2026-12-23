@@ -129,6 +129,8 @@ pub(crate) fn rebreak_incremental_from(
         || !new_shaped.inline_boxes.is_empty()
         || !old.shaped.isolate_events.is_empty()
         || !new_shaped.isolate_events.is_empty()
+        || !old.shaped.soft_hyphens().is_empty()
+        || !new_shaped.soft_hyphens().is_empty()
         || !old.shaped.para_base_levels.is_empty()
         || !new_shaped.para_base_levels.is_empty()
         || old.shaped.logical_item_count() != old.shaped.runs.len()

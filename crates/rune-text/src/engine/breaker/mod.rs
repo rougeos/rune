@@ -7,6 +7,7 @@
 pub mod align;
 pub mod glyph_masks;
 pub(crate) mod glyph_pool;
+mod soft_hyphen;
 pub(crate) mod splice;
 mod step;
 
@@ -241,6 +242,8 @@ pub struct BreakerScratch {
     raw_items: Vec<PendingItem>,
     sub_slices: Vec<(u32, u32, u32)>,
     inline_bytes: Vec<u32>,
+    /// The soft hyphens lines ended at in this pass, by cluster.
+    hyphens: Vec<u32>,
 }
 
 impl BreakerScratch {
@@ -251,6 +254,8 @@ impl BreakerScratch {
         self.sub_slices.shrink_to(0);
         self.inline_bytes.clear();
         self.inline_bytes.shrink_to(0);
+        self.hyphens.clear();
+        self.hyphens.shrink_to(0);
     }
 }
 
@@ -367,7 +372,9 @@ impl BrokenParagraph {
         self.layout_id.set(0);
         self.cache_shape_key.set(0);
         self.cache_key.set(0);
-        self.shaped = shaped;
+        // Another width's hyphens are no part of this one's text.
+        self.shaped = shaped.unhyphenated().cloned().unwrap_or(shaped);
+        scratch.hyphens.clear();
         self.lines.clear();
         self.items.clear();
         self.glyph_slices.clear();
@@ -393,6 +400,9 @@ impl BrokenParagraph {
             &mut self.large_line_item_lens, &mut self.width, &mut self.full_width,
             &mut self.height_f64, constraint_for,
         );
+        if !scratch.hyphens.is_empty() {
+            self.shaped = soft_hyphen::drawn(&self.shaped, &scratch.hyphens);
+        }
         self.height = self.height_f64 as f32;
         self.alignment = params.alignment;
         self.max_width = params.max_width;
@@ -477,6 +487,12 @@ impl<'a> LineSink<'a> {
             if ii == end_item { break; }
             ii += 1;
         }
+        // A line that ends at a soft hyphen draws a hyphen there. One cut in the middle of a word
+        // (`Emergency`) doesn't, as in CSS.
+        let hyphen = match (reason, scratch.raw_items.last()) {
+            (BreakReason::Regular, Some(&PendingItem::Text { cluster_end, .. })) => self.shaped.hyphen_before(cluster_end as usize),
+            _ => None,
+        };
         let has_text = lo_byte != u32::MAX;
         let is_last_commit = matches!(reason, BreakReason::None);
         let line_range = if !has_text {
@@ -533,6 +549,10 @@ impl<'a> LineSink<'a> {
             );
             adv
         };
+        let text_adv = |reuse_x: bool, run_cs: u32, run_ce: u32, run_adv: f32, cs: u32, ce: u32| {
+            let adv = text_adv(reuse_x, run_cs, run_ce, run_adv, cs, ce);
+            hyphen.filter(|h| (cs..ce).contains(&h.cluster)).map_or(adv, |h| adv + h.advance)
+        };
         let mut vis_x = 0.0_f32;
         for &it in &scratch.raw_items {
             match it {
@@ -583,6 +603,10 @@ impl<'a> LineSink<'a> {
                     }
                 }
             }
+        }
+        if let Some(h) = hyphen {
+            cur.x += h.advance;
+            scratch.hyphens.push(h.cluster);
         }
         if !self.shaped.runs.is_empty() && self.overlay_cursor < self.shaped.inline_boxes.len() {
             let text_items_end = self.items.len();

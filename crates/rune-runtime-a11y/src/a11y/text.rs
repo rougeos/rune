@@ -49,10 +49,16 @@ use lang::for_each_run;
     spec.labelled_images().next().is_some()
 }
 
+/// `s` as a reader says it: a soft hyphen (`U+00AD`) is where a line may end, not a part of the
+/// word, which is heard whole.
+#[doc(hidden)] pub fn without_soft_hyphens(s: Cow<'_, str>) -> Cow<'_, str> {
+    if s.contains('\u{AD}') { Cow::Owned(s.replace('\u{AD}', "")) } else { s }
+}
+
 /// Authored text of `spec` as a reader says it: labelled replaced inline images
 /// (`InlineImage::label`) by their labels, without its `El::uncopied` bytes (Markdown's
-/// code padding and bidi isolates), and with `El::a11y_replace` / `El::a11y_exclude` applied.
-/// A borrow when it has none.
+/// code padding and bidi isolates), with `El::a11y_replace` / `El::a11y_exclude` applied, and
+/// without soft hyphens unless it is a field's. A borrow when it has none.
 #[doc(hidden)] pub fn spoken_text(spec: &TextSpec) -> Cow<'_, str> {
     spoken_text_with(spec, None)
 }
@@ -64,7 +70,8 @@ use lang::for_each_run;
         && spec.cold.a11y_replacements.is_empty()
         && spec.cold.source_a11y_replacements.is_empty()
     {
-        return Cow::Borrowed(spec.source_text_for(input));
+        let text = Cow::Borrowed(spec.source_text_for(input));
+        return if input.is_none() { without_soft_hyphens(text) } else { text };
     }
     spoken_slice_with(spec, input, 0, spec.display_str(input).len() as u32)
 }
@@ -79,7 +86,8 @@ use lang::for_each_run;
     let content = spec.display_str(input);
     let end = end.min(content.len() as u32);
     let start = start.min(end);
-    spec.extract_slice_for(content, start, end, Extract::SPOKEN).unwrap_or_default()
+    let text = spec.extract_slice_for(content, start, end, Extract::SPOKEN).unwrap_or_default();
+    if input.is_none() { without_soft_hyphens(text) } else { text }
 }
 
 /// Text longer than this gets no per-character runs (a reader still gets its whole value). A field

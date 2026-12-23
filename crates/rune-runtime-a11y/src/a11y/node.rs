@@ -36,7 +36,7 @@ use crate::{AutoComplete, Current, HasPopup, Orientation};
     n.label.as_deref().filter(|l| !l.trim().is_empty()).map(Cow::Borrowed).or_else(|| {
         let key = n.a11y.more.as_deref()?.labelled_by.as_deref()?;
         lookup(key).filter(|w| !w.trim().is_empty()).map(Cow::Owned)
-    })
+    }).map(text::without_soft_hyphens)
 }
 
 /// WAI-ARIA AccName 1.2 accessible-name cascade shared by AccessKit and the web DOM mirror:

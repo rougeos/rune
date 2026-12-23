@@ -177,6 +177,7 @@ pub(crate) fn try_shape_incremental(
         || !old.para_base_levels.is_empty()
         || !old.isolate_events.is_empty()
         || !old.inline_boxes.is_empty()
+        || !old.soft_hyphens().is_empty()
         || old.logical_item_count() != old.runs.len()
     {
         return None;

@@ -105,6 +105,8 @@ fn expected_shaped_heap_bytes(s: &ShapedParagraph) -> usize {
             + vec_heap_bytes(&r.large_cluster_glyph_lens)
             + vec_heap_bytes(&r.large_run_coords)
             + vec_heap_bytes(&r.logical_items)
+            + vec_heap_bytes(&r.soft_hyphens)
+            + r.unhyphenated.as_deref().map_or(0, expected_shaped_heap_bytes)
     });
     size_of::<ShapedParagraph>()
         + vec_heap_bytes(&s.runs)

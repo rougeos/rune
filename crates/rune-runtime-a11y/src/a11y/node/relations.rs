@@ -236,7 +236,7 @@ fn is_anchored_popup_modal(view: SemanticView<'_>, i: usize) -> bool {
 #[doc(hidden)] pub fn words(view: SemanticView<'_>, j: usize) -> String {
     if view.node_is_secure(j) { return String::new(); }
     let n = view.node(j);
-    n.label.as_deref().filter(|l| !l.trim().is_empty()).map(str::to_owned)
+    n.label.as_deref().filter(|l| !l.trim().is_empty()).map(|l| text::without_soft_hyphens(l.into()).into_owned())
         .or_else(|| n.text_spec().filter(|_| n.input.is_none()).map(|t| text::spoken_text(t).trim().to_owned()))
         .unwrap_or_else(|| content_name(view, j))
 }
@@ -246,14 +246,14 @@ fn is_anchored_popup_modal(view: SemanticView<'_>, i: usize) -> bool {
 #[doc(hidden)] pub fn help_name<'a>(view: SemanticView<'a>, i: usize) -> Option<Cow<'a, str>> {
     let n = view.node(i);
     if n.help_cut { return None; }
-    let w_help = crate::el::help_words(n.help.as_deref()?);
+    let w_help = text::without_soft_hyphens(crate::el::help_words(n.help.as_deref()?));
     (!w_help.trim().is_empty()).then_some(w_help)
 }
 
 /// Tooltip words that describe node `i`, omitted when blank, truncation-only while not
 /// cut, or starting with the element's accessible `name`.
 #[doc(hidden)] pub fn help_description<'a>(view: SemanticView<'a>, i: usize, name: Option<&str>) -> Option<Cow<'a, str>> {
-    let w_help = crate::el::help_words(view.node_help_text(i)?);
+    let w_help = text::without_soft_hyphens(crate::el::help_words(view.node_help_text(i)?));
     let trimmed = w_help.trim();
     if trimmed.is_empty() || name.is_some_and(|name| trimmed.starts_with(name.trim())) { return None; }
     Some(w_help)
@@ -268,7 +268,7 @@ fn is_anchored_popup_modal(view: SemanticView<'_>, i: usize) -> bool {
             return false;
         }
         if let Some(l) = n.label.as_deref().filter(|l| !l.trim().is_empty()) {
-            push_words(out, l);
+            push_words(out, &text::without_soft_hyphens(l.into()));
             return false;
         }
         if let Some(t) = n.text_spec().filter(|_| n.input.is_none()) {

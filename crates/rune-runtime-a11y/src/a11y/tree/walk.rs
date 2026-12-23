@@ -147,7 +147,7 @@ fn repeats_control(
         None => {
             n.label
                 .as_deref()
-                .is_none_or(|l| l.trim().is_empty() || name.contains(l.trim()))
+                .is_none_or(|l| l.trim().is_empty() || name.contains(text::without_soft_hyphens(l.into()).trim()))
                 && n.vis.grid.is_none()
         }
     }
