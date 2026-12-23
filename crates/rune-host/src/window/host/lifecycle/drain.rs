@@ -150,6 +150,8 @@ impl Host {
             if let Some(position) = requests.position { self.set_position(event_loop, position); }
             if let Some(position) = requests.logical_position { self.set_logical_position(event_loop, position); }
             if let Some(place) = requests.place { self.place(event_loop, place); }
+            // Before a show, an open or a release, so that the window comes on screen with its parent.
+            if let Some(transient) = requests.transient { self.set_transient(transient); }
             if let Some(request) = requests.window {
                 self.native_handle.record_host_visibility_applied(&request);
                 self.window_request(event_loop, request);

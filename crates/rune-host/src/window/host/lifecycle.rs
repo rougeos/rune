@@ -284,6 +284,24 @@ impl Host {
         }
     }
 
+    /// `AppHandle::set_transient_for`: kept for the next window made, and given on Wayland to the
+    /// one that is there.
+    #[doc(hidden)] pub fn set_transient(&mut self, next: crate::window::spec::TransientSpec) {
+        let before = std::mem::replace(&mut self.transient, next);
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        if self.wayland && let Some(w) = &mut self.win {
+            let outcome = crate::platform::wayland::transient::change(
+                &w.window,
+                &mut w.native.wayland_transient,
+                self.native_handle.transient_outcome(),
+                &before,
+                &self.transient,
+            );
+            self.native_handle.set_transient_outcome(outcome);
+        }
+        drop(before);
+    }
+
     #[doc(hidden)] pub fn set_aspect_ratio(&mut self, ratio: Option<(f32, f32)>) {
         let ratio = crate::window::spec::sanitize_aspect_ratio(ratio);
         self.aspect_ratio = ratio;
