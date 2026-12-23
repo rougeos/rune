@@ -249,6 +249,19 @@ impl El {
         /// [`TextEdit::outdent_list`], or intercept `Tab` earlier via [`El::on_key_preview`] or
         /// [`El::on_input_key`].
         [input(i)] indent_with_tab(on: bool) => i.indent_with_tab = on;
+        /// Whether unmodified `Tab` types a tab character in this multi-line field, plain or rich,
+        /// as a document editor's does, instead of moving focus. Off by default (`false`).
+        ///
+        /// The tab is typed as any character is: over the selection, at every caret, undone with
+        /// the typing around it. Where [`El::indent_with_tab`] gives `Tab` a meaning (a rich list
+        /// item or code block), that comes first.
+        ///
+        /// `Ctrl+Tab` and `Ctrl+Shift+Tab` then move focus as `Tab` and `Shift+Tab` do elsewhere,
+        /// so the field is no keyboard trap (WCAG 2.1.2 asks that people are told of it), and
+        /// `Shift+Tab` still moves focus backward. In a read-only or disabled field `Tab` moves
+        /// focus as usual; single-line and secure fields ignore this setting. The window's keymap
+        /// and [`El::on_key_preview`] still come before all of it.
+        [input(i)] tab_inserts(on: bool) => i.tab_inserts = on;
         /// Scroll enclosing scroll viewports to bring this text field's caret into view when it gains
         /// focus (via Tab, F6, [`Tx::focus`](crate::Tx::focus), `TextEdit::focused`, modal focus, a
         /// click on a clipped line, or assistive technology), matching Chrome's focus scroll for
