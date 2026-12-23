@@ -172,7 +172,18 @@ pub(crate) enum Message {
 static APP_CONTEXT: OnceLock<Arc<RwLock<AppContext>>> = OnceLock::new();
 static MESSAGES: OnceLock<WakeSender<Message>> = OnceLock::new();
 
+static APP_NAME: OnceLock<String> = OnceLock::new();
+
+/// The name assistive clients read for this application, in place of its program file's: for one
+/// whose program is a runtime shared with others. Call before the first window; the first call wins.
+pub fn set_app_name(name: impl Into<String>) {
+    APP_NAME.get_or_init(|| name.into());
+}
+
 fn app_name() -> Option<String> {
+    if let Some(name) = APP_NAME.get() {
+        return Some(name.clone());
+    }
     std::env::current_exe().ok().and_then(|path| {
         path.file_name()
             .map(|name| name.to_string_lossy().into_owned())

@@ -32,3 +32,4 @@ mod shortcut_tests;
 mod table_tests;
 
 pub use adapter::{Adapter, PendingMessages};
+pub use context::set_app_name;
