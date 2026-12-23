@@ -274,6 +274,8 @@ impl RuntimeCore {
         let mut landed = false;
         // Nodes this commit slid from where they were drawn, or under an ancestor that slid.
         let mut slid = apply_scratch::take_cleared(&mut scratch.slid);
+        // Where nodes that took a new size at once start now, less where they were drawn.
+        let mut jumped = Vec::new();
         // How far the top of each node's contents moved down in its growth row (drawn less new).
         let mut top_moved = apply_scratch::take_cleared(&mut scratch.top_moved);
         let has_virtuals = !self.commit.virtuals.is_empty();
@@ -604,6 +606,7 @@ impl RuntimeCore {
                         parent_dh[i] = scene_rect.h - prev.h;
                     }
                     if tracing && !first && (out_of_sight || nodes[i].instant_changes()) { self.note_landed_frame(id, scene_rect, frame_anim); }
+                    if any_gone && nodes[i].above.is_none() { exits::note_jump(&self.scene, &mut jumped, (i, id), scene_rect, &frame_anim, self.reduced_motion, row_like); }
                     // A growth row lays out new changes instantly. That isn't a request to
                     // stop an earlier reflow still heading to the same edges.
                     let reflowing = self.scene.store().is_reflowing(id, prop::FRAME);
@@ -735,6 +738,7 @@ impl RuntimeCore {
                 any_gone,
                 drew_nothing,
                 exit_parents,
+                jumped,
                 time_scaled,
                 time_scales,
                 skip_spans,

@@ -34,6 +34,7 @@ mod cold;
     #[doc(hidden)] pub any_gone: bool,
     #[doc(hidden)] pub drew_nothing: Vec<bool>,
     #[doc(hidden)] pub exit_parents: HashSet<NodeId>,
+    #[doc(hidden)] pub jumped: Vec<(usize, rune_motion::Vec2)>,
     #[doc(hidden)] pub time_scaled: bool,
     #[doc(hidden)] pub time_scales: Vec<f32>,
     #[doc(hidden)] pub skip_spans: Vec<memo_reuse::CleanApplySpan>,
@@ -67,7 +68,7 @@ impl RuntimeCore {
             carried_non_reused, retained_rebuilt, retained_region_reads, eager_scroll_culls,
             #[cfg(debug_assertions)] retained_snapshots,
             rebound_press, mut scratch, mut next_summary, first, instant, tracing,
-            prev_summary_valid, any_gone, mut drew_nothing, mut exit_parents, time_scaled,
+            prev_summary_valid, any_gone, mut drew_nothing, mut exit_parents, jumped, time_scaled,
             mut time_scales, mut skip_spans, landed, flying_idx, in_place,
         } = fin;
 
@@ -208,7 +209,7 @@ impl RuntimeCore {
                 cold::RetireCtx {
                     nodes: &mut nodes, old_nodes, next_origins: &mut next_origins,
                     next_overrides: &next_overrides, taffy: &taffy, flying_idx: &flying_idx,
-                    scratch: &mut scratch, drew_nothing: &drew_nothing, exit_parents: &exit_parents,
+                    scratch: &mut scratch, drew_nothing: &drew_nothing, exit_parents: &exit_parents, jumped: &jumped,
                     old_present_len, present_len, has_sticky_next: next_summary.flags.has_sticky(),
                     instant, tracing,
                 },

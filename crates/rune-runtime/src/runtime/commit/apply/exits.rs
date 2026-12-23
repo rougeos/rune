@@ -10,9 +10,11 @@ use crate::runtime::commit::measure::scratch::{
 use crate::runtime::rest::shrink_clear;
 
 #[doc(hidden)] pub mod handoff;
+#[doc(hidden)] pub mod hold;
 #[doc(hidden)] pub mod retire;
 
 #[doc(hidden)] pub use handoff::{cancel_origin_springs, carry_live_bindings, sync_transition_motion};
+#[doc(hidden)] pub use hold::note_jump;
 #[doc(hidden)] pub use retire::retire_removed_nodes;
 
 #[derive(Clone, Copy)]

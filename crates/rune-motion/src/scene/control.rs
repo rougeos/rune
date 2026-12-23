@@ -12,7 +12,7 @@ impl Scene {
     }
 
     /// `prop` is moving and its target is `value`, so a landing under `keep_flights` leaves it.
-    pub(super) fn in_flight_to<T: Animatable>(&self, id: NodeId, prop: Prop<T>, value: T) -> bool {
+    pub fn in_flight_to<T: Animatable>(&self, id: NodeId, prop: Prop<T>, value: T) -> bool {
         if !self.keep || !self.store.is_animating(id, prop) {
             return false;
         }

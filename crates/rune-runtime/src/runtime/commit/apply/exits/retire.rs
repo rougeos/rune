@@ -315,6 +315,7 @@ fn lay_out_retiring_text_cold(text: &mut TextSystem, old: &mut Node, tables: &ty
     instant: bool,
     drew_nothing: &[bool],
     exit_parents: &HashSet<NodeId>,
+    jumped: &[(usize, rune_motion::Vec2)],
     scratch: &mut apply_scratch::ApplyScratch,
     retreating_shadows: &mut HashMap<NodeId, Vec<crate::runtime::motion::tracks::RetreatingShadow>>,
     hover_within: &[String],
@@ -450,11 +451,14 @@ fn lay_out_retiring_text_cold(text: &mut TextSystem, old: &mut Node, tables: &ty
         {
             strip_retired_rare_cold(rare);
         }
-        let old_box = if old.geom_flags.is_exiting() {
+        let mut old_box = if old.geom_flags.is_exiting() {
             exiting_boxes.get(&old.id).copied().unwrap_or(rune_layout::BoxLayout::ZERO)
         } else {
             retiring_boxes.remove(&old.id).unwrap_or(rune_layout::BoxLayout::ZERO)
         };
+        if !jumped.is_empty() && parent_remained_present && collapse.is_none() && old.above.is_none() && !flying.contains(old.id) {
+            hold::hold_in_place_cold(scene, nodes, jumped, &old, &mut old_box);
+        }
         if old.cold.get().and_then(|c| c.rare.get()).is_some_and(|r| r.input.is_some())
             || old.text().is_some_and(|t| t.redacted && t.cold.secure_revealed)
         {

@@ -98,6 +98,28 @@ impl Scene {
         }
     }
 
+    /// Moves `id`'s place in its parent by `by` and leaves its motion as it is: the frame, an
+    /// animation of it and the end of a screen path shift together. A leaving node whose parent
+    /// jumped the other way stays where it was drawn, whatever it was doing.
+    pub fn shift_frame(&mut self, id: NodeId, by: Vec2) {
+        if (by.x == 0.0 && by.y == 0.0) || !by.x.is_finite() || !by.y.is_finite() {
+            return;
+        }
+        let Some(i) = self.active_or_promote(id) else { return };
+        let frame_track = self.sync_node_track(i, prop::FRAME);
+        self.nodes[i].frame.x += by.x;
+        self.nodes[i].frame.y += by.y;
+        self.bump_frame_land_gen();
+        if let Some(path) = self.node_path_mut(i) {
+            path.end_local.x += by.x;
+            path.end_local.y += by.y;
+        }
+        if let Some(t) = frame_track {
+            self.store.translate(t.index_usize(), &[by.x, by.y, by.x, by.y]);
+        }
+        self.mark_dirty(i);
+    }
+
     /// Node `i`'s height target changed by `dh`. Its children that ride a vertical edge are
     /// drawn `(drawn height − target height) * ride_vertical` below the top origin, so the change
     /// would move them; their local y (target, value and anything scheduled) moves by

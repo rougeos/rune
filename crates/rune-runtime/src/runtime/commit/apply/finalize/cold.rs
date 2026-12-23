@@ -24,6 +24,7 @@ pub(super) struct RetireCtx<'a> {
     pub(super) taffy: &'a LayoutEngine, pub(super) flying_idx: &'a flying::FlyingIndex,
     pub(super) scratch: &'a mut apply_scratch::ApplyScratch,
     pub(super) drew_nothing: &'a [bool], pub(super) exit_parents: &'a HashSet<NodeId>,
+    pub(super) jumped: &'a [(usize, rune_motion::Vec2)],
     pub(super) old_present_len: usize, pub(super) present_len: usize,
     pub(super) has_sticky_next: bool, pub(super) instant: bool, pub(super) tracing: bool,
 }
@@ -106,7 +107,7 @@ impl RuntimeCore {
             &mut self.scene, ctx.taffy, &self.commit.virtuals, ctx.flying_idx, &mut self.text,
             self.env.scale, self.reduced_motion, has_sticky, ctx.nodes, &mut ctx.old_nodes,
             ctx.old_present_len, ctx.present_len, tx, ctx.instant, ctx.drew_nothing,
-            ctx.exit_parents, ctx.scratch, &mut self.motion.retreating_shadows,
+            ctx.exit_parents, ctx.jumped, ctx.scratch, &mut self.motion.retreating_shadows,
             &self.pointer.hover_within, &self.pointer.hover_delays,
             self.pointer.link_hover.as_deref().map(|h| h.node_id),
             self.pointer.text_hover.active_node_id(), &mut pruned,
