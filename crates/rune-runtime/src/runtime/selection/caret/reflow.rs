@@ -1,6 +1,7 @@
 //! Preserves a visible focused `text_input` caret across width-changing reflows (window resize,
-//! sidebar/splitter resize, `El::live_width`, and `El::scroll_anchor` viewports) without
-//! hijacking scroll when the user manually scrolled the caret offscreen.
+//! sidebar/splitter resize, `El::live_width`, and `El::scroll_anchor` viewports) and in viewports
+//! that get shorter (a notice appearing under a text) without hijacking scroll when the user
+//! manually scrolled the caret offscreen.
 
 use super::CaretFollowCheck;
 use crate::runtime::{
@@ -10,6 +11,7 @@ use crate::runtime::{
 };
 
 const WIDTH_EPS: f32 = 1e-3;
+const HEIGHT_EPS: f32 = 1e-3;
 const OFFSET_EPS: f64 = 1e-6;
 const VISIBLE_MIN_OVERLAP: f64 = 0.5;
 
@@ -17,6 +19,7 @@ const VISIBLE_MIN_OVERLAP: f64 = 0.5;
 struct PreReflowViewport {
     id: NodeId,
     old_content_w: f32,
+    old_h: f32,
     old_scroll_y: f64,
     was_pinned: bool,
     /// Caret top minus this viewport's visible top, computed in `f64` to avoid `f32`
@@ -131,6 +134,7 @@ impl RuntimeCore {
             viewports.push(PreReflowViewport {
                 id: vn.id,
                 old_content_w: self.node_content_width(v),
+                old_h: self.node_h(vn),
                 old_scroll_y: st.offset,
                 was_pinned: st.pinned(),
                 anchor_dy_f64: caret[1] - vy0,
@@ -181,8 +185,9 @@ impl RuntimeCore {
         }
     }
 
-    /// Restores enclosing scroll viewports after a width-changing reflow so a focused caret that
-    /// was visible before layout stays visible after layout settles.
+    /// Restores enclosing scroll viewports after a width-changing reflow, or a layout that made one
+    /// of them shorter, so a focused caret that was visible before layout stays visible after
+    /// layout settles.
     #[doc(hidden)] pub fn restore_reflow_caret(&mut self, app: &mut dyn AppDriver, tx: Option<&Tx>) {
         let Some(snap) = self.edit.reflow_caret.take() else { return };
         if self.edit.caret_follow { return; }
@@ -231,7 +236,10 @@ impl RuntimeCore {
                     (self.node_content_width(v) - vp.old_content_w).abs() > WIDTH_EPS
                 })
             });
-        if !any_w_changed { return; }
+        let any_shorter = snap.viewports.iter().any(|vp| {
+            self.tree.node_index.get(&vp.id).is_some_and(|&v| self.got_shorter(v, vp))
+        });
+        if !any_w_changed && !any_shorter { return; }
 
         self.step_scroll(0.0);
 
@@ -243,7 +251,7 @@ impl RuntimeCore {
             let Some(&v) = self.tree.node_index.get(&vp.id) else { continue };
             if !self.tree.node(v).scroll_axes.y() { continue; }
             let vp_w_changed = (self.node_content_width(v) - vp.old_content_w).abs() > WIDTH_EPS;
-            if !field_w_changed && !vp_w_changed { continue; }
+            if !field_w_changed && !vp_w_changed && !self.got_shorter(v, vp) { continue; }
             let vp_path = self.tree.node(v).path.clone();
             if snap.blocked_reveals.contains(&vp.id)
                 || self.viewport_has_blocking_request(vp.id, &vp_path)
@@ -371,6 +379,13 @@ impl RuntimeCore {
             self.materialize_eager_scroll_culls();
             self.invalidate_pose_for_programmatic_scroll();
         }
+    }
+
+    /// Whether viewport `v` is less tall than when `vp` was captured. One that got taller hides
+    /// nothing.
+    #[inline]
+    fn got_shorter(&self, v: usize, vp: &PreReflowViewport) -> bool {
+        vp.old_h - self.node_h(self.tree.node(v)) > HEIGHT_EPS
     }
 
     #[inline]
