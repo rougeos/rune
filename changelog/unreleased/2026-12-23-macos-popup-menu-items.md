@@ -1,0 +1,1 @@
+- macOS: a native pop-up menu item can have the app's own icon (`PopupItem::icon`, and `PopupMenu::icon` for a submenu's), a destructive item is red until it is highlighted, and a menu can say how narrow it may be (`PopupMenu::min_width`) and how far below its element it drops down (`PopupMenu::gap`).

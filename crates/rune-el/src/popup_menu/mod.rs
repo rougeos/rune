@@ -169,15 +169,16 @@ impl Tx {
 impl Show {
     /// Over an element with a selected item, that item covers the element's top-left, as a
     /// pop-up button opens; without one, the menu drops down from the element's bottom-left.
-    /// Either way it is at least as wide as the element. At a point, the menu (or its selected
-    /// item) opens with its top-left corner there.
+    /// Either way it is at least as wide as the element, and as [`PopupMenu::min_width`] says; the
+    /// second is [`PopupMenu::gap`] lower. At a point, the menu (or its selected item) opens with
+    /// its top-left corner there.
     #[doc(hidden)] pub fn new(menu: PopupMenu, anchor: &PopupAnchor, rect: [f32; 4]) -> Self {
         let positioned = menu.positioned().map(str::to_owned);
         let [x, y, w, h] = rect;
         let (at, min_width) = match anchor {
-            PopupAnchor::Key(_) if positioned.is_some() => ((x, y), w),
-            PopupAnchor::Key(_) => ((x, y + h), w),
-            PopupAnchor::Point(..) => ((x, y), 0.0),
+            PopupAnchor::Key(_) if positioned.is_some() => ((x, y), w.max(menu.min_width)),
+            PopupAnchor::Key(_) => ((x, y + h + menu.gap.unwrap_or(0.0)), w.max(menu.min_width)),
+            PopupAnchor::Point(..) => ((x, y), menu.min_width),
         };
         let element = matches!(anchor, PopupAnchor::Key(_)).then_some(rect);
         Self { menu, at, positioned, min_width, element }

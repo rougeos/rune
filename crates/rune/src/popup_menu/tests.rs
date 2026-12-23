@@ -45,6 +45,20 @@ fn click(rt: &mut Runtime<State>, key: &str) {
 }
 
 #[test]
+fn a_menu_says_how_narrow_it_may_be_and_how_far_below_its_anchor() {
+    let show = |menu: PopupMenu, anchor: PopupAnchor| Show::new(menu, &anchor, [40.0, 30.0, 80.0, 20.0]);
+    let menu = || theme_menu("none").min_width(160.0).gap(2.0);
+    let below = show(menu(), "theme".into());
+    assert_eq!((below.at, below.min_width), ((40.0, 52.0), 160.0));
+    let wider = show(menu().min_width(60.0), "theme".into());
+    assert_eq!(wider.min_width, 80.0, "never narrower than its anchor");
+    let over = show(menu().selected("dark"), "theme".into());
+    assert_eq!(over.at, (40.0, 30.0), "a pop-up button's item covers it, with no gap");
+    let at_point = show(menu(), PopupAnchor::Point(5.0, 6.0));
+    assert_eq!((at_point.at, at_point.min_width), ((40.0, 30.0), 160.0));
+}
+
+#[test]
 fn a_press_handler_asks_for_a_menu_that_opens_over_its_anchor() {
     let mut rt = runtime();
     click(&mut rt, "theme");

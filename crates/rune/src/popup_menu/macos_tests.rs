@@ -29,7 +29,7 @@ fn sample_menu() -> PopupMenu {
 fn make_owned(spec: &PopupMenu) -> OwnedMenu {
     let mut ids = Vec::new();
     collect_ids(spec, &mut ids);
-    let target = Target::new(Picks { ids, picked: std::cell::RefCell::default() });
+    let target = Target::new(Picks { ids, picked: std::cell::RefCell::default(), destructive: std::cell::RefCell::default() });
     let mut positioned = None;
     let menu = build(spec, &target, &mut 0, spec.positioned(), &mut positioned);
     OwnedMenu { menu, positioned, target }
@@ -212,6 +212,42 @@ fn normal_and_unwinding_sessions_clear_targets_and_resolve_once_on_main(_mtm: cr
     }));
     assert!(res.is_err());
     assert!(all_items_cleared(&menu_ref), "targets must clear on unwind too");
+}
+
+#[test]
+fn a_destructive_item_is_red_until_it_is_highlighted() { crate::testing::on_main(); }
+
+fn a_destructive_item_is_red_until_it_is_highlighted_on_main(_mtm: crate::testing::MainThreadMarker) {
+    let icon = || crate::OwnedIcon::from_parts("bar", 16.0, "<path d=\"M2 8h12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/>");
+    let owned = make_owned(&PopupMenu::new()
+        .item(PopupItem::new("copy", "Copy").icon(icon(), 14.0))
+        .item(PopupItem::new("off", "Erase").destructive(true).enabled(false))
+        .item(PopupItem::new("delete", "Delete").destructive(true).icon(icon(), 14.0)));
+    let row = |i| owned.menu.item_at_index(i).unwrap();
+    let is_template = |i| {
+        // SAFETY: main-thread `NSMenuItem`; `-image` returns a nullable `NSImage *`.
+        let image: *mut rune_objc::app_kit::NSImage = unsafe { msg_send![&row(i), image] };
+        // SAFETY: null or a live image.
+        unsafe { Retained::retain_raw(image) }.expect("an image").is_template()
+    };
+    let highlight = |item: *mut AnyObject| {
+        // SAFETY: `NSMenuDelegate`'s method, on a live target with a live menu and item.
+        unsafe {
+            let (): () = msg_send![&owned.target, menu: owned.menu.as_ptr(), willHighlightItem: item];
+        }
+    };
+    let is_highlighted = || owned.target.ivars().destructive.borrow()[0].is_highlighted.get();
+
+    assert_eq!(owned.target.ivars().destructive.borrow().len(), 1, "a disabled one is drawn as the system draws it");
+    assert!(is_template(0));
+    assert!(!is_template(2), "red until highlighted");
+    highlight(row(2).as_objc_ptr());
+    assert!(is_highlighted() && is_template(2));
+    assert_eq!(row(2).title().to_string(), "Delete");
+    highlight(row(0).as_objc_ptr());
+    assert!(!is_highlighted() && !is_template(2));
+    highlight(ptr::null_mut());
+    assert!(!is_highlighted());
 }
 
 #[test]
