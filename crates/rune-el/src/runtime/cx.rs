@@ -330,6 +330,7 @@ impl CxCore {
         decoration_mode -> crate::DecorationMode => decoration_mode;
         tiled_edges -> Option<crate::TiledEdges> => tiled_edges;
         window_actions -> crate::WindowActions => actions;
+        is_being_resized -> bool => resizing;
     }
     cx_core_methods! { @pointer hover_none, touch_controls }
 

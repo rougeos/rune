@@ -406,6 +406,19 @@ impl<S> Cx<S> {
     /// ```
     #[inline(always)]
     pub fn tiled_edges(&self) -> Option<crate::TiledEdges> { self.core.tiled_edges() }
+    /// Whether the person is resizing this window: dragging an edge or a corner of it.
+    ///
+    /// A size the window takes meanwhile is the person's; any other was asked by the app, or given
+    /// by the window manager on its own. The view runs again when the drag starts and when it ends,
+    /// and at the end the window has the size it was left at.
+    ///
+    /// - **Linux Wayland**: the compositor's `xdg_toplevel` `RESIZING` state. A compositor may say
+    ///   it for a tiled window too: see [`Self::tiled_edges`].
+    /// - **macOS**: AppKit's live resize (`NSWindow.inLiveResize`).
+    /// - **X11, Windows, web, overlays and headless runs**: `false`, unless set in headless runs
+    ///   with [`Runtime::set_window_manager_state`].
+    #[inline(always)]
+    pub fn is_being_resized(&self) -> bool { self.core.is_being_resized() }
     /// Window actions the window manager allows for this window, with `None` for any action the
     /// platform or window manager did not report.
     ///

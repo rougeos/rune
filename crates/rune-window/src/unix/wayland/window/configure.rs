@@ -322,7 +322,8 @@ impl ConfirmedConfigure {
             self.has_capabilities,
             self.capabilities,
         );
-        WaylandWmState { server_decorations, tiled_edges, capabilities }
+        let resizing = self.states.contains(XdgWindowStates::RESIZING);
+        WaylandWmState { server_decorations, tiled_edges, capabilities, resizing }
     }
 }
 

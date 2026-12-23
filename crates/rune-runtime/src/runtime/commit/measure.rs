@@ -472,11 +472,12 @@ impl Measurement<'_> {
     }
 
     /// Combines [`Self::chrome_bits`] with the 17-bit [`crate::WindowManagerState`] encoding
-    /// in bits `8..=24` of word 5 so `memo` closures rebuild on decoration mode, tiled edges,
-    /// or window action changes without overlapping backdrop flags or growing the key.
+    /// in bits `8..=24` of word 5, and its `resizing` in bit `7`, so `memo` closures rebuild on
+    /// decoration mode, tiled edges, window action or resizing changes without overlapping backdrop
+    /// flags or growing the key.
     #[doc(hidden)] pub fn memo_chrome_bits(&self) -> [u32; 6] {
         let mut bits = self.chrome_bits();
-        bits[5] |= self.wm_state.bits() << 8;
+        bits[5] |= (self.wm_state.bits() << 8) | (u32::from(self.wm_state.resizing) << 7);
         bits
     }
 

@@ -135,6 +135,13 @@ impl Host {
         self.apply_window_color_scheme();
         #[cfg(target_os = "macos")]
         self.sync_macos_full_screen_if_changed();
+        // A drag of an edge that has ended resizes nothing more: the frame its end asks for says so.
+        #[cfg(target_os = "macos")]
+        if self.app.rt().window_manager_state().resizing
+            && let Some(l) = &self.win
+        {
+            let _ = chrome::sync_wm_state_core(self.app.rt_mut(), l);
+        }
         // A `DisplayTick` that already drew and settled the queued work leaves a stale
         // `RedrawRequested` in winit's queue. Skip it while resting with nothing changed so it
         // cannot bump a coasting display link back to `Active` for a duplicate frame.

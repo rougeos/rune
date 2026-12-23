@@ -237,6 +237,7 @@ fn monitor_eq_ord_hash_consistency_and_unix_backend_last_call_wins() {
         server_decorations: false,
         tiled_edges: Some(WaylandTiledEdges::from_array([true, false, true, false])),
         capabilities: Some(WaylandWmCapabilities::MAXIMIZE | WaylandWmCapabilities::MINIMIZE),
+        resizing: false,
     };
     assert_eq!(wm.to_tuple(), (false, Some([true, false, true, false]), Some(0b1010)));
 

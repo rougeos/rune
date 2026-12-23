@@ -1,0 +1,1 @@
+- **A view can read whether the person is resizing its window (`Cx::is_being_resized`).** From the `RESIZING` state on Wayland and the live resize on macOS, so that an app can tell a size the person chose from one it asked for.

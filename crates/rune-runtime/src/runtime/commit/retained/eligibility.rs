@@ -483,6 +483,7 @@ impl RuntimeCore {
             | (u32::from(self.pointer_locked()) << 2)
             | (u32::from(self.host.window_backdrop.to_u8()) << 3)
             | (u32::from(self.host.renderer_kind.to_u8()) << 6)
+            | (u32::from(self.host.wm_state.resizing) << 7)
             | (self.host.wm_state.bits() << 8)
             | (u32::from(self.host.window_backdrop_supported) << 25)
             | (u32::from(self.pointer_mode().to_u8()) << 26)
