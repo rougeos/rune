@@ -203,6 +203,7 @@ impl ActiveLoopBackend for WaylandActiveLoop {
             entered_outputs: Vec::new(),
             title: attrs.title,
             transparent: attrs.transparent,
+            host_opaque_region: false,
             decorate: attrs.decorations,
             resizable: attrs.resizable,
             enabled_buttons: attrs.enabled_buttons,

@@ -741,6 +741,21 @@ impl WaylandWindow {
         }
     }
 
+    pub(crate) fn wayland_set_host_owns_opaque_region(&self, owns: bool) -> bool {
+        let mut st = self.state.lock().unwrap();
+        if owns && !st.transparent {
+            return false;
+        }
+        if st.host_opaque_region != owns {
+            st.host_opaque_region = owns;
+            if !owns {
+                st.reload_opaque_region();
+                st.conn.flush().ok();
+            }
+        }
+        true
+    }
+
     pub(crate) fn wayland_has_client_side_frame(&self) -> bool {
         false
     }

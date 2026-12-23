@@ -145,6 +145,12 @@ pub trait WindowExtWayland {
     /// Sets the floating bottom corner radius in logical points for opaque-region updates.
     fn set_content_corner_radius(&self, radius: f32);
 
+    /// Lets the host own this window's `wl_surface` opaque region: while set, the window never
+    /// sets or clears it (at configures, resizes, corner-radius changes), and the host sets it on
+    /// the surface. Only for a window opened transparent; returns `false` (and changes nothing)
+    /// for an opaque one or off Wayland. Cleared, the window sets it again at once.
+    fn set_host_owns_opaque_region(&self, owns: bool) -> bool;
+
     /// Returns `true` when the Wayland compositor advertised `zxdg_decoration_manager_v1`.
     fn has_server_decorations(&self) -> bool;
 
@@ -238,6 +244,10 @@ impl WindowExtWayland for Window {
     }
     fn set_content_corner_radius(&self, radius: f32) {
         if_wayland!(if let Some(w) = as_wayland_window(self) { w.wayland_set_content_corner_radius(radius); }, else { let _ = radius; })
+    }
+
+    fn set_host_owns_opaque_region(&self, owns: bool) -> bool {
+        if_wayland!(as_wayland_window(self).is_some_and(|w| w.wayland_set_host_owns_opaque_region(owns)), else { let _ = owns; false })
     }
 
     fn has_server_decorations(&self) -> bool {

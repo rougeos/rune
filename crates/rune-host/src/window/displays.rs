@@ -139,6 +139,16 @@ pub fn wayland_surface() -> Option<(std::ptr::NonNull<std::ffi::c_void>, std::pt
     })
 }
 
+/// Linux on Wayland: lets the host own the opaque region of the first window this thread made that
+/// is still open (`WindowExtWayland::set_host_owns_opaque_region`): the window then never sets or
+/// clears it, and the host sets it on the surface from `wayland_surface`. Only for a window
+/// opened transparent; `false` when it is not, on X11, elsewhere, or with no window open.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+pub fn wayland_host_owns_opaque_region(owns: bool) -> bool {
+    use winit::platform::wayland::WindowExtWayland;
+    WINDOWS.with(|windows| windows.borrow().iter().filter_map(Weak::upgrade).next().is_some_and(|w| w.set_host_owns_opaque_region(owns)))
+}
+
 /// Keeps `displays` as the displays last read (the headless run's virtual desktop).
 #[doc(hidden)] pub fn remember(displays: &[Display]) {
     publish_primary_metrics(displays);

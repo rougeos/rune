@@ -179,6 +179,9 @@ pub(crate) struct WaylandWindowState {
 
     pub(crate) title: String,
     pub(crate) transparent: bool,
+    /// The host sets this window's opaque region itself (`set_host_owns_opaque_region`): the
+    /// window leaves it as the host last set it. Only for a window opened with alpha.
+    pub(crate) host_opaque_region: bool,
     pub(crate) decorate: bool,
     pub(crate) resizable: bool,
     pub(crate) enabled_buttons: WindowButtons,
@@ -356,6 +359,9 @@ impl WaylandWindowState {
     }
 
     pub(crate) fn reload_opaque_region(&self) {
+        if self.host_opaque_region {
+            return;
+        }
         if self.transparent {
             self.wl_surface.set_opaque_region(None);
             return;
