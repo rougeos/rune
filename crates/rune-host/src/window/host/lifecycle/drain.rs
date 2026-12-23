@@ -155,6 +155,8 @@ impl Host {
                 self.window_request(event_loop, request);
             }
             if requests.release_first_present {
+                // Ours first, with its size; upstream's then finds nothing of ours left to do.
+                self.release_held_present(requests.first_present_fit);
                 self.release_first_present(event_loop);
             }
             if requests.activation == Some(Activation::Focus) { self.focus(event_loop); }
@@ -363,7 +365,7 @@ impl Host {
             return;
         }
         // Ours beside it: the hold of `App::hold_first_present`.
-        self.release_held_present();
+        self.release_held_present(None);
         for effect in self.first_present.step(crate::window::state::FirstPresentEvent::Release) {
             let crate::window::state::FirstPresentEffect::Reveal { focus } = effect;
             #[cfg(target_os = "macos")]

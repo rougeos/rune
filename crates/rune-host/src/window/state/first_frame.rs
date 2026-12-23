@@ -264,6 +264,11 @@ impl FirstFrame {
     #[doc(hidden)] pub fn held(&self) -> bool { self.held.is_some() }
     /// The bound of a held first present.
     #[doc(hidden)] pub fn hold_deadline(&self) -> Option<Instant> { self.held.flatten() }
+    /// The hold waits for something surer than its bound, which no longer ends it: a bound left in
+    /// the past would wake the loop at once, turn after turn.
+    #[doc(hidden)] pub fn unbound_hold(&mut self) {
+        if let Some(until) = &mut self.held { *until = None; }
+    }
     /// Ends the hold: true when the window was held.
     #[doc(hidden)] pub fn release(&mut self) -> bool { self.held.take().is_some() }
 
