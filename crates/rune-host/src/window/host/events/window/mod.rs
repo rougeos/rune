@@ -451,6 +451,7 @@ impl Host {
             WindowEvent::ThemeChanged(theme) => self.on_theme_changed(theme),
             WindowEvent::ModifiersChanged(m) => self.on_modifiers_changed(m),
             WindowEvent::Focused(focused) => self.on_focus(focused),
+            WindowEvent::Activated(active) => self.on_activated(event_loop, active),
             WindowEvent::KeyboardInput {
                 event,
                 is_synthetic: false,

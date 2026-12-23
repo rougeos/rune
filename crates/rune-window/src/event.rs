@@ -230,6 +230,11 @@ pub enum WindowEvent {
     HoveredFileCancelled,
     /// Window gained (`true`) or lost (`false`) keyboard focus.
     Focused(bool),
+    /// The window became (`true`) or stopped being (`false`) the active one, by the display
+    /// server's word and apart from the keyboard, which a popup of the window may hold. Wayland
+    /// only (`xdg_toplevel`'s `activated` state). Sent when it changes; a window that opens
+    /// without the state hears `false` once its first frame has been shown.
+    Activated(bool),
     /// Keyboard key pressed or released.
     KeyboardInput { device_id: DeviceId, event: KeyEvent, is_synthetic: bool },
     /// Active keyboard modifiers changed.

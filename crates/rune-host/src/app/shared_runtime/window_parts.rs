@@ -115,6 +115,7 @@ fn build_shared_window_core(p: SharedWindowCoreParams<'_>) -> RuntimeCore {
     hooks.on_key_up_capture = spec.on_key_up_capture;
     core.set_has_on_key_up_capture(spec.on_key_up_capture.is_some());
     hooks.on_focus = spec.on_focus;
+    hooks.on_activated = spec.on_activated;
     hooks.on_mods = spec.on_mods;
     hooks.on_visibility = spec.on_visibility;
     hooks.on_network_change = spec.on_network_change;

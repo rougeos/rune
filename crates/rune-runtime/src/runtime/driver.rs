@@ -146,6 +146,8 @@ use crate::states::{States, StatesRef};
     fn on_key_up_capture(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool;
     fn has_on_focus(&self) -> bool;
     fn on_focus(&mut self, focused: bool, tx: &mut Tx);
+    fn has_on_activated(&self) -> bool;
+    fn on_activated(&mut self, active: bool, tx: &mut Tx);
     fn has_on_focus_exit(&self) -> bool;
     fn on_focus_exit(&mut self, exit: crate::FocusExit, tx: &mut Tx);
     fn has_on_mods(&self) -> bool;
@@ -215,6 +217,7 @@ type OnFileDrag<S> = std::rc::Rc<dyn Fn(&mut S, bool, &mut Tx)>;
     #[doc(hidden)] pub view: fn(&S, &mut Cx<S>) -> El,
     #[doc(hidden)] pub map_pointer: Option<PointerMap<S>>,
     #[doc(hidden)] pub on_focus: Option<fn(&mut S, bool, &mut Tx)>,
+    #[doc(hidden)] pub on_activated: Option<fn(&mut S, bool, &mut Tx)>,
     #[doc(hidden)] pub on_focus_exit: Option<fn(&mut S, crate::FocusExit, &mut Tx)>,
     #[doc(hidden)] pub on_key_capture: Option<fn(&mut S, &KeyEvent, &mut Tx) -> bool>,
     #[doc(hidden)] pub on_key_up_capture: Option<fn(&mut S, &KeyEvent, &mut Tx) -> bool>,
@@ -256,6 +259,7 @@ impl<S: 'static> RuntimeHooks<S> {
             view,
             map_pointer: None,
             on_focus: None,
+            on_activated: None,
             on_focus_exit: None,
             on_key_capture: None,
             on_key_up_capture: None,
@@ -492,6 +496,16 @@ impl<S: 'static> AppDriver for AppRefMut<'_, S> {
     fn on_focus(&mut self, focused: bool, tx: &mut Tx) {
         if let Some(f) = self.hooks.on_focus {
             in_handler_phase(&mut || { app_call!(f, &mut *self.state, focused, &mut *tx); false });
+        }
+    }
+
+    fn has_on_activated(&self) -> bool {
+        self.hooks.on_activated.is_some()
+    }
+
+    fn on_activated(&mut self, active: bool, tx: &mut Tx) {
+        if let Some(f) = self.hooks.on_activated {
+            in_handler_phase(&mut || { app_call!(f, &mut *self.state, active, &mut *tx); false });
         }
     }
 

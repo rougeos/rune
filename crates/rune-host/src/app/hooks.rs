@@ -44,6 +44,17 @@ impl<S: 'static> App<S> {
         /// Called once per native focus transition, including while hidden or occluded.
         /// Headless scripts deliver the same callback with `{"focus": false}`.
         on_focus(f: fn(&mut S, bool, &mut Tx)) => runtime.on_focus; rune_core::render_used::mark_layer_isolation;
+        /// The window became the active one (`true`) or stopped being it (`false`), by the display
+        /// server's own word: for the look of an active or inactive window, and for what goes when
+        /// the window is left. Unlike [`Self::on_focus`] it does not follow the keyboard: a popup
+        /// of the window that takes the keyboard leaves the window active, and another window
+        /// taking it from that popup makes this one inactive, with no focus change here.
+        ///
+        /// Wayland windows only (`xdg_toplevel`'s `activated` state); elsewhere, and for layer
+        /// surfaces, it is never called and [`Self::on_focus`] is what there is. A window that
+        /// opens in front hears `true`; one that opens behind hears `false` once its first frame
+        /// has been shown. Headless scripts do not deliver it.
+        on_activated(f: fn(&mut S, bool, &mut Tx)) => runtime.on_activated; rune_core::render_used::mark_layer_isolation;
         /// Window-wide key-release hook: hears every non-IME key coming up before elements do,
         /// regardless of active modal scope, mirroring [`App::on_key_capture`]. Return `true` to
         /// consume the release (use [`Tx::live_only`] when the view need not rebuild); return `false`
