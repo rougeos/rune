@@ -144,9 +144,27 @@ impl Hit {
         };
         Self { caret, side, cluster, display_cluster }
     }
+
+    /// The end of the text, after its last cluster; on a blank last line, at that line's start.
+    fn at_end(e: &crate::edit::TextEdit) -> Self {
+        let shown = if e.is_direct_display() {
+            std::borrow::Cow::Borrowed(e.text.as_str())
+        } else {
+            std::borrow::Cow::Owned(e.display().0)
+        };
+        let before = shown.char_indices().next_back().filter(|(_, c)| *c != '\n').map(|(at, _)| at);
+        let side = if before.is_some() { crate::text::Affinity::Upstream } else { crate::text::Affinity::Downstream };
+        Self::from_display(e, shown.len(), side, before)
+    }
 }
 
+/// Hit-tests field text point `(x, y)`. A point below the last line of a multi-line field is after
+/// the text, wherever it is along the line, so a press in an editor's empty foot goes to the end
+/// and a drag from there selects from the end.
 #[doc(hidden)] pub fn hit(e: &crate::edit::TextEdit, l: TextFlow<'_>, x: f32, y: f32, s: f32, single: bool) -> Hit {
+    if !single && y * s >= l.height() {
+        return Hit::at_end(e);
+    }
     let h = (l.height() - 1e-3).max(0.0);
     let ys = if single || x < 0.0 { (y * s).clamp(0.0, h) } else { (y * s).max(0.0) };
     let at = l.hit(x * s, ys);

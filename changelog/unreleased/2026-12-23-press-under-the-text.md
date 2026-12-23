@@ -1,0 +1,1 @@
+- **A press under the last line of a multi-line field goes to the end of its text (`rune-runtime`).** It was placed along the last line by its horizontal position.
