@@ -194,6 +194,7 @@ impl ActiveLoopBackend for WaylandActiveLoop {
             size: initial_size,
             floating_size: initial_size,
             superseded_sizes: Vec::new(),
+            bounds_kept_to: None,
             min_inner_size: attrs.min_inner_size.map(|s| s.to_logical::<u32>(1.0)),
             max_inner_size: attrs.max_inner_size.map(|s| s.to_logical::<u32>(1.0)),
             sent_size_constraints: None,

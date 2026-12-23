@@ -174,6 +174,11 @@ pub(crate) struct WaylandWindowState {
     /// them soon after is the compositor's answer to that earlier size, sent before it saw the
     /// newer one (`take_stale_floating_echo`).
     pub(crate) superseded_sizes: Vec<(LogicalSize<u32>, std::time::Instant)>,
+    /// The suggested bounds this window's floating size has been held to. They are held to once,
+    /// as they are told: a size chosen since (`request_inner_size`, a person's resize) stands at
+    /// the later configures that leave the size to the client, which come for other reasons (the
+    /// activated state, a decoration, a capability).
+    pub(crate) bounds_kept_to: Option<(u32, u32)>,
     pub(crate) min_inner_size: Option<LogicalSize<u32>>,
     pub(crate) max_inner_size: Option<LogicalSize<u32>>,
     /// Last normalized `(min, max)` pair marshalled to `xdg_toplevel`.
@@ -466,6 +471,10 @@ impl WaylandWindowState {
             self.pending_configure.new_size = (None, None);
         }
         let incoming_size = self.pending_configure.new_size;
+        let bounds = self.pending_configure.suggested_bounds;
+        if bounds == self.bounds_kept_to {
+            self.pending_configure.suggested_bounds = None;
+        }
         let (next, target_size, outcome) = commit_pending_configure(
             self.xdg_toplevel.version(),
             &mut self.pending_configure,
@@ -476,6 +485,11 @@ impl WaylandWindowState {
             self.min_inner_size,
             self.max_inner_size,
         );
+        // The latest told stay readable (`wayland_suggested_bounds`).
+        self.pending_configure.suggested_bounds = bounds;
+        if !next.states.preserves_omitted_size() {
+            self.bounds_kept_to = bounds;
+        }
         self.configured_resize_size =
             resolve_resize_bounds(next.states, incoming_size, self.configured_resize_size);
         self.last_configure = Some(next);
