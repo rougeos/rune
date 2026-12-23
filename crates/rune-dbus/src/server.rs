@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::connection::Connection;
@@ -21,12 +22,94 @@ pub struct CallContext<'a> {
     pub conn: &'a Connection,
     pub header: &'a Header,
     pub path: &'a str,
+    is_deferred: &'a AtomicBool,
 }
 
 impl<'a> CallContext<'a> {
     /// Returns the D-Bus unique sender name of the caller, when present.
     pub fn sender(&self) -> Option<&'a str> {
         self.header.sender.as_deref()
+    }
+
+    /// Takes this call's reply out of the dispatcher's hands, so that the handler can return at
+    /// once and answer later, from any thread, with [`Reply::send`]. What the handler then
+    /// returns is not sent, and neither is an error the dispatcher would have added after it
+    /// (unconsumed arguments): a handler that defers has read its arguments first. A [`Reply`]
+    /// dropped unsent answers `org.freedesktop.DBus.Error.Failed`, so a caller is never left
+    /// waiting for its own timeout. Returns `None` when this call was already deferred.
+    pub fn defer(&self) -> Option<Reply> {
+        if self.is_deferred.swap(true, Ordering::Relaxed) {
+            return None;
+        }
+        Some(Reply {
+            conn: Some(self.conn.clone()),
+            reply_serial: self.header.serial,
+            destination: self.header.sender.clone(),
+            is_expected: !self.header.flags.contains(MessageFlags::NO_REPLY_EXPECTED),
+        })
+    }
+}
+
+/// The reply to a method call whose handler deferred it with [`CallContext::defer`].
+///
+/// It is `Send`: a handler may hand it to a worker thread. Exactly one answer is sent for the
+/// call: the one given to [`Self::send`], or, when it is dropped unsent, an
+/// `org.freedesktop.DBus.Error.Failed`. When the caller asked for no reply, nothing is sent.
+#[must_use = "a Reply dropped unsent answers org.freedesktop.DBus.Error.Failed"]
+pub struct Reply {
+    conn: Option<Connection>,
+    reply_serial: u32,
+    destination: Option<String>,
+    is_expected: bool,
+}
+
+impl Reply {
+    /// The D-Bus unique sender name of the caller this reply goes to, when present.
+    pub fn sender(&self) -> Option<&str> {
+        self.destination.as_deref()
+    }
+
+    /// Sends the method's answer: its return value, or an error. An error of the connection
+    /// itself (closed, or a write past its deadline) is returned; the reply is spent either way.
+    pub fn send(mut self, result: core::result::Result<EncodedBody, MethodError>) -> crate::Result<()> {
+        match self.conn.take() {
+            Some(conn) => self.answer(&conn, result),
+            None => Ok(()),
+        }
+    }
+
+    fn answer(
+        &self,
+        conn: &Connection,
+        result: core::result::Result<EncodedBody, MethodError>,
+    ) -> crate::Result<()> {
+        if !self.is_expected {
+            return Ok(());
+        }
+        let reply = reply_message(conn, self.reply_serial, self.destination.as_deref(), result)?;
+        conn.send_message(&reply)
+    }
+}
+
+impl Drop for Reply {
+    fn drop(&mut self) {
+        if let Some(conn) = self.conn.take() {
+            let err = MethodError::failed("the method's reply was dropped unsent");
+            drop(self.answer(&conn, Err(err)));
+        }
+    }
+}
+
+fn reply_message(
+    conn: &Connection,
+    reply_serial: u32,
+    destination: Option<&str>,
+    result: core::result::Result<EncodedBody, MethodError>,
+) -> crate::Result<Message> {
+    let serial = conn.next_serial();
+    match result {
+        Ok(body) => Ok(Message::method_return_encoded(serial, reply_serial, destination, body)),
+        Err(err) => Message::error_reply(serial, reply_serial, destination, &err.name, &err.message),
     }
 }
 
@@ -260,24 +343,21 @@ impl ObjectServer {
 }
 
 /// Dispatches an incoming `METHOD_CALL` against `server`, sending its `METHOD_RETURN` or `ERROR`
-/// reply on `conn` unless `NO_REPLY_EXPECTED` is set.
+/// reply on `conn` unless `NO_REPLY_EXPECTED` is set or the handler deferred it
+/// ([`CallContext::defer`]).
 pub(crate) fn dispatch_method_call(
     conn: &Connection,
     msg: &Message,
     server: &Mutex<ObjectServer>,
 ) {
-    let result = invoke_method(conn, msg, server);
-    if msg.header.flags.contains(MessageFlags::NO_REPLY_EXPECTED) {
+    let is_deferred = AtomicBool::new(false);
+    let result = invoke_method(conn, msg, server, &is_deferred);
+    if is_deferred.load(Ordering::Relaxed) || msg.header.flags.contains(MessageFlags::NO_REPLY_EXPECTED) {
         return;
     }
     let dest = msg.header.sender.as_deref();
-    let serial = conn.next_serial();
-    let reply = match result {
-        Ok(body) => Message::method_return_encoded(serial, msg.header.serial, dest, body),
-        Err(err) => match Message::error_reply(serial, msg.header.serial, dest, &err.name, &err.message) {
-            Ok(m) => m,
-            Err(_) => return,
-        },
+    let Ok(reply) = reply_message(conn, msg.header.serial, dest, result) else {
+        return;
     };
     drop(conn.send_message(&reply));
 }
@@ -286,6 +366,7 @@ fn invoke_method(
     conn: &Connection,
     msg: &Message,
     server: &Mutex<ObjectServer>,
+    is_deferred: &AtomicBool,
 ) -> core::result::Result<EncodedBody, MethodError> {
     let path = msg
         .header
@@ -331,7 +412,7 @@ fn invoke_method(
         return invoke_properties(path, member, msg, server);
     }
 
-    let ctx = CallContext { conn, header: &msg.header, path };
+    let ctx = CallContext { conn, header: &msg.header, path, is_deferred };
     if let Some(name) = iface_name {
         let (has_obj, iface) = {
             let guard = server.lock().unwrap();
@@ -350,7 +431,7 @@ fn invoke_method(
         }
         for iface in ifaces {
             match call_checked(iface.as_ref(), &ctx, member, msg) {
-                Err(err) if err.name == crate::fdo::ERR_UNKNOWN_METHOD => continue,
+                Err(err) if err.name == crate::fdo::ERR_UNKNOWN_METHOD && !is_deferred.load(Ordering::Relaxed) => continue,
                 other => return other,
             }
         }
