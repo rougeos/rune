@@ -298,7 +298,6 @@ mod live {
 
     impl CpuFrameBackend for MacCpuFrame {
         const STEP_WHEN_HIDDEN: bool = true;
-        const RECORD_AFTER_PRESENTED: bool = false;
         const METER_WHEN_HIDDEN: bool = false;
         const REPORT_HIDDEN: bool = true;
 
@@ -467,6 +466,11 @@ mod live {
                 }
             }
             false
+        }
+
+        /// A hidden window draws too, and shows none of it: its callbacks wait for a shown frame.
+        fn after_presented_ready(&self, state: &CpuFrameState) -> bool {
+            state.presented && !state.hidden
         }
 
         fn on_presented_win(&mut self, win: &mut Win, state: &CpuFrameState) {
