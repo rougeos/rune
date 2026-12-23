@@ -9,6 +9,9 @@
 #[doc(hidden)] pub mod app;
 
 #[cfg(all(feature = "accessibility", target_os = "macos"))]
+#[doc(hidden)] pub mod popup;
+
+#[cfg(all(feature = "accessibility", target_os = "macos"))]
 #[doc(hidden)] pub fn install_app_accessibility() {
     app::install();
 }
@@ -49,7 +52,7 @@ mod native {
     use winit::platform::macos::{MacosA11yQuery, MacosA11yViewHandler, WindowExtMacOS};
 
     use crate::a11y::{Actions, Activation, Shared};
-    use super::{app, state};
+    use super::{app, popup, state};
 
     #[doc(hidden)] pub struct MacActivation {
         inner: Activation,
@@ -74,12 +77,16 @@ mod native {
 
     impl RuneViewA11yHandler {
         fn begin_query(&self) -> Option<rune_a11y::macos::QueryContext> {
-            let Ok(mut state) = self.state.try_borrow_mut() else {
-                return None;
-            };
-            let state = &mut *state;
-            state.adapter.begin_ax_query(&mut state.activation)
+            begin_query(&self.state)
         }
+    }
+
+    fn begin_query(state: &RefCell<AdapterState>) -> Option<rune_a11y::macos::QueryContext> {
+        let Ok(mut state) = state.try_borrow_mut() else {
+            return None;
+        };
+        let state = &mut *state;
+        state.adapter.begin_ax_query(&mut state.activation)
     }
 
     impl MacosA11yViewHandler for RuneViewA11yHandler {
@@ -92,8 +99,15 @@ mod native {
 
         fn accessibility_focused_ui_element(
             &self,
-            _view: &NSView,
+            view: &NSView,
         ) -> MacosA11yQuery<Retained<NSObject>> {
+            // A popup opened from this window has no key window of its own to be asked through.
+            let in_popup = popup::followed_from(view)
+                .and_then(|state| begin_query(&state))
+                .and_then(|query| query.focus());
+            if in_popup.is_some() {
+                return MacosA11yQuery::Handled(in_popup);
+            }
             let Some(query) = self.begin_query() else {
                 return MacosA11yQuery::FallbackToSuper;
             };
@@ -114,10 +128,17 @@ mod native {
         }
     }
 
+    /// Where the adapter's view is, which is where its handler is kept.
+    enum Place {
+        /// A window's view, with the token of the handler set on it.
+        Window(u64),
+        Popup(popup::Popup),
+    }
+
     #[doc(hidden)] pub struct Adapter {
         #[doc(hidden)] pub state: Rc<RefCell<AdapterState>>,
         #[doc(hidden)] pub view: Weak<NSView>,
-        handler_token: u64,
+        place: Place,
         #[doc(hidden)] pub shared: Arc<Shared>,
         #[doc(hidden)] pub direct_view_active: Arc<AtomicBool>,
         workspace_options_dirty: Arc<AtomicBool>,
@@ -291,9 +312,32 @@ mod native {
             activation: Activation,
             actions: Actions,
         ) -> Option<Self> {
-            let ns_view = window.ns_view()?;
+            let view = window.ns_view()?;
+            Self::on_view(&view, activation, actions, |handler| {
+                window.set_a11y_view_handler(Some(handler)).map(Place::Window)
+            })
+        }
+
+        /// An adapter for the view of a popup's panel, whose class has the methods of
+        /// [`popup::add_view_methods`].
+        #[doc(hidden)] pub fn for_popup(
+            view: &Retained<NSView>,
+            activation: Activation,
+            actions: Actions,
+        ) -> Option<Self> {
+            Self::on_view(view, activation, actions, |handler| {
+                Some(Place::Popup(popup::Popup::new(view, handler)))
+            })
+        }
+
+        fn on_view(
+            ns_view: &Retained<NSView>,
+            activation: Activation,
+            actions: Actions,
+            place: impl FnOnce(Rc<dyn MacosA11yViewHandler>) -> Option<Place>,
+        ) -> Option<Self> {
             let view_ptr = ns_view.as_ptr();
-            let view = Weak::from_retained(&ns_view);
+            let view = Weak::from_retained(ns_view);
             app::install();
             let shared = activation.0.clone();
             let (registration, direct_view_active) = app::register_window(&shared);
@@ -306,8 +350,8 @@ mod native {
                 inner: activation,
                 direct_view_active: Arc::clone(&direct_view_active),
             };
-            // SAFETY: `view_ptr` is a valid `NSView` that outlives the adapter (the window owns it,
-            // and hosts drop the adapter before the window).
+            // SAFETY: `view_ptr` is a valid `NSView` that outlives the adapter (the window or the
+            // popup's panel owns it, and hosts drop the adapter before either).
             let core_adapter =
                 unsafe { rune_a11y::macos::Adapter::new(view_ptr.cast(), false, actions) };
             let state = Rc::new(RefCell::new(AdapterState {
@@ -316,11 +360,11 @@ mod native {
             }));
             let handler: Rc<dyn MacosA11yViewHandler> =
                 Rc::new(RuneViewA11yHandler { state: Rc::clone(&state) });
-            let handler_token = window.set_a11y_view_handler(Some(handler))?;
+            let place = place(handler)?;
             Some(Adapter {
                 state,
                 view,
-                handler_token,
+                place,
                 shared,
                 direct_view_active,
                 workspace_options_dirty,
@@ -335,8 +379,13 @@ mod native {
 
     impl Drop for Adapter {
         fn drop(&mut self) {
-            if let Some(view) = self.view.load() {
-                winit::platform::macos::clear_a11y_view_handler(&view, self.handler_token);
+            match &mut self.place {
+                Place::Window(token) => {
+                    if let Some(view) = self.view.load() {
+                        winit::platform::macos::clear_a11y_view_handler(&view, *token);
+                    }
+                }
+                Place::Popup(popup) => popup.close(&self.view, &self.state),
             }
             let dropped = self
                 .state
@@ -415,6 +464,9 @@ mod native {
         pub(crate) fn set_view_focused(&mut self, focused: bool) {
             if let Ok(mut s) = self.state.try_borrow_mut() {
                 s.adapter.set_view_focused(focused);
+            }
+            if let Place::Popup(popup) = &mut self.place {
+                popup.focus(focused, &self.view, &self.state);
             }
         }
 

@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use super::super::types::{PopupId, PopupParent};
 use super::PopupHost;
-use crate::Waker;
 use crate::a11y_host::Adapter;
 use crate::runtime::RuntimeCore;
 use crate::time::Instant;
@@ -23,14 +22,17 @@ use crate::time::Instant;
 }
 
 impl PopupAccess {
-    /// Takes in what assistive clients asked of the popup. Returns whether something was queued on
-    /// `rt`, which needs a frame.
-    fn hear(&mut self, rt: &mut RuntimeCore, wake: Option<&Waker>) -> bool {
+    /// Lets assistive clients find the popup through what `adapter` makes, once it is on screen.
+    fn offer(&mut self, adapter: impl FnOnce() -> Option<Adapter>) {
         if matches!(self, Self::Waiting) {
-            let Some(wake) = wake else { return false };
-            *self = Adapter::windowless(Arc::clone(wake))
+            *self = adapter()
                 .map_or(Self::Closed, |a| Self::Offered { adapter: Box::new(a), focused: false });
         }
+    }
+
+    /// Takes in what assistive clients asked of the popup. Returns whether something was queued on
+    /// `rt`, which needs a frame.
+    fn hear(&mut self, rt: &mut RuntimeCore) -> bool {
         let Self::Offered { adapter, .. } = self else { return false };
         adapter.receive_core(rt, "popup")
     }
@@ -81,9 +83,11 @@ impl PopupHost {
             if !entry.state.is_mapped() {
                 continue;
             }
-            if let Some(content) = entry.content.as_deref_mut()
-                && entry.access.hear(content.core_mut(), wake)
-            {
+            let Some(content) = entry.content.as_deref_mut() else { continue };
+            if let Some(wake) = wake {
+                entry.access.offer(|| self.backend.as_ref().access_adapter(*id, Arc::clone(wake)));
+            }
+            if entry.access.hear(content.core_mut()) {
                 content.mark_deferred_dirty();
             }
         }

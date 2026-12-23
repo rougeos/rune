@@ -299,6 +299,11 @@ const _: () = assert!(std::mem::size_of::<BackendEvent>() <= 56);
     fn wayland_surface(&self, _id: PopupId) -> Option<(*mut std::ffi::c_void, *mut std::ffi::c_void)> {
         None
     }
+    /// What assistive clients reach popup `id` through, which wakes the host with `wake`. `None`
+    /// where there is no such way.
+    fn access_adapter(&self, _id: PopupId, wake: crate::Waker) -> Option<crate::a11y_host::Adapter> {
+        crate::a11y_host::Adapter::windowless(wake)
+    }
     fn destroy(&mut self, id: PopupId);
     fn drain_events(&mut self) -> Vec<BackendEvent>;
     fn shutdown(&mut self);

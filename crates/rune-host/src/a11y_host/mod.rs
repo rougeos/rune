@@ -36,6 +36,18 @@
 #[inline(always)]
 #[doc(hidden)] pub const fn install_macos_app_accessibility() {}
 
+/// What the classes of a popup's view and panel answer to assistive clients on macOS.
+#[cfg(all(feature = "accessibility", target_os = "macos"))]
+#[doc(hidden)] pub use macos::popup::{add_panel_methods, add_view_methods};
+
+#[cfg(all(not(feature = "accessibility"), target_os = "macos"))]
+#[inline(always)]
+#[doc(hidden)] pub fn add_panel_methods(_builder: &mut rune_objc::ClassBuilder) {}
+
+#[cfg(all(not(feature = "accessibility"), target_os = "macos"))]
+#[inline(always)]
+#[doc(hidden)] pub fn add_view_methods(_builder: &mut rune_objc::ClassBuilder) {}
+
 /// Whether macOS reports an active assistive client (VoiceOver, Switch Control, or app-level AX).
 #[cfg(all(feature = "accessibility", target_os = "macos"))]
 #[doc(hidden)] pub fn macos_assistive_client_active() -> bool {

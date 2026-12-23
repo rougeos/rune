@@ -542,6 +542,10 @@ impl PopupBackend for MacPopupBackend {
         self.entries.get(&id).map_or(0.0, |e| e.shadow_insets)
     }
 
+    fn access_adapter(&self, id: PopupId, wake: crate::Waker) -> Option<crate::a11y_host::Adapter> {
+        crate::a11y_host::Adapter::for_popup(self.entries.get(&id)?.panel.retained_view(), wake)
+    }
+
     fn destroy(&mut self, id: PopupId) {
         self.run_close_lifecycle(id);
     }

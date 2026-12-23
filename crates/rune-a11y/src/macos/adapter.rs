@@ -5,7 +5,7 @@
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::fmt::{Debug, Formatter};
-use std::ptr::null_mut;
+use std::ptr::{self, null_mut};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -13,7 +13,9 @@ use std::time::Duration;
 
 use rune_core::time::{Instant, now};
 
-use rune_objc::app_kit::NSView;
+use rune_objc::app_kit::{
+    NSAccessibilityFocusedUIElementChangedNotification, NSAccessibilityPostNotification, NSView,
+};
 use rune_objc::foundation::{NSArray, NSObject, NSPoint, NSThread};
 use rune_objc::{Retained, Weak};
 
@@ -282,6 +284,19 @@ impl Adapter {
     pub fn raise_events(events: QueuedEvents) {
         let _guard = InternalNotificationGuard::enter();
         events.raise();
+    }
+
+    /// Tells clients that the focus is on `element`, which can be another adapter's: a popup that
+    /// closes gives the focus back to its window.
+    pub fn raise_focus_on(element: &NSObject) {
+        let _guard = InternalNotificationGuard::enter();
+        // SAFETY: called on the main thread with a live element and an immutable AppKit static.
+        unsafe {
+            NSAccessibilityPostNotification(
+                ptr::from_ref(element).cast(),
+                NSAccessibilityFocusedUIElementChangedNotification,
+            );
+        }
     }
 
     /// Returns whether the host view is currently marked as holding keyboard focus.

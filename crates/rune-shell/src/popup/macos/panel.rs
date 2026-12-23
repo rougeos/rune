@@ -88,6 +88,7 @@ const AUTORESIZE_WIDTH_HEIGHT: NSAutoresizingMaskOptions = NSAutoresizingMaskOpt
                     CONSTRAIN_FRAME_ENC,
                 );
             }
+            crate::a11y_host::add_panel_methods(builder);
         })
     }
 
@@ -112,6 +113,7 @@ const AUTORESIZE_WIDTH_HEIGHT: NSAutoresizingMaskOptions = NSAutoresizingMaskOpt
                 builder.add_method(sel!(acceptsFirstMouse:), first_mouse_imp, BOOL_RET_OBJ);
                 builder.add_method(sel!(mouseDownCanMoveWindow), no_imp, BOOL_RET);
             }
+            crate::a11y_host::add_view_methods(builder);
         })
     }
 }
@@ -247,6 +249,10 @@ impl NativePopupPanel {
     }
 
     #[doc(hidden)] pub fn view(&self) -> &NSView {
+        &self.view
+    }
+
+    #[doc(hidden)] pub const fn retained_view(&self) -> &Retained<NSView> {
         &self.view
     }
 

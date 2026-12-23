@@ -77,6 +77,24 @@ impl Adapter {
         return Self::surface(link);
     }
 
+    /// An adapter for the view of a popup's panel, waking its host with `wake`.
+    #[cfg(target_os = "macos")]
+    #[doc(hidden)] pub fn for_popup(
+        view: &rune_objc::Retained<rune_objc::app_kit::NSView>,
+        wake: crate::Waker,
+    ) -> Option<Self> {
+        if env_a11y_disabled() { return None; }
+        let link = AccessibilityLink::with_wake(wake);
+        macos::Adapter::for_popup(view, Activation(link.shared.clone()), Actions(link.shared.clone()))
+            .map(|inner| Adapter {
+                worker: A11yWorkerHandle::new(),
+                link,
+                throttle: throttle::State::default(),
+                last_sync_dur: std::time::Duration::ZERO,
+                inner,
+            })
+    }
+
     /// An adapter for a surface with no winit window (a Linux layer surface), on platforms where
     /// the tree needs no window handle.
     #[allow(unused_variables, dead_code)]
@@ -420,6 +438,8 @@ impl Adapter {
 impl Adapter {
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
     #[inline(always)] #[doc(hidden)] pub fn new(_window: &winit::window::Window, _wake: crate::Waker) -> Option<Self> { None }
+    #[cfg(target_os = "macos")]
+    #[inline(always)] #[doc(hidden)] pub fn for_popup(_view: &rune_objc::Retained<rune_objc::app_kit::NSView>, _wake: crate::Waker) -> Option<Self> { None }
     #[inline(always)] #[doc(hidden)] pub fn windowless(_wake: crate::Waker) -> Option<Self> { None }
     #[inline(always)] #[doc(hidden)] pub fn windowless_gated(_wake: crate::Waker, _env_disabled: bool) -> Option<Self> { None }
     #[inline(always)] #[doc(hidden)] pub fn focus(&mut self, _focused: bool) { match *self {} }

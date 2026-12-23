@@ -1,0 +1,1 @@
+- **Assistive clients read native popups on macOS (`rune-a11y`, `rune-host`, `rune-shell`).** The view of a popup's panel answers for its elements, and the window it opened from answers with the popup's focus, since the panel is never the key window. The panel is no longer announced as a system dialog.
