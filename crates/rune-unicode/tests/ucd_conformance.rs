@@ -167,6 +167,12 @@ fn emoji_and_identifier_flags() {
     assert!(!is_emoji_presentation('#'));
     assert!(is_emoji_modifier('\u{1F3FB}'));
     assert!(is_emoji_modifier_base('\u{1F44B}'));
+    // Unicode 18.0's single-character emoji, ahead of the tables' own version.
+    for ch in "\u{1F6D9}\u{1FA8B}\u{1FA8C}\u{1FA8D}\u{1FACC}\u{1FADD}\u{1FAEB}\u{1FAF9}\u{1FAFA}".chars() {
+        assert!(is_emoji(ch) && is_emoji_presentation(ch) && is_extended_pictographic(ch), "U+{:04X}", ch as u32);
+        assert_eq!(is_emoji_modifier_base(ch), matches!(ch, '\u{1FAF9}' | '\u{1FAFA}'));
+        assert_eq!(east_asian_width(ch), EastAsianWidth::Wide);
+    }
     assert!(is_variation_selector('\u{FE0F}'));
     assert!(is_regional_indicator('\u{1F1FA}'));
     assert_eq!(indic_conjunct_break('क'), IndicConjunctBreak::Consonant);

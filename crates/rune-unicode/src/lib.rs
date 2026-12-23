@@ -9,6 +9,7 @@
 //! Database (UCD) 17.0.0 (`Copyright © 1991-2025 Unicode, Inc.`) and are distributed under
 //! the Unicode License v3 (`SPDX-License-Identifier: Unicode-3.0`,
 //! <https://www.unicode.org/license.txt>); each generated file carries the full notice.
+//! The nine single-character emoji of UCD 18.0.0 are in them too (`NEWER_EMOJI` in the generator).
 
 #![no_std]
 #![forbid(unsafe_code)]

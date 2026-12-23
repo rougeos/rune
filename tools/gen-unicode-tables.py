@@ -350,6 +350,19 @@ def resolve_ucd_file(ucd_dir: Path, *candidates: str, required: bool = True) -> 
         raise FileNotFoundError(f"Missing required UCD file (tried: {tried})")
     return None
 
+# The single-character emoji of Unicode 18.0.0, ahead of the tables' move to it: without
+# `Emoji_Presentation` such a character is not given the emoji font and draws as a missing glyph.
+# Values from 18.0.0's UnicodeData, EastAsianWidth, LineBreak and emoji-data files. Drop this when
+# `--ucd-dir` is 18.0.0 or later. (first, last, Line_Break, Emoji_Modifier_Base)
+NEWER_EMOJI = [
+    (0x1F6D9, 0x1F6D9, "ID", False),
+    (0x1FA8B, 0x1FA8D, "ID", False),
+    (0x1FACC, 0x1FACC, "ID", False),
+    (0x1FADD, 0x1FADD, "ID", False),
+    (0x1FAEB, 0x1FAEB, "ID", False),
+    (0x1FAF9, 0x1FAFA, "EB", True),
+]
+
 SCRIPT_IDENT = {d: ident for d, ident, _, _ in SCRIPTS}
 SCRIPT_BY_SHORT = {iso: d for d, _, iso, _ in SCRIPTS}
 SCRIPT_BY_NAME = {}
@@ -534,6 +547,16 @@ def load_ucd(ucd_dir: Path) -> dict:
     for lo, hi, _ in iter_ucd_lines(resolve_ucd_file(ucd_dir, "CompositionExclusions.txt")):
         for cp in range(lo, hi + 1):
             excl.add(cp)
+
+    # Emoji newer than the tables, with their properties from the newer version's files.
+    for lo, hi, line_break, modifier_base in NEWER_EMOJI:
+        fill_range(script, lo, hi, SCRIPT_BY_SHORT["Zyyy"])
+        fill_range(gc, lo, hi, prop_id(GC_MAP, "So"))
+        fill_range(eaw, lo, hi, prop_id(EAW_MAP, "W"))
+        fill_range(bidi, lo, hi, prop_id(BIDI_MAP, "ON"))
+        fill_range(lb, lo, hi, prop_id(LB_MAP, line_break))
+        bits = emoji_bits["Emoji"] | emoji_bits["Emoji_Presentation"] | emoji_bits["Extended_Pictographic"]
+        fill_range(flags, lo, hi, bits | (emoji_bits["Emoji_Modifier_Base"] if modifier_base else 0))
 
     return dict(
         script=script, gc=gc, eaw=eaw, bidi=bidi, incb=incb, mirrored=mirrored,
