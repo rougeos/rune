@@ -512,6 +512,11 @@ fn make_owned(
         // (WARP / llvmpipe) are never warmed speculatively, and preserve `NoHardwareAdapter` +
         // `running_hardware_only` slot metadata for Linux handover classification.
         let hardware_only = matches!(resolved, crate::CpuFirst::Auto | crate::CpuFirst::Gpu);
+        // No card on this machine: looking for one would load every driver, for nothing.
+        #[cfg(target_os = "linux")]
+        if hardware_only && crate::gpu::pick::env_policy() == crate::gpu::fallback::Policy::Automatic && !crate::platform::graphics_card::may_be_here() {
+            return;
+        }
         WarmSlot::start_warm_outcome(&SLOT, LINGER, hardware_only, move || {
             make_owned(rune_gpu::Features::empty(), None, hardware_only)
         });

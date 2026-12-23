@@ -427,6 +427,21 @@ impl Host {
         self.effective_cpu_first().gpu_owed(due)
     }
 
+    /// Only a software GPU is there, or no card at all: the CPU renderer goes on drawing the window,
+    /// with no device made and no shader compiled, until a frame needs the GPU.
+    fn stay_on_cpu(&mut self, why: &'static str) {
+        let Some(w) = self.win.as_mut() else { return };
+        if let SurfaceMode::Cpu { job, .. } = &mut w.native.mode {
+            *job = GpuJob::SoftwareDeferred;
+        }
+        if self.app.rt_mut().set_render_tier(Some(crate::RenderTier::SoftwareCpu)) || !w.first_frame.ready() {
+            w.request_redraw();
+        }
+        crate::marks::mark("gpu.window.software_deferred");
+        if !crate::marks::noted("gpu.window.why") { crate::marks::note("gpu.window.why", why); }
+        if std::env::var_os("RUNE_GPU_LOG").is_some_and(|v| v != "0") { eprintln!("rune: {why}: the window stays on the CPU renderer until a frame needs the GPU"); }
+    }
+
     /// Starts making the GPU for this window on a thread. `defer`: a software GPU leaves the
     /// window on the CPU (`defers_software`).
     #[doc(hidden)] pub fn start_gpu(&mut self, defer: bool) {
@@ -435,6 +450,10 @@ impl Host {
         let SurfaceMode::Cpu { job: GpuJob::Waiting { tries, retry_at }, .. } = &w.native.mode else { return };
         let (tries, retried) = (*tries, retry_at.is_some());
         if retried { crate::marks::mark("gpu.window.retry"); }
+        // No card on this machine: all a driver could find is the software GPU this window leaves
+        // alone, and asking loads it for good. Read at each start, so a window opened after a card
+        // came asks as usual.
+        if defer && !crate::platform::graphics_card::may_be_here() { return self.stay_on_cpu("this machine has no graphics card"); }
         let handle = self.native_handle.clone();
         // The frame the GPU thread draws once, offscreen, before it reports: what the window
         // shows by then. In an app whose view has layers the GPU's first frame makes their
@@ -502,22 +521,7 @@ impl Host {
         crate::marks::mark("gpu.window.ready");
         for effect in pick.step(PickEvent::Ready) {
             match effect {
-                PickEffect::DeferSoftware => {
-                    // Only software adapters qualified: the CPU renderer goes on drawing the
-                    // window without creating a software device or compiling shaders on idle.
-                    if let SurfaceMode::Cpu { job, .. } = &mut w.native.mode {
-                        *job = GpuJob::SoftwareDeferred;
-                    }
-                    if self.app.rt_mut().set_render_tier(Some(crate::RenderTier::SoftwareCpu)) {
-                        w.request_redraw();
-                    }
-                    crate::marks::mark("gpu.window.software_deferred");
-                    if std::env::var_os("RUNE_GPU_LOG").is_some_and(|v| v != "0") { eprintln!("rune: the GPU is software or deferred: the window stays on the CPU renderer until a frame needs the GPU"); }
-                    if !w.first_frame.ready() {
-                        w.request_redraw();
-                    }
-                    return;
-                }
+                PickEffect::DeferSoftware => return self.stay_on_cpu("the GPU is software or deferred"),
                 PickEffect::RestartForWarmFrame => {
                     // NeedsGpu arrived while the idle hardware-only probe rejected software (or
                     // skipped warm_frame on a parked software GPU): restart with software allowed
