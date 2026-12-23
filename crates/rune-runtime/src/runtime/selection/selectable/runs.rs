@@ -187,6 +187,13 @@ fn one_shape(
         }
         at = end;
     }
+    // Neighboring lines' boxes may lie half a pixel apart in the layout, a blank line's most often,
+    // which is a whole one once each is on the device grid: the upper reaches down to the lower.
+    for n in 0..lines.len() {
+        let (bottom, li) = (lines[n].0[1] + lines[n].0[3], lines[n].1);
+        let next = lines[n..].iter().take_while(|o| o.1 <= li + 1).filter(|o| o.1 == li + 1).map(|o| o.0[1]).fold(f32::INFINITY, f32::min);
+        if next > bottom && next - bottom <= 1.0 { lines[n].0[3] += next - bottom; }
+    }
     *rects = lines;
     let meets = |r: &[f32; 4], li: usize| {
         rects.iter().any(|o| o.1 == li && o.0[0] < r[0] + r[2] && r[0] < o.0[0] + o.0[2])

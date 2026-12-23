@@ -1,0 +1,1 @@
+- **Highlights of neighboring lines touch between whole scales (`rune-runtime`).** At 1.25, 1.5 or 1.75 a bare row could show between two selected lines.
