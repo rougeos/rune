@@ -349,6 +349,7 @@ fn staged_done() -> StagedConfigure {
         requested_width: 100,
         requested_height: 80,
         shadow_insets: 0,
+        takes_input: true,
         phase: WirePopupPhase::Done,
         pending: StagedGeometry::None,
         scale_state: WireScaleState::Integer {

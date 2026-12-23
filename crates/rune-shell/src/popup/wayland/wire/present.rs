@@ -102,6 +102,7 @@ impl DisplayPopups {
             staged.shadow_insets,
         )?;
         let (queue, qh, backend) = (&self.queue, self.queue.handle(), self.conn.backend());
+        let (compositor, takes_input) = (&self.compositor, staged.takes_input);
         let (scale_state, frame_state) = (&mut staged.scale_state, &mut staged.frame_state);
         let frame_callbacks = &mut self.state.frame_callbacks;
         let mut requested_cb = None;
@@ -114,6 +115,20 @@ impl DisplayPopups {
                     layout.logical_width,
                     layout.logical_height,
                 );
+                // The shadow's margin takes no input: it lies over the parent beside the popup (a
+                // menu bar's next title), which must go on hearing the pointer there, and a press
+                // in it is a press outside.
+                if takes_input && layout.shadow_insets > 0 {
+                    let region = compositor.create_region(&qh, ());
+                    region.add(
+                        layout.shadow_insets,
+                        layout.shadow_insets,
+                        layout.logical_width,
+                        layout.logical_height,
+                    );
+                    wl_surface.set_input_region(Some(&region));
+                    region.destroy();
+                }
             }
             apply_wire_scale_state(wl_surface, viewport.as_ref(), scale_state, layout);
             requested_cb = request_frame_callback(
