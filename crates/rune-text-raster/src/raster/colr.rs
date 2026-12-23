@@ -26,7 +26,7 @@ pub fn rasterize(
     Some((pixels, at))
 }
 
-/// Glyph `glyph` of `font` as COLR v1 or v0 RGBA8 bytes at `size` px.
+/// Glyph `glyph` of `font` as COLR v1 or v0 straight-alpha RGBA8 bytes at `size` px.
 pub fn rasterize_rgba(
     font: &FontRef<'_>,
     glyph: u32,
@@ -74,7 +74,8 @@ pub fn rasterize_rgba(
     if !colr.paint(gid, &coords, &mut painter).ok()? {
         return None;
     }
-    let rgba: Vec<u8> = painter.layers.pop()?.0.iter().flat_map(|p| p.map(|c| (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8)).collect();
+    // The layers hold premultiplied colour, and `Pixels` takes straight alpha.
+    let rgba: Vec<u8> = painter.layers.pop()?.0.iter().flat_map(|&p| straight(p).map(|c| (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8)).collect();
     Some((rgba, Placement { left, top, width: w, height: h }))
 }
 
@@ -346,6 +347,10 @@ fn extend_t(extend: Extend, t: f32) -> f32 {
 }
 
 fn premul(c: [f32; 4]) -> [f32; 4] { [c[0] * c[3], c[1] * c[3], c[2] * c[3], c[3]] }
+
+fn straight(c: [f32; 4]) -> [f32; 4] {
+    if c[3] <= 0.0 { [0.0; 4] } else { [c[0] / c[3], c[1] / c[3], c[2] / c[3], c[3]] }
+}
 
 fn composite(mode: CompositeMode, src: [f32; 4], dst: [f32; 4]) -> [f32; 4] {
     let (sa, da) = (src[3], dst[3]);
