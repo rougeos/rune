@@ -432,7 +432,11 @@ mod live {
             let native = &mut l.native;
             let Some(cpu) = native.mode.cpu() else { return false };
             let upload = plan.upload_plan(size, cpu.frames.stride());
-            let put = Put::from_plan(upload, state.owed);
+            // A frame waited on that changed nothing is sent whole, as on Wayland: with nothing sent,
+            // its callbacks would wait for the next change and keep the window from resting.
+            let awaited = !state.hidden && rt.has_pending_after_presented();
+            let mut put = Put::from_plan(upload, state.owed);
+            if awaited && put.is_empty() { put = Put::All; }
             let _present = crate::frame::stage::StageGuard::enter(crate::frame::stage::FrameStage::Present);
             let _present_wd = crate::watchdog::enter_present();
             let sent = native.native_views.present_cpu(win_ref, nv_draws, nv_scale, || {
