@@ -90,6 +90,10 @@ fn replace_handle_quit_consent(
     }
 }
 
+/// `AppHandle::release_first_present_fitted`'s choice of the window's first size: its size and
+/// the room its screen gives it, in points, to the size it takes.
+#[doc(hidden)] pub type FirstPresentFit = Box<dyn FnMut((f32, f32), Option<(f32, f32)>) -> Option<(f32, f32)> + Send>;
+
 /// The non-generic part of [`Requests<S>`], drained by the window host.
 #[derive(Default)]
 #[doc(hidden)] pub struct WindowRequests {
@@ -112,6 +116,8 @@ fn replace_handle_quit_consent(
     pub quit_consent: Option<HandleQuitConsent>,
     /// `AppHandle::release_first_present`: the window's held first present may go.
     pub release_first_present: bool,
+    /// The size the released window takes first (`AppHandle::release_first_present_fitted`).
+    pub first_present_fit: Option<FirstPresentFit>,
     /// `AppHandle::wake` asked for `poll`.
     pub woken: bool,
     /// `AppHandle::wake_urgent` asked for one-shot urgent frame admission on macOS.
@@ -218,6 +224,8 @@ impl Drop for SharedCoreId {
     hold_first_present: Mutex<Option<Option<std::time::Duration>>>,
     /// A release that came while no window was there: the next window made is not held.
     first_present_released: AtomicBool,
+    /// A released window's size, still to be chosen: the window stays held until it is.
+    first_present_fit: Mutex<Option<FirstPresentFit>>,
     gpu_adapter_info: Mutex<Option<Arc<rune_gpu::AdapterInfo>>>,
     /// Shared terminal GPU-loss latch synced from `App::gpu_loss_policy` so any `AppHandle`
     /// cloned before or after `.gpu_loss_policy(...)` sees the app's latch.
@@ -290,6 +298,7 @@ impl SharedCore {
         let dropped_adapter = crate::sync::lock_unpoisoned(&self.gpu_adapter_info).take();
         let dropped_wake = crate::sync::lock_unpoisoned(&self.wake).take();
         let dropped_requests = std::mem::take(&mut *crate::sync::lock_unpoisoned(&self.requests));
+        let dropped_fit = self.take_first_present_fit();
         let dropped_args = std::mem::take(&mut *crate::sync::lock_unpoisoned(&self.open_args));
         let dropped_spotlight = std::mem::take(&mut *crate::sync::lock_unpoisoned(&self.spotlight_opens));
         let dropped_services = std::mem::take(&mut *crate::sync::lock_unpoisoned(&self.services));
@@ -301,7 +310,7 @@ impl SharedCore {
         self.close_overlays();
         #[cfg(target_arch = "wasm32")]
         drop(std::mem::take(&mut *crate::sync::lock_unpoisoned(&self.web_overlays)));
-        drop((dropped_native, dropped_adapter, dropped_wake, dropped_requests, dropped_args, dropped_spotlight, dropped_services, dropped_shares));
+        drop((dropped_native, dropped_adapter, dropped_wake, dropped_requests, dropped_fit, dropped_args, dropped_spotlight, dropped_services, dropped_shares));
         #[cfg(any(target_arch = "wasm32", test, feature = "test-hooks"))]
         if let Some(purge) = purge_island_updates {
             purge();
@@ -413,21 +422,49 @@ impl SharedCore {
     }
 
     /// Whether a window made now holds its first present, and its bound: `None` when it does
-    /// not, or when a release came before it was made (which that release spends).
+    /// not, or when a release came before it was made (which that release spends). Such a release
+    /// with a size to choose holds the window for no time: it is released, and sized, at once.
     #[doc(hidden)] pub fn take_first_present_hold(&self) -> Option<Option<std::time::Duration>> {
-        let hold = *crate::sync::lock_unpoisoned(&self.hold_first_present);
-        hold.filter(|_| !self.first_present_released.swap(false, Ordering::AcqRel))
+        let hold = (*crate::sync::lock_unpoisoned(&self.hold_first_present))?;
+        let released = self.first_present_released.swap(false, Ordering::AcqRel);
+        let mut fit = crate::sync::lock_unpoisoned(&self.first_present_fit);
+        if !released {
+            // Left by a window that closed before its size was chosen.
+            *fit = None;
+            return Some(hold);
+        }
+        fit.is_some().then_some(Some(std::time::Duration::ZERO))
     }
 
     /// Whether a window made now would hold its first present (`take_first_present_hold`),
     /// without spending an early release.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     #[doc(hidden)] pub fn first_present_hold_wanted(&self) -> bool {
-        crate::sync::lock_unpoisoned(&self.hold_first_present).is_some() && !self.first_present_released.load(Ordering::Acquire)
+        crate::sync::lock_unpoisoned(&self.hold_first_present).is_some()
+            && (!self.first_present_released.load(Ordering::Acquire) || self.first_present_fit_waits())
     }
 
     #[doc(hidden)] pub fn release_first_present(&self) {
         self.request(|q| q.release_first_present = true);
+    }
+
+    #[doc(hidden)] pub fn release_first_present_fitted(&self, fit: FirstPresentFit) {
+        self.request(|q| {
+            q.release_first_present = true;
+            q.first_present_fit = Some(fit);
+        });
+    }
+
+    #[doc(hidden)] pub fn set_first_present_fit(&self, fit: FirstPresentFit) {
+        *crate::sync::lock_unpoisoned(&self.first_present_fit) = Some(fit);
+    }
+
+    #[doc(hidden)] pub fn first_present_fit_waits(&self) -> bool {
+        crate::sync::lock_unpoisoned(&self.first_present_fit).is_some()
+    }
+
+    #[doc(hidden)] pub fn take_first_present_fit(&self) -> Option<FirstPresentFit> {
+        crate::sync::lock_unpoisoned(&self.first_present_fit).take()
     }
 
     /// A release with no window there: it is for the next window made.

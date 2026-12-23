@@ -308,6 +308,11 @@ impl dyn WindowApp + '_ {
         self.driver(|rt, app| rt.build_for_show(app))
     }
 
+    /// Runs the view and the layout now, drawing nothing (a held first present's size).
+    #[doc(hidden)] pub fn layout_undrawn(&mut self) {
+        self.driver(|rt, app| rt.hidden_timer_frame(app));
+    }
+
     #[doc(hidden)] pub fn content_height(&mut self) -> f32 {
         self.driver(|rt, app| rt.content_height(app))
     }
