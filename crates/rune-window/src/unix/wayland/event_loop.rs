@@ -213,6 +213,7 @@ impl ActiveLoopBackend for WaylandActiveLoop {
             frame_callback_state: FrameCallbackState::None,
             next_frame_callback_id: 0,
             pending_frame_callback: None,
+            told_activated: None,
             pending_configure: PendingConfigure::default(),
             last_configure: None,
             configured_resize_size: (None, None),

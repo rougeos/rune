@@ -42,10 +42,10 @@ use super::super::state::WaylandState;
 
 use super::configure::{
     ActiveTouches, ConfigureOutcome, ConfirmedConfigure, PendingConfigure, XdgSizeConstraintOp,
-    XdgSizeConstraints, clamp_u32_to_xdg_i32, clamp_xdg_extent, commit_pending_configure,
-    opaque_region_rects, plan_xdg_size_constraint_ops, resolve_effective_corner_radius,
-    resolve_resize_bounds, resolve_xdg_size_constraints, take_stale_floating_echo,
-    xdg_window_geometry,
+    XdgSizeConstraints, XdgWindowStates, activation_owed, clamp_u32_to_xdg_i32, clamp_xdg_extent,
+    commit_pending_configure, opaque_region_rects, plan_xdg_size_constraint_ops,
+    resolve_effective_corner_radius, resolve_resize_bounds, resolve_xdg_size_constraints,
+    take_stale_floating_echo, xdg_window_geometry,
 };
 
 /// Snapshot of an entered pointer's identity, logical position, and latest serials.
@@ -194,6 +194,8 @@ pub(crate) struct WaylandWindowState {
     pub(crate) pending_frame_callback: Option<(u64, WlCallback)>,
     pub(crate) pending_configure: PendingConfigure,
     pub(crate) last_configure: Option<ConfirmedConfigure>,
+    /// The last `WindowEvent::Activated` sent.
+    pub(crate) told_activated: Option<bool>,
     pub(crate) configured_resize_size: (Option<u32>, Option<u32>),
 
     pub(crate) focused_seats: Vec<ObjectId>,
@@ -249,6 +251,19 @@ impl WaylandWindowState {
         } else {
             false
         }
+    }
+
+    /// The `WindowEvent::Activated` to send now, taken as sent: after a configure, or after a
+    /// frame of the window was shown (`shown`).
+    pub(crate) fn take_activation(&mut self, shown: bool) -> Option<bool> {
+        let states = self.last_configure?.states;
+        let owed = activation_owed(
+            self.told_activated,
+            states.contains(XdgWindowStates::ACTIVATED),
+            shown,
+        )?;
+        self.told_activated = Some(owed);
+        Some(owed)
     }
 
     pub(crate) fn take_redraw_ready(&mut self) -> bool {

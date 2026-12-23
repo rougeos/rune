@@ -393,6 +393,16 @@ pub(crate) fn suspended_occlusion_transition(
     (is_suspended != was_suspended).then_some(is_suspended)
 }
 
+/// The `WindowEvent::Activated` owed to a window that was last told `told` (`None`: nothing yet)
+/// and now has, or has not, `xdg_toplevel`'s `ACTIVATED`.
+///
+/// A window maps before it is activated, so one that has not shown a frame yet (`shown`) is not
+/// told that it is inactive: it may be about to open in front.
+#[inline]
+pub(crate) fn activation_owed(told: Option<bool>, activated: bool, shown: bool) -> Option<bool> {
+    (told != Some(activated) && (activated || shown || told.is_some())).then_some(activated)
+}
+
 /// Evaluates whether a configure transition requires a resize event, occlusion event, and/or
 /// fixed-size constraint resynchronization.
 pub(crate) fn evaluate_configure(

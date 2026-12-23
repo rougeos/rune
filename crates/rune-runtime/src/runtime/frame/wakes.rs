@@ -133,6 +133,29 @@ impl RuntimeCore {
         self.window_focus_inner(app, focused, true)
     }
 
+    /// Runs `App::on_activated`: the window's active state, by the display server's word. It moves
+    /// neither the keyboard's focus nor anything that follows it (held keys, the caret, hover).
+    #[doc(hidden)] pub fn window_activated(&mut self, app: &mut dyn AppDriver, active: bool) {
+        if !app.has_on_activated() {
+            return;
+        }
+        let (mut one, stall) = self.begin_update(app);
+        if self.panic_recovery_enabled() {
+            let _loc = crate::runtime::panic_recovery::LocationScopeGuard::enter(self.panic_location_capture_enabled());
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| app.on_activated(active, &mut one))) {
+                Ok(()) => { self.finish_update(app, stall, one, true, false); }
+                Err(payload) => {
+                    drop(one);
+                    stall.end_named("on_activated");
+                    self.handle_caught_panic(app, panic_recovery::PanicPhase::Handler, payload);
+                }
+            }
+        } else {
+            app.on_activated(active, &mut one);
+            self.finish_update(app, stall, one, true, false);
+        }
+    }
+
     fn window_focus_inner(&mut self, app: &mut dyn AppDriver, focused: bool, keep_hover: bool) -> bool {
         // Every focus gain, even one a hide without blur left unreported.
         if focused { self.kbd.keys_lost = false; self.kbd.focus_lost_sent = false; }

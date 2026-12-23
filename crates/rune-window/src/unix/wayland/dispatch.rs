@@ -114,11 +114,15 @@ impl Dispatch<WlCallback, FrameCallbackData> for WaylandState {
         let wl_callback::Event::Done { .. } = event else {
             return;
         };
-        let matched = state.windows.get(&data.window_id).is_some_and(|win| {
-            win.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .frame_callback_received(data.callback_id)
+        let (matched, activated) = state.windows.get(&data.window_id).map_or((false, None), |win| {
+            let mut st = win.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let matched = st.frame_callback_received(data.callback_id);
+            (matched, if matched { st.take_activation(true) } else { None })
         });
+        if let Some(activated) = activated {
+            state.events_sink.push_window_event(WindowEvent::Activated(activated), data.window_id);
+            state.dispatched_events = true;
+        }
         if matched
             && state
                 .redraw_flags
@@ -245,16 +249,20 @@ impl Dispatch<XdgSurface, WindowObjectData> for WaylandState {
         let Some(win) = state.windows.get(&window_id) else {
             return;
         };
-        let (outcome, phys) = {
+        let (outcome, activated, phys) = {
             let mut st = win.lock().unwrap();
             st.initial_configure_done = true;
             let outcome = st.apply_configure();
+            let activated = st.take_activation(false);
             if outcome.occluded == Some(false) {
                 st.cancel_frame_callback();
             }
             let phys = logical_to_physical_rounded(st.size, st.scale_factor);
-            (outcome, phys)
+            (outcome, activated, phys)
         };
+        if let Some(activated) = activated {
+            state.events_sink.push_window_event(WindowEvent::Activated(activated), window_id);
+        }
         if let Some(occluded) = outcome.occluded {
             state.events_sink.push_window_event(WindowEvent::Occluded(occluded), window_id);
         }

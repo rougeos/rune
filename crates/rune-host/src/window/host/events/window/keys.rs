@@ -249,6 +249,16 @@ impl Host {
         self.sync_windows_input_pane_focus();
     }
 
+    #[doc(hidden)] pub fn on_activated(&mut self, event_loop: &ActiveEventLoop, active: bool) {
+        self.app.window_activated(active);
+        self.shell(event_loop);
+        if let Some(l) = self.win.as_mut()
+            && self.app.rt().stale()
+        {
+            l.request_redraw();
+        }
+    }
+
     #[doc(hidden)] pub fn on_keyboard_input(&mut self, event_loop: &ActiveEventLoop, event: winit::event::KeyEvent) {
         #[cfg(target_os = "macos")]
         if (matches!(event.physical_key, winit::keyboard::PhysicalKey::Code(winit::keyboard::KeyCode::Escape))
