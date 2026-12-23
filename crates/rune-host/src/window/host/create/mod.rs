@@ -814,6 +814,8 @@ impl Host {
     /// (`AppHandle::release_first_present_fitted`), the window takes its size first.
     #[doc(hidden)] pub fn release_first_present(&mut self, fit: Option<crate::app::FirstPresentFit>) {
         let fits = fit.is_some();
+        // The release lays the window out itself, now or with its first frame.
+        drop(self.shared.take_held_present_fit());
         if let Some(fit) = fit { self.shared.set_first_present_fit(fit); }
         let Some(w) = self.win.as_mut() else {
             self.shared.first_present_released_early();
@@ -835,21 +837,50 @@ impl Host {
         if !self.fit_first_present() { self.show_released(); }
     }
 
+    /// `AppHandle::fit_held_present`: a held window is laid out and takes the size chosen from
+    /// its content, and stays held. On Wayland that waits, as a release's choice does, for the
+    /// gate of the next frame after the window's first configure.
+    #[doc(hidden)] pub fn fit_held_present(&mut self, fit: crate::app::FirstPresentFit) {
+        // Released with a size still to choose: that one lays it out.
+        if self.shared.first_present_fit_waits() { return; }
+        if !self.win.as_ref().is_some_and(|w| w.first_frame.held()) { return; }
+        self.shared.set_held_present_fit(fit);
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        if self.wayland && let Some(w) = self.win.as_ref() {
+            w.request_redraw();
+            return;
+        }
+        self.fit_while_held();
+    }
+
+    /// Runs what `fit_held_present` left to run, if anything.
+    #[doc(hidden)] pub fn fit_while_held(&mut self) {
+        if let Some(fit) = self.shared.take_held_present_fit() { self.fit_window(fit); }
+    }
+
     /// Chooses a released window's first size, if that is still to do, and lets it show. While
     /// nothing is drawn, the content is laid out at the size the window has, and again after a
     /// change. Returns whether there was a size to choose.
     #[doc(hidden)] pub fn fit_first_present(&mut self) -> bool {
+        let Some(fit) = self.shared.take_first_present_fit() else { return false };
+        self.fit_window(fit);
+        self.show_released();
+        true
+    }
+
+    /// Lays out a window that has presented nothing, and gives it the size `fit` chooses. The
+    /// last size it takes is laid out too, so that `El::on_layout` has reported it on return.
+    fn fit_window(&mut self, mut fit: crate::app::FirstPresentFit) {
         /// A second look after the first change, for surroundings that depend on the size (a
         /// sidebar that folds away in a narrow window); a third size is not looked for.
         const LOOKS: usize = 2;
-        let Some(mut fit) = self.shared.take_first_present_fit() else { return false };
         for _ in 0..LOOKS {
             // Not settled, the window opens all the same, at the size `fit` makes of what is known.
             let settled = self.app.layout_undrawn();
             self.clipboard.flush_core(self.app.rt_mut());
             let size = self.app.rt().window_viewport();
-            let Some(to) = fit(size, self.screen_room(), settled) else { break };
-            if (to.0 - size.0).abs() < 0.5 && (to.1 - size.1).abs() < 0.5 { break; }
+            let Some(to) = fit(size, self.screen_room(), settled) else { return };
+            if (to.0 - size.0).abs() < 0.5 && (to.1 - size.1).abs() < 0.5 { return; }
             let request = crate::window::frame::FrameRequest {
                 size: Some(to),
                 center: true,
@@ -860,8 +891,8 @@ impl Host {
             *frame = Some(frame.unwrap_or_default().merge(request));
             self.take_frame_request(0.0, false);
         }
-        self.show_released();
-        true
+        self.app.layout_undrawn();
+        self.clipboard.flush_core(self.app.rt_mut());
     }
 
     /// The most the window's content may take on its screen, in points: the bounds the compositor

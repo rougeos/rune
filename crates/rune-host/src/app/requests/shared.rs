@@ -567,6 +567,7 @@ impl WindowRequests {
             || self.place.is_some()
             || self.app_hide.is_some()
             || self.release_first_present
+            || self.held_present_fit.is_some()
     }
 
     #[cfg(not(target_arch = "wasm32"))]

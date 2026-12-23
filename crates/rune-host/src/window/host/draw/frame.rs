@@ -53,7 +53,10 @@ impl FrameHost for WindowFrame<'_> {
         if l.first_frame.held() {
             self.state.frame_scope.end();
             // Released with a size to choose: chosen now, and drawn by the next frame.
-            if !self.host.fit_first_present() { self.host.held_frame(); }
+            if !self.host.fit_first_present() {
+                self.host.fit_while_held();
+                self.host.held_frame();
+            }
             return Gate::Skip;
         }
         let hidden = launcher && !self.host.life.shown();

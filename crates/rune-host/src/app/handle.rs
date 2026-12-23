@@ -120,6 +120,22 @@ impl<S: 'static> AppHandle<S> {
         self.shared.core.release_first_present_fitted(Box::new(fit));
     }
 
+    /// Lays out a window whose first present is held (`App::hold_first_present`) and lets it take
+    /// a size chosen from its content, as
+    /// [`release_first_present_fitted`](Self::release_first_present_fitted) does and with the same
+    /// `fit`, but the window stays held. A held window's frames do not run its view or its layout:
+    /// this is how an app hears `El::on_layout`, and the window's scale, before the first frame,
+    /// for content made at the size it is shown (a picture decoded for it). `fit` is dropped once
+    /// the sizes it chose are laid out and reported. Its `None` keeps the window's size. Asked
+    /// again before it ran, the later `fit` is the one used. Does nothing with no held window; a
+    /// release that comes first takes its place.
+    pub fn fit_held_present(
+        &self,
+        fit: impl FnMut((f32, f32), Option<(f32, f32)>, bool) -> Option<(f32, f32)> + Send + 'static,
+    ) {
+        self.shared.core.fit_held_present(Box::new(fit));
+    }
+
     /// Close the window as the close button would (`App::on_close` runs; without
     /// `keep_running` the app quits).
     #[inline]

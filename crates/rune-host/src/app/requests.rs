@@ -118,6 +118,8 @@ fn replace_handle_quit_consent(
     pub release_first_present: bool,
     /// The size the released window takes first (`AppHandle::release_first_present_fitted`).
     pub first_present_fit: Option<FirstPresentFit>,
+    /// `AppHandle::fit_held_present`: the held window is laid out and sized, and stays held.
+    pub held_present_fit: Option<FirstPresentFit>,
     /// `AppHandle::wake` asked for `poll`.
     pub woken: bool,
     /// `AppHandle::wake_urgent` asked for one-shot urgent frame admission on macOS.
@@ -226,6 +228,8 @@ impl Drop for SharedCoreId {
     first_present_released: AtomicBool,
     /// A released window's size, still to be chosen: the window stays held until it is.
     first_present_fit: Mutex<Option<FirstPresentFit>>,
+    /// A held window's layout and size, still to be run: the window stays held after it.
+    held_present_fit: Mutex<Option<FirstPresentFit>>,
     gpu_adapter_info: Mutex<Option<Arc<rune_gpu::AdapterInfo>>>,
     /// Shared terminal GPU-loss latch synced from `App::gpu_loss_policy` so any `AppHandle`
     /// cloned before or after `.gpu_loss_policy(...)` sees the app's latch.
@@ -298,7 +302,7 @@ impl SharedCore {
         let dropped_adapter = crate::sync::lock_unpoisoned(&self.gpu_adapter_info).take();
         let dropped_wake = crate::sync::lock_unpoisoned(&self.wake).take();
         let dropped_requests = std::mem::take(&mut *crate::sync::lock_unpoisoned(&self.requests));
-        let dropped_fit = self.take_first_present_fit();
+        let dropped_fit = (self.take_first_present_fit(), self.take_held_present_fit());
         let dropped_args = std::mem::take(&mut *crate::sync::lock_unpoisoned(&self.open_args));
         let dropped_spotlight = std::mem::take(&mut *crate::sync::lock_unpoisoned(&self.spotlight_opens));
         let dropped_services = std::mem::take(&mut *crate::sync::lock_unpoisoned(&self.services));
@@ -426,6 +430,8 @@ impl SharedCore {
     /// with a size to choose holds the window for no time: it is released, and sized, at once.
     #[doc(hidden)] pub fn take_first_present_hold(&self) -> Option<Option<std::time::Duration>> {
         let hold = (*crate::sync::lock_unpoisoned(&self.hold_first_present))?;
+        // Left by a window that closed before it ran.
+        drop(self.take_held_present_fit());
         let released = self.first_present_released.swap(false, Ordering::AcqRel);
         let mut fit = crate::sync::lock_unpoisoned(&self.first_present_fit);
         if !released {
@@ -465,6 +471,22 @@ impl SharedCore {
 
     #[doc(hidden)] pub fn take_first_present_fit(&self) -> Option<FirstPresentFit> {
         crate::sync::lock_unpoisoned(&self.first_present_fit).take()
+    }
+
+    #[doc(hidden)] pub fn fit_held_present(&self, fit: FirstPresentFit) {
+        // The one it replaces is dropped outside the lock: it is the app's.
+        let mut replaced = None;
+        self.request(|q| replaced = q.held_present_fit.replace(fit));
+        drop(replaced);
+    }
+
+    #[doc(hidden)] pub fn set_held_present_fit(&self, fit: FirstPresentFit) {
+        let replaced = crate::sync::lock_unpoisoned(&self.held_present_fit).replace(fit);
+        drop(replaced);
+    }
+
+    #[doc(hidden)] pub fn take_held_present_fit(&self) -> Option<FirstPresentFit> {
+        crate::sync::lock_unpoisoned(&self.held_present_fit).take()
     }
 
     /// A release with no window there: it is for the next window made.
