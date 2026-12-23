@@ -69,6 +69,40 @@ fn vs(i: In) -> Out {
     return base_vs(i);
 }
 
+// Where the quad of a linear gradient's stop segment has its corner: over the segment's own
+// stretch only. A gradient of many stops is one segment per pair, each on the whole box, and a
+// pixel outside a segment's stretch would be shaded and blended for nothing. The two edges the
+// gradient runs along stay at `lo` and `hi`; the other two follow the lines where `t` is t0 and
+// t1, a pixel outside them, so `fs` alone still decides which segment a pixel at a stop is in. A
+// slanted edge may pass outside the box, where `fs` covers nothing: cut at the box's edge on one
+// side only, it would leave out pixels of the stretch. A line that is outside the box at the
+// middle of the quad gives way to the box's edge, and so does an end that isn't an open stop.
+fn stretch_corner(i: In, lo: vec2<f32>, hi: vec2<f32>, corner: vec2<f32>) -> vec2<f32> {
+    let extent = abs(i.uv.xy) * (hi - lo);
+    let down = extent.y >= extent.x;
+    // Named as for a gradient that runs mostly down: `y` along it, `x` across.
+    let slope = select(i.uv.yx, i.uv.xy, down);
+    let far = select(corner.yx, corner, down) > vec2<f32>(0.5);
+    let a = select(lo.yx, lo, down);
+    let b = select(hi.yx, hi, down);
+    let center = i.rect.xy + i.rect.zw * 0.5;
+    let mid = select(center.yx, center, down);
+    let x = select(a.x, b.x, far.x);
+    var y = select(a.y, b.y, far.y);
+    // With a positive slope `t` grows down the box: the far edge is then t1's, else t0's.
+    let raw = select(i.params.x, i.params.w, far.y == (slope.y > 0.0));
+    if (raw >= 1.5 && slope.y != 0.0) {
+        let at = vec2<f32>(x, (a.x + b.x) * 0.5) - vec2<f32>(mid.x);
+        let line = vec2<f32>(mid.y) + (vec2<f32>(raw - 2.5) - slope.x * at) / slope.y;
+        if (far.y && line.y < b.y) {
+            y = max(line.x + 1.0, a.y);
+        } else if (!far.y && line.y > a.y) {
+            y = min(line.x - 1.0, b.y);
+        }
+    }
+    return select(vec2<f32>(y, x), vec2<f32>(x, y), down);
+}
+
 fn base_vs(i: In) -> Out {
     let corner = vec2<f32>(f32(i.vi & 1u), f32(i.vi >> 1u));
     let pb = bitcast<u32>(i.params.y);
@@ -136,7 +170,10 @@ fn base_vs(i: In) -> Out {
             }
         }
     }
-    let p = select(lo, hi, corner > vec2<f32>(0.5));
+    var p = select(lo, hi, corner > vec2<f32>(0.5));
+    if (kind > 10.5 && kind < 11.5 && i.uv.z == 0.0 && quad_finite) {
+        p = stretch_corner(i, lo, hi, corner);
+    }
     var screen = p;
     // Icon loops rotate the quad, not its atlas allocation. Local p still samples the glyph.
     if (kind > 1.5 && kind < 2.5 && i.params.x != 0.0) {
