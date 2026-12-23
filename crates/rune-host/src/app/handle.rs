@@ -101,6 +101,25 @@ impl<S: 'static> AppHandle<S> {
     #[inline]
     pub fn release_first_present(&self) { self.shared.core.release_first_present(); }
 
+    /// [`release_first_present`](Self::release_first_present), the window first taking a size
+    /// chosen from its content, so that the first frame shown already has it. While nothing is
+    /// drawn yet, the window is laid out at the size it has and `fit` is called on the window's
+    /// thread (what `El::on_layout` reported is up to date) with that size and with the room its
+    /// screen gives it: the bounds the compositor sent on Wayland, the screen's visible area on
+    /// macOS, `None` where neither is known. Its last argument is false when `on_layout` handlers
+    /// still changed the layout after the last round there is: the window opens all the same, with
+    /// what is known. The size it returns, in points, is held to the
+    /// window's limits (never to the room, which is `fit`'s to respect) and applied at once,
+    /// centred on macOS; `None` keeps the window's size. After a change the content is laid out
+    /// again and `fit` is called once more, for content whose surroundings depend on the size.
+    /// A maximized, tiled or fullscreen Wayland window keeps the size for when it floats again.
+    pub fn release_first_present_fitted(
+        &self,
+        fit: impl FnMut((f32, f32), Option<(f32, f32)>, bool) -> Option<(f32, f32)> + Send + 'static,
+    ) {
+        self.shared.core.release_first_present_fitted(Box::new(fit));
+    }
+
     /// Close the window as the close button would (`App::on_close` runs; without
     /// `keep_running` the app quits).
     #[inline]

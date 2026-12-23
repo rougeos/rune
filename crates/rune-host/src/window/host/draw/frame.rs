@@ -52,7 +52,8 @@ impl FrameHost for WindowFrame<'_> {
         // A held first present (`App::hold_first_present`): nothing is drawn or presented.
         if l.first_frame.held() {
             self.state.frame_scope.end();
-            self.host.held_frame();
+            // Released with a size to choose: chosen now, and drawn by the next frame.
+            if !self.host.fit_first_present() { self.host.held_frame(); }
             return Gate::Skip;
         }
         let hidden = launcher && !self.host.life.shown();

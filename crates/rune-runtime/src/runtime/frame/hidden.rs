@@ -33,6 +33,28 @@ impl RuntimeCore {
         true
     }
 
+    /// Builds and lays out what changed, drawing nothing, and delivers what the layout reported.
+    /// `El::on_layout` waits in the queue for the frame after the one that laid it out: that
+    /// frame runs now, and one more for each time a handler changed what is laid out, at most
+    /// [`drain::MAX_POLL_ROUNDS`]. Returns whether the layout settled. When it did not, the
+    /// caller goes on with what is known, the last reports delivered. What changed after them may
+    /// never be reported: past its own bound on echoes the layout falls quiet.
+    #[doc(hidden)] pub fn layout_undrawn(&mut self, app: &mut dyn AppDriver) -> bool {
+        self.hidden_timer_frame(app);
+        let polled = self.polled_at();
+        drain::drain_turn(
+            self,
+            // Not `has_input_waiting`: that leaves the layout's reports out.
+            |rt| !rt.frame.poll_capped() && rt.has_pending_input(),
+            |rt, _| {
+                rt.frame.set_follow_up_poll(polled);
+                rt.hidden_timer_frame(app);
+            },
+        );
+        // A layout fallen quiet leaves the queue empty too: that alone is not rest.
+        !self.has_pending_input() && self.layout_feedback_open()
+    }
+
     /// A hidden or covered host's due timer or wake. `poll` and due timers run now; the view
     /// and layout wait, dirty, for the frame that shows the host. Queued input and drag ends—
     /// whether already waiting at entry or queued by `poll` (such as `Tx::send_key`,
