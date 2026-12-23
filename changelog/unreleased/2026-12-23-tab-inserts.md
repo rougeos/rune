@@ -1,0 +1,1 @@
+- **A multi-line field can take Tab as text (`El::tab_inserts`).** Off by default. Ctrl+Tab then moves the focus.

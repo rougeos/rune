@@ -417,6 +417,8 @@ pub struct InputSpec {
     #[doc(hidden)] pub accepts_text_drop: bool,
     /// [`El::indent_with_tab`]: unmodified `Tab` / `Shift+Tab` indent or outdent rich code blocks and list items.
     #[doc(hidden)] pub indent_with_tab: bool,
+    /// [`El::tab_inserts`]: unmodified `Tab` types a tab character and `Ctrl+Tab` moves focus.
+    #[doc(hidden)] pub tab_inserts: bool,
     /// [`El::coalesce_edits`]: caller guarantees plain edits keep binding and edit policy stable.
     #[doc(hidden)] pub coalesce_edits: bool,
     /// [`El::multi_caret_click`]: modifier key mode for additive pointer multi-caret clicks/drags.
@@ -674,6 +676,7 @@ impl InputSpec {
             drag_selection: true,
             accepts_text_drop: true,
             indent_with_tab: true,
+            tab_inserts: false,
             coalesce_edits: false,
             multi_caret_click: MultiCaretClick::Off,
             read_only: false,

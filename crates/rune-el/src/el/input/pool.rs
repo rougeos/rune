@@ -343,6 +343,7 @@ impl InputSpec {
         self.drag_selection = true;
         self.accepts_text_drop = true;
         self.indent_with_tab = true;
+        self.tab_inserts = false;
         self.coalesce_edits = false;
         self.multi_caret_click = MultiCaretClick::Off;
         self.read_only = false;

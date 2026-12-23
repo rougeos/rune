@@ -43,6 +43,14 @@ fn classify_command_dispatch(ev: &KeyEvent, commands: &crate::edit::KeyCommands)
     }
 }
 
+/// What a Tab means in a field that takes Tab as text (`El::tab_inserts`).
+enum TabInText {
+    /// The tab character, as a typed key.
+    Typed(KeyEvent),
+    /// The `Tab` or `Shift+Tab` that moves focus from here.
+    Leaves(KeyEvent),
+}
+
 fn read_only_allows_key(ev: &KeyEvent, platform: crate::KeyPlatform) -> bool {
     if ev.edit_command_on(platform) == Some('a') {
         return true;
@@ -266,8 +274,22 @@ impl RuntimeCore {
         if !ext_mod && self.try_focused_tab_edit(app, ev, read_only, key_platform, one) {
             return Handled;
         }
+        // In a field that takes Tab as text (`El::tab_inserts`), Tab is typed, and Ctrl+Tab is the
+        // Tab that moves focus.
+        let tab = if ext_mod { None } else { self.tab_in_text(ev, read_only) };
+        if let Some(TabInText::Typed(typed)) = &tab
+            && one.with_physical_key(physical_key, |one| {
+                self.try_focused_key_edit(app, typed, &crate::edit::KeyCommands::default(), read_only, key_platform, ext_mod, one)
+            })
+        {
+            return Handled;
+        }
+        let focus_ev = match &tab {
+            Some(TabInText::Leaves(moves)) => moves,
+            _ => ev,
+        };
         if !ext_mod {
-            match self.focus_key(app, ev, shown, layer_scope, physical_key, one) {
+            match self.focus_key(app, focus_ev, shown, layer_scope, physical_key, one) {
                 focus::FocusKeyOutcome::Local => {
                     return if !self.commit.dirty && !one.cold().is_some_and(|c| c.non_reveal_frame_work()) {
                         input::KeyOutcome::Local
@@ -345,6 +367,28 @@ impl RuntimeCore {
         if !repeat && self.context_menu_key(app, ev, one) { return Handled; }
         if self.page_scroll(app, ev) { return Scrolled; }
         if self.playground_key(app, ev, one) { Handled } else { Ignored }
+    }
+
+    /// What `ev` means when it is a Tab and the focused field takes Tab as text
+    /// (`El::tab_inserts`). `None` for every other key and field, and for a Tab that does there
+    /// what it does everywhere: Shift+Tab, and any Tab in a field that cannot be typed in.
+    fn tab_in_text(&self, ev: &KeyEvent, read_only: bool) -> Option<TabInText> {
+        use crate::{Key, Mods};
+        let m = ev.mods;
+        if ev.key != Key::Tab
+            || m.alt
+            || m.logo
+            || !self.focused_input().is_some_and(|i| i.tab_inserts && !i.single_line && !i.edit.is_secure())
+        {
+            return None;
+        }
+        // Off macOS `cmd` is set with Ctrl; on macOS it comes with `logo`.
+        if m.ctrl {
+            let mods = Mods { shift: m.shift, ..Mods::NONE };
+            return Some(TabInText::Leaves(KeyEvent { key: Key::Tab, mods }));
+        }
+        (!m.shift && !read_only && !self.focused_input_disabled())
+            .then(|| TabInText::Typed(KeyEvent { key: Key::Text("\t".into()), mods: Mods::NONE }))
     }
 
     /// Copy or cut the focused text field's selection, shared by keyboard `Cmd/Ctrl+C/X` and
