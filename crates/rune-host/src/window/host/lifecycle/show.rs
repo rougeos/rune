@@ -160,7 +160,8 @@ impl Host {
                         restored_hidden |= self.note_hidden_surface_shown();
                         self.sync_macos_panel_input();
                     }
-                    if let Some(w) = &mut self.win { w.show(focus); }
+                    // On macOS a held first present is ordered in at its release, not before.
+                    if let Some(w) = &mut self.win && !(cfg!(target_os = "macos") && w.first_frame.held()) { w.show(focus); }
                     #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")), feature = "x11"))]
                     if !self.wayland
                         && self.linux_window.skip_taskbar

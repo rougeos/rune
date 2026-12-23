@@ -103,6 +103,7 @@ impl<S: 'static> AppHandle<S> {
     #[inline]
     pub fn activate(&self, token: impl Into<String>) { self.shared.core.activate(token.into()); }
 
+
     /// Close the window as the close button would (`App::on_close` runs; without
     /// `keep_running` the app quits).
     #[inline]

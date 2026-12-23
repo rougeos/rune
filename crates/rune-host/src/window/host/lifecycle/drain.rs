@@ -362,6 +362,8 @@ impl Host {
             self.first_present.cancel();
             return;
         }
+        // Ours beside it: the hold of `App::hold_first_present`.
+        self.release_held_present();
         for effect in self.first_present.step(crate::window::state::FirstPresentEvent::Release) {
             let crate::window::state::FirstPresentEffect::Reveal { focus } = effect;
             #[cfg(target_os = "macos")]

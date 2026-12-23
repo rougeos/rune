@@ -77,7 +77,7 @@ use super::*;
         view_formats: vec![],
         color_space: Default::default(),
     };
-    let mut first_frame = FirstFrame::opened(crate::time::now());
+    let mut first_frame = host.opened_first_frame();
     if init.launcher {
         first_frame.prepare(crate::time::now());
     }

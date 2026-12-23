@@ -334,7 +334,8 @@ pub fn analyze_stall_trial(
                         Some(FrameSkip::Timeout) => {
                             skipped_timeout = skipped_timeout.saturating_add(1);
                         }
-                        Some(FrameSkip::Covered) => {
+                        // A held window is unseen by choice, as a covered one is: no stall.
+                        Some(FrameSkip::Covered | FrameSkip::Held) => {
                             skipped_covered = skipped_covered.saturating_add(1);
                         }
                         Some(FrameSkip::Surface) => {
