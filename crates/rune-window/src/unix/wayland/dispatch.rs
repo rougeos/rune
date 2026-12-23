@@ -38,7 +38,7 @@ use crate::event::WindowEvent;
 use crate::window::ActivationToken;
 
 use super::state::{ActivationTokenData, WaylandState, WindowObjectData};
-use super::window::FrameCallbackData;
+use super::window::{FirstFrameSyncData, FrameCallbackData};
 use super::window::configure::{XdgDecorationMode, XdgWindowStates, parse_wm_capabilities};
 use super::{logical_to_physical_rounded, make_window_id};
 
@@ -108,23 +108,51 @@ impl Dispatch<WlCallback, FrameCallbackData> for WaylandState {
         _proxy: &WlCallback,
         event: wl_callback::Event,
         data: &FrameCallbackData,
-        _conn: &Connection,
-        _qh: &QueueHandle<Self>,
+        conn: &Connection,
+        qh: &QueueHandle<Self>,
     ) {
         let wl_callback::Event::Done { .. } = event else {
             return;
         };
-        let matched = state.windows.get(&data.window_id).is_some_and(|win| {
-            win.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .frame_callback_received(data.callback_id)
+        let (matched, untold) = state.windows.get(&data.window_id).map_or((false, false), |win| {
+            let mut st = win.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let matched = st.frame_callback_received(data.callback_id);
+            (matched, matched && st.told_activated.is_none())
         });
+        if untold {
+            // The compositor may show the frame before it sends the configure that the map made
+            // it owe, so its answer to a `sync` made now is waited for.
+            conn.display().sync(qh, FirstFrameSyncData { window_id: data.window_id });
+            conn.flush().ok();
+        }
         if matched
             && state
                 .redraw_flags
                 .get(&data.window_id)
                 .is_some_and(|flag| flag.load(Ordering::Acquire))
         {
+            state.dispatched_events = true;
+        }
+    }
+}
+
+impl Dispatch<WlCallback, FirstFrameSyncData> for WaylandState {
+    fn event(
+        state: &mut Self,
+        _proxy: &WlCallback,
+        event: wl_callback::Event,
+        data: &FirstFrameSyncData,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
+        let wl_callback::Event::Done { .. } = event else {
+            return;
+        };
+        let activated = state.windows.get(&data.window_id).and_then(|win| {
+            win.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take_activation(true)
+        });
+        if let Some(activated) = activated {
+            state.events_sink.push_window_event(WindowEvent::Activated(activated), data.window_id);
             state.dispatched_events = true;
         }
     }
@@ -245,16 +273,20 @@ impl Dispatch<XdgSurface, WindowObjectData> for WaylandState {
         let Some(win) = state.windows.get(&window_id) else {
             return;
         };
-        let (outcome, phys) = {
+        let (outcome, activated, phys) = {
             let mut st = win.lock().unwrap();
             st.initial_configure_done = true;
             let outcome = st.apply_configure();
+            let activated = st.take_activation(false);
             if outcome.occluded == Some(false) {
                 st.cancel_frame_callback();
             }
             let phys = logical_to_physical_rounded(st.size, st.scale_factor);
-            (outcome, phys)
+            (outcome, activated, phys)
         };
+        if let Some(activated) = activated {
+            state.events_sink.push_window_event(WindowEvent::Activated(activated), window_id);
+        }
         if let Some(occluded) = outcome.occluded {
             state.events_sink.push_window_event(WindowEvent::Occluded(occluded), window_id);
         }

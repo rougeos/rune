@@ -112,8 +112,8 @@ mod wayland_tests {
     };
     use crate::unix::wayland::state::should_mark_dispatched;
     use crate::unix::wayland::window::configure::{
-        ActiveTouches, ConfirmedConfigure, XdgDecorationMode, XdgWindowStates, evaluate_configure,
-        opaque_region_rects, parse_wm_capabilities, position_within_surface,
+        ActiveTouches, ConfirmedConfigure, XdgDecorationMode, XdgWindowStates, activation_owed,
+        evaluate_configure, opaque_region_rects, parse_wm_capabilities, position_within_surface,
         suspended_occlusion_transition,
     };
     use crate::window::WaylandWmCapabilities;
@@ -214,6 +214,20 @@ mod wayland_tests {
         assert_eq!(suspended_occlusion_transition(6, Some(suspended), activated), Some(false));
         assert_eq!(suspended_occlusion_transition(5, None, suspended), None);
         assert_eq!(suspended_occlusion_transition(5, Some(empty), suspended), None);
+    }
+
+    #[test]
+    fn activation_is_owed_once_a_change_and_false_only_after_a_shown_frame() {
+        // Opening in front: activated by the map, then the first frame is shown.
+        assert_eq!(activation_owed(None, false, false), None);
+        assert_eq!(activation_owed(None, true, false), Some(true));
+        assert_eq!(activation_owed(Some(true), true, true), None);
+        // Opening behind: told so once its first frame has been shown.
+        assert_eq!(activation_owed(None, false, true), Some(false));
+        assert_eq!(activation_owed(Some(false), false, true), None);
+        // Then every change, at its configure.
+        assert_eq!(activation_owed(Some(false), true, false), Some(true));
+        assert_eq!(activation_owed(Some(true), false, false), Some(false));
     }
 
     #[test]
