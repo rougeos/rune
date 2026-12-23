@@ -1,0 +1,1 @@
+- **A focused caret stays in view when its viewport gets shorter (`rune-runtime`).** Only a change of width restored it; a viewport made less tall by the layout could hide the line being typed on.
