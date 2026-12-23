@@ -112,6 +112,12 @@ impl LayerSurface {
             ..State::default()
         };
         let seen_drain_gen = globals.inner_drain_gen();
+        let popup_parent = Arc::new(popup_parent::PopupParent::new(
+            display.display.as_ptr() as usize,
+            &surface,
+            &layer,
+            current_scale.as_f32(),
+        ));
         let mut this = LayerSurface {
             namespace: namespace.to_owned(),
             regions: std::cell::RefCell::new(Some(Vec::new())),
@@ -129,6 +135,7 @@ impl LayerSurface {
             current_scale,
             staged: placement::StagedSurfaceState::default(),
             display: display.display,
+            popup_parent,
             seen_drain_gen,
             close_reason: None,
             wake: None,
@@ -540,6 +547,7 @@ impl LayerSurface {
         self.staged.scale_and_size = None;
         let resolved = scale.coerce_mode(self.state.scale.is_fractional());
         self.current_scale = resolved;
+        self.popup_parent.set_geometry(logical, resolved.as_f32());
         for effect in scale_machine::step(&mut self.state.scale, scale_machine::Event::Apply { logical, scale: resolved }) {
             match effect {
                 scale_machine::Effect::SetBufferScale(factor) if self.surface.version() >= 3 => self.surface.set_buffer_scale(factor),
@@ -739,6 +747,7 @@ impl Drop for LayerSurface {
         // Stop and join the exclusive-key watchdog first so it cannot send on proxies we are
         // about to destroy and releases its cloned proxy handles beforehand.
         self.key_watchdog = None;
+        self.popup_parent.close();
         let surface_proto_id = self.surface.id().protocol_id();
         self.state.want_overlay_pointer = false;
         self.state.want_catcher_pointer = false;
@@ -763,6 +772,9 @@ impl Drop for LayerSurface {
             std::mem::forget(std::mem::take(&mut self.state.close_sync));
             return;
         }
+        // Its popups go before it, whatever ends it (a hide, `closed`, an output that is gone): a
+        // popup left behind has no parent, and one that held a grab would keep the keyboard.
+        crate::platform::wayland::popup::wire::parent_surface_going(self.globals.display, surface_proto_id);
         // Drain pending events before destroying proxies so any queued `wl_keyboard.keymap` fd is
         // received and closed via `OwnedFd` rather than dropped open by libwayland.
         self.globals.dispatch_inner_queue().ok();

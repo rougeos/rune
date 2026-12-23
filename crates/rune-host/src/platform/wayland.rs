@@ -34,6 +34,8 @@
         #[doc(hidden)] pub register_display_thread: fn(usize),
         #[doc(hidden)] pub consumes_parent_window_event:
             fn(&winit::window::Window, &winit::event::WindowEvent) -> bool,
+        /// A surface popups may be open from is about to be destroyed: `(wl_display, wl_surface id)`.
+        #[doc(hidden)] pub parent_surface_going: fn(usize, u32),
     }
 
     #[cfg(feature = "desktop-shell")]
@@ -101,6 +103,18 @@
             #[cfg(not(feature = "desktop-shell"))]
             let _ = (window, event);
             false
+        }
+
+        /// Ends every popup opened from the surface, topmost first, and tells their hosts. Called
+        /// before the surface and its role object are destroyed.
+        #[inline(always)]
+        #[doc(hidden)] pub fn parent_surface_going(display_ptr: usize, surface_id: u32) {
+            #[cfg(feature = "desktop-shell")]
+            if let Some(hooks) = super::get() {
+                (hooks.parent_surface_going)(display_ptr, surface_id);
+            }
+            #[cfg(not(feature = "desktop-shell"))]
+            let _ = (display_ptr, surface_id);
         }
 
         #[cfg(not(feature = "desktop-shell"))]

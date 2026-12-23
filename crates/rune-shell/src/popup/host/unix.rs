@@ -4,6 +4,7 @@
 use std::rc::Rc;
 
 use crate::WindowHandle;
+use crate::overlay::PopupOverlay;
 use crate::runtime::RuntimeCore;
 
 use super::super::placement::PopupPlacement;
@@ -94,6 +95,23 @@ impl PopupBackend for UnixDesktopBackend {
     fn attach_parent(&mut self, parent: &WindowHandle) {
         self.ensure_backend_for_parent(parent);
         self.active.as_mut().attach_parent(parent);
+    }
+
+    fn attach_overlay(&mut self, overlay: &PopupOverlay) {
+        // Popups open from an overlay's layer surface, which only Wayland has.
+        if matches!(self.active, UnixActiveBackend::X11(_)) {
+            self.active.as_mut().shutdown();
+            let mut wl = WaylandBackend::new(self.host_id);
+            if let Some(waker) = self.custom_waker.clone() {
+                wl.set_waker(None, Some(waker));
+            }
+            self.active = UnixActiveBackend::Wayland(wl);
+        }
+        self.active.as_mut().attach_overlay(overlay);
+    }
+
+    fn overlay_scale(&self) -> Option<f32> {
+        self.active.as_ref().overlay_scale()
     }
 
     fn release_serial_guard(&mut self) {

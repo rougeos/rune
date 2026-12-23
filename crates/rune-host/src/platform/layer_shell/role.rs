@@ -228,6 +228,7 @@ impl LayerSurface {
             current_scale,
             staged: placement::StagedSurfaceState::default(),
             display: display.display,
+            popup_parent: Arc::default(),
             seen_drain_gen,
             close_reason: None,
             wake: None,

@@ -33,6 +33,7 @@ use super::positioner::{ParentGeometry, requires_viewport_scale};
 use super::surface;
 #[cfg(any(test, feature = "test-hooks"))]
 #[allow(unused_imports)] use super::surface::PopupSurfaceFactory;
+use crate::platform::layer_shell::popup_parent::PopupParentSurface;
 use crate::platform::wayland::drop::watch::wayland_ids;
 use crate::platform::wayland::serial::{InputKind, wire as serial_wire};
 use crate::popup::{PopupFallbackReason, PopupId, PopupInputKind, PopupPlacement, PresentOutcome};
@@ -78,6 +79,7 @@ use crate::runtime::RuntimeCore;
         crate::platform::wayland::popup::EventHooks {
             register_display_thread,
             consumes_parent_window_event,
+            parent_surface_going,
         },
     );
 }
@@ -135,6 +137,14 @@ thread_local! {
     pub grab: Option<WireGrabRequest>,
     pub passive: bool,
     pub shadow_insets: f32,
+}
+
+/// The surface a root popup opens from, beside [`RawOpenParams`]: the id of its `wl_surface` and,
+/// for a layer surface, which is no `xdg_surface`, the role that takes the popup.
+#[derive(Clone, Copy, Default)]
+#[doc(hidden)] pub struct RootSurface<'a> {
+    pub surface_id: Option<u32>,
+    pub layer: Option<&'a PopupParentSurface>,
 }
 
 #[doc(hidden)] pub fn invoke_wakers(wakers: Vec<Rc<dyn Fn()>>) {
@@ -241,6 +251,12 @@ fn has_surface_renderer() -> bool {
     }
 }
 
+/// A layer surface's geometry for placing popups: its whole surface, once its size is known.
+#[doc(hidden)] pub fn layer_surface_geometry(surface: &PopupParentSurface) -> Option<ParentGeometry> {
+    let (w, h) = surface.size?;
+    Some(ParentGeometry::zero_origin(w.round() as i32, h.round() as i32))
+}
+
 /// True when the shared unwatched serial listener already exists on this thread.
 #[doc(hidden)] pub fn has_serial_listeners() -> bool {
     serial_wire::has_listeners()
@@ -255,6 +271,14 @@ fn has_surface_renderer() -> bool {
 /// press) strictly scoped to `window`'s own `wl_surface` without blocking or reading the socket.
 #[doc(hidden)] pub fn latest_window_press_serial(window: &Window) -> Option<(u32, u32, PopupInputKind)> {
     let (display_ptr, surface_id) = wayland_ids(window)?;
+    latest_surface_press_serial(display_ptr, surface_id)
+}
+
+/// [`latest_window_press_serial`] for any of the client's surfaces, by its protocol id.
+#[doc(hidden)] pub fn latest_surface_press_serial(
+    display_ptr: usize,
+    surface_id: u32,
+) -> Option<(u32, u32, PopupInputKind)> {
     let cap = serial_wire::latest_popup_grab(display_ptr, surface_id)?;
     let kind = match cap.kind {
         InputKind::Pointer => PopupInputKind::Pointer,
@@ -372,7 +396,57 @@ fn has_surface_renderer() -> bool {
                 passive,
                 shadow_insets,
             },
-            parent_surface_id,
+            RootSurface { surface_id: parent_surface_id, layer: None },
+            SurfaceMode::Wgpu,
+        )
+    }
+}
+
+/// [`open_for_window`], from a layer surface: the popup is created without a parent and given to
+/// the surface before its first commit.
+#[allow(unsafe_code, clippy::too_many_arguments)]
+#[doc(hidden)] pub fn open_for_layer(
+    key: WirePopupKey,
+    surface: &PopupParentSurface,
+    parent_popup: Option<PopupId>,
+    placement: &PopupPlacement,
+    scale_factor: f32,
+    grab: Option<WireGrabRequest>,
+    passive: bool,
+    shadow_insets: f32,
+) -> Result<OpenWireResult, PopupFallbackReason> {
+    verify_display_thread(surface.display_ptr, true)?;
+    if !has_surface_renderer() {
+        return Err(PopupFallbackReason::NoSurfaceRenderer);
+    }
+    let display = RawDisplayHandle::Wayland(WaylandDisplayHandle::new(
+        NonNull::new(surface.display_ptr as *mut c_void).ok_or(PopupFallbackReason::ParentNotAvailable)?,
+    ));
+    let (parent_geometry, root) = if parent_popup.is_none() {
+        (
+            layer_surface_geometry(surface),
+            RootSurface { surface_id: Some(surface.surface_id), layer: Some(surface) },
+        )
+    } else {
+        (None, RootSurface::default())
+    };
+    // SAFETY: `verify_display_thread` confirmed this thread owns the `wl_display`, which the live
+    // layer surface is on; no raw `xdg_surface` is passed.
+    unsafe {
+        open_raw_inner(
+            display,
+            RawOpenParams {
+                key,
+                parent_xdg_surface: None,
+                parent_geometry,
+                parent_popup,
+                placement,
+                scale_factor,
+                grab,
+                passive,
+                shadow_insets,
+            },
+            root,
             SurfaceMode::Wgpu,
         )
     }
@@ -387,7 +461,7 @@ fn has_surface_renderer() -> bool {
 #[doc(hidden)] pub unsafe fn open_raw_inner(
     display: RawDisplayHandle,
     req: RawOpenParams<'_>,
-    parent_surface_id: Option<u32>,
+    root: RootSurface<'_>,
     surface_mode: SurfaceMode,
 ) -> Result<OpenWireResult, PopupFallbackReason> {
     let RawDisplayHandle::Wayland(wl_display) = display else {
@@ -409,7 +483,7 @@ fn has_surface_renderer() -> bool {
             ),
             // SAFETY: guaranteed by `open_raw_inner` caller contract.
             DisplaySlot::Live(controller) => unsafe {
-                controller.open_popup(req, parent_surface_id, surface_mode)
+                controller.open_popup(req, root, surface_mode)
             },
         }
     });
@@ -428,7 +502,7 @@ fn has_surface_renderer() -> bool {
     req: RawOpenParams<'_>,
 ) -> Result<OpenWireResult, PopupFallbackReason> {
     // SAFETY: forwarded from caller.
-    unsafe { open_raw_inner(display, req, None, SurfaceMode::NoneForWireTest) }
+    unsafe { open_raw_inner(display, req, RootSurface::default(), SurfaceMode::NoneForWireTest) }
 }
 
 /// Test-only raw socket entry point with an injected spy [`PopupSurfaceFactory`].
@@ -443,7 +517,7 @@ fn has_surface_renderer() -> bool {
     factory: PopupSurfaceFactory,
 ) -> Result<OpenWireResult, PopupFallbackReason> {
     // SAFETY: forwarded from caller.
-    unsafe { open_raw_inner(display, req, None, SurfaceMode::Factory(factory)) }
+    unsafe { open_raw_inner(display, req, RootSurface::default(), SurfaceMode::Factory(factory)) }
 }
 
 #[doc(hidden)] pub fn commit_configured(
@@ -512,6 +586,19 @@ fn has_surface_renderer() -> bool {
 #[doc(hidden)] pub fn destroy_popup(display_ptr: usize, key: WirePopupKey) {
     let (dropped_watch, wakers) =
         try_with_live_controller(display_ptr, |c| c.destroy_popup(key)).unwrap_or_default();
+    drop(dropped_watch);
+    invoke_wakers(wakers);
+}
+
+/// Destroys every popup opened from the surface `surface_id`, with its descendants, and tells their
+/// hosts as if the compositor had dismissed them. For a parent that is about to be destroyed.
+#[doc(hidden)] pub fn parent_surface_going(display_ptr: usize, surface_id: u32) {
+    if !has_any_controller() {
+        return;
+    }
+    let (dropped_watch, wakers) =
+        try_with_live_controller(display_ptr, |c| c.destroy_rooted_at(surface_id))
+            .unwrap_or_default();
     drop(dropped_watch);
     invoke_wakers(wakers);
 }

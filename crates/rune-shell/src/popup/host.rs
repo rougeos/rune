@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use rune_core::fx::FxHashMap;
 
 use crate::WindowHandle;
+use crate::overlay::OverlayHandle;
 
 #[doc(hidden)] pub mod backend;
 #[doc(hidden)] pub mod content;
@@ -204,7 +205,8 @@ impl Default for PopupHost {
 }
 
 impl PopupHost {
-    /// Creates an unbound [`PopupHost`] (call [`Self::bind_window`] before opening native popups).
+    /// Creates an unbound [`PopupHost`] (call [`Self::bind_window`] or [`Self::bind_overlay`]
+    /// before opening native popups).
     pub fn new() -> Self {
         let _host_id = NEXT_HOST_ID.fetch_add(1, Ordering::Relaxed);
         #[cfg(target_os = "macos")]
@@ -287,8 +289,35 @@ impl PopupHost {
         self.parent = Some(parent);
     }
 
+    /// Binds (or rebinds) this host to an overlay in the place of a window, dismissing any popups
+    /// that belong to an earlier parent. Popups open from the layer surface the overlay is shown
+    /// in (Wayland; anywhere else [`Self::open`] falls back), so bind once: an overlay that is
+    /// hidden and shown again, on another display or not, keeps the binding.
+    ///
+    /// A press on the overlay may open a grabbing popup, which gets the keyboard even where the
+    /// overlay never takes it. Popups that are open when the overlay's surface goes (a hide, a
+    /// close, a display that is gone) are dismissed with it, and reported as the compositor's own
+    /// dismissal is. The scale is read from the overlay at each [`Self::open`].
+    pub fn bind_overlay<T: 'static>(&mut self, overlay: &OverlayHandle<T>) {
+        if self.has_live_popups() {
+            self.dismiss_all(PopupDismissReason::ParentClosed);
+        }
+        self.serials.invalidate_all();
+        self.parent = None;
+        self.backend.as_mut().attach_overlay(&overlay.popup_overlay());
+        self.follow_overlay_scale();
+    }
+
+    fn follow_overlay_scale(&mut self) {
+        if let Some(scale) = self.backend.as_ref().overlay_scale()
+            && sanitize_scale_factor(scale) != self.scale_factor
+        {
+            self.set_scale_factor(scale);
+        }
+    }
+
     /// Installs a custom UI-thread wake callback invoked whenever new backend popup events arrive
-    /// during `ControlFlow::Wait`. When unset, the bound [`WindowHandle`] wakes its app directly.
+    /// during `ControlFlow::Wait`. When unset, the bound window or overlay is woken directly.
     pub fn set_waker(&mut self, waker: impl Fn() + 'static) {
         let waker: Rc<dyn Fn()> = Rc::new(waker);
         self.backend
@@ -296,17 +325,17 @@ impl PopupHost {
             .set_waker(self.parent.as_ref(), Some(waker));
     }
 
-    /// Clears a custom wake callback, restoring the default bound-window wake hook.
+    /// Clears a custom wake callback, restoring the default wake of the bound window or overlay.
     pub fn clear_waker(&mut self) {
         self.backend.as_mut().set_waker(self.parent.as_ref(), None);
     }
 
-    /// Returns the bound parent [`WindowHandle`], if any.
+    /// Returns the bound parent [`WindowHandle`], if any (`None` for a host bound to an overlay).
     pub fn parent_window(&self) -> Option<&WindowHandle> {
         self.parent.as_ref()
     }
 
-    /// True when the bound parent window can open a rendered native popup surface right now
+    /// True when the bound parent can open a rendered native popup surface right now
     /// (non-blocking: returns `false` on non-Wayland targets, when no live shared GPU exists, or
     /// when a fractional scale is requested on a cached display lacking `wp_viewporter`).
     pub fn is_native_supported(&self) -> bool {
@@ -421,6 +450,7 @@ impl PopupHost {
         if self.order.len() >= MAX_POPUPS_PER_HOST {
             return PopupOutcome::FallbackInWindow(PopupFallbackReason::PopupLimitExceeded);
         }
+        self.follow_overlay_scale();
 
         let (parent_popup, depth, parent_grabbed) = match spec.get_parent() {
             PopupParent::RootWindow => (None, 0, true),

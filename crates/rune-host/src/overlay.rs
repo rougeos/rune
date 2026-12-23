@@ -169,6 +169,7 @@ use app::OverlayApp;
 use frame::{OverlayRenderArgs, idle_after, render_frame};
 pub use committed::CommittedOutcome;
 pub use handle::OverlayHandle;
+#[doc(hidden)] pub use handle::PopupOverlay;
 #[allow(unused_imports)]
 #[doc(hidden)] pub use handle::{Shared, SharedCore};
 pub use options::OverlaySpec;

@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use crate::input::host_events::WheelInput;
+use crate::overlay::PopupOverlay;
 use crate::runtime::RuntimeCore;
 use crate::{
     KeyEvent, KeyModifierState, Modifier, Mods, PhysicalKeyCode, PointerButton, WindowHandle,
@@ -221,6 +222,13 @@ const _: () = assert!(std::mem::size_of::<BackendEvent>() <= 56);
     /// the caller has not yet attached custom `El` content.
     fn needs_runtime(&self) -> bool;
     fn attach_parent(&mut self, parent: &WindowHandle);
+    /// Makes `overlay` the parent in the place of a window; the `parent` of every later call is
+    /// then `None`. A backend that cannot open from an overlay keeps no parent.
+    fn attach_overlay(&mut self, _overlay: &PopupOverlay) {}
+    /// The scale of the overlay attached, while it is shown.
+    fn overlay_scale(&self) -> Option<f32> {
+        None
+    }
     /// Immediately releases any held parent-window serial listener guard (for example on parent
     /// close) instead of retaining it until rebind or host drop.
     fn release_serial_guard(&mut self);

@@ -13,6 +13,10 @@ impl OverlayCore {
     #[allow(unsafe_code)]
     #[doc(hidden)] pub fn attach(&mut self, app: &mut dyn OverlayApp, backing: Backing, scale: f32) -> Option<Live> {
         if self.poll_terminal_gpu_loss(app) { return None; }
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        if let Backing::Layer(layer) = &backing {
+            *crate::sync::lock_unpoisoned(&self.shared.popup_parent) = Some(layer.popup_parent.clone());
+        }
         app.rt_mut().a11y_deactivate();
         // First, before the surface binds the view (macOS may observe it).
         let a11y = if crate::a11y::env_a11y_disabled() {

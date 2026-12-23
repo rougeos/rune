@@ -22,6 +22,9 @@ use super::*;
     /// Latest physical top-left origin and backing scale for `OverlayHandle::screen_to_local`.
     #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
     #[doc(hidden)] pub screen_transform: Mutex<Option<((i32, i32), f32)>>,
+    /// The layer surface popups may be opened from, since the overlay last had one.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[doc(hidden)] pub popup_parent: Mutex<Option<Arc<crate::platform::layer_shell::popup_parent::PopupParent>>>,
     /// Latest requested `inhibit_idle` state (`OverlayOptions::inhibit_idle` or the most recent
     /// `OverlayHandle::set_inhibit_idle`), readable immediately before the event loop applies it.
     #[doc(hidden)] pub inhibit_idle: AtomicBool,
@@ -143,7 +146,26 @@ impl<T> Clone for OverlayHandle<T> {
     }
 }
 
+/// An overlay as the parent of native popups, without its state type.
+#[derive(Clone)]
+#[doc(hidden)] pub struct PopupOverlay(Arc<SharedCore>);
+
+impl PopupOverlay {
+    /// Gives the overlay a turn of the event loop.
+    #[doc(hidden)] pub fn wake(&self) { self.0.wake(); }
+
+    /// The layer surface it is shown in now; `None` while it is hidden, or shown in anything else.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[doc(hidden)] pub fn surface(&self) -> Option<crate::platform::layer_shell::popup_parent::PopupParentSurface> {
+        crate::sync::lock_unpoisoned(&self.0.popup_parent).as_ref()?.surface()
+    }
+}
+
 impl<T: 'static> OverlayHandle<T> {
+    #[doc(hidden)] pub fn popup_overlay(&self) -> PopupOverlay {
+        PopupOverlay(self.shared.core.clone())
+    }
+
     #[doc(hidden)] pub fn pending() -> (Arc<Shared<T>>, Self) {
         let shared = Arc::new(Shared {
             core: Arc::default(),

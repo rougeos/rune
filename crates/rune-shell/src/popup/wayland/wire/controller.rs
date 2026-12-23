@@ -24,7 +24,9 @@ use super::types::{
     SurfaceMode, WirePopupEvent, WirePopupKey, WirePopupPhase, WireScaleState, build_positioner,
     collect_unwind_extras, find_singleton_global, resolve_seat_grab,
 };
-use super::{CONTROLLERS, DisplaySlot, PENDING_WAKERS, RawOpenParams, drain_pending_and_wake};
+use super::{
+    CONTROLLERS, DisplaySlot, PENDING_WAKERS, RawOpenParams, RootSurface, drain_pending_and_wake,
+};
 use crate::platform::layer_shell_machine::frame_callback;
 use crate::platform::wayland::drop::watch::{destroy_globals, seat_globals};
 use crate::platform::wayland::{
@@ -216,7 +218,7 @@ impl DisplayPopups {
     #[doc(hidden)] pub unsafe fn open_popup(
         &mut self,
         req: RawOpenParams<'_>,
-        parent_surface_id: Option<u32>,
+        root: RootSurface<'_>,
         surface_mode: SurfaceMode,
     ) -> (
         Result<OpenWireResult, PopupFallbackReason>,
@@ -225,7 +227,7 @@ impl DisplayPopups {
         // Drain pending seat removals / capability updates before choosing the grab seat.
         let mut wakers = self.drain_pending();
         // SAFETY: caller contract forwarded directly to `open_popup_inner`.
-        let res = unsafe { self.open_popup_inner(req, parent_surface_id, surface_mode) };
+        let res = unsafe { self.open_popup_inner(req, root, surface_mode) };
         wakers.extend(self.state.take_wakers_to_fire());
         (res, wakers)
     }
@@ -236,7 +238,7 @@ impl DisplayPopups {
     unsafe fn open_popup_inner(
         &mut self,
         req: RawOpenParams<'_>,
-        parent_surface_id: Option<u32>,
+        root: RootSurface<'_>,
         surface_mode: SurfaceMode,
     ) -> Result<OpenWireResult, PopupFallbackReason> {
         if self.is_dead() {
@@ -260,10 +262,12 @@ impl DisplayPopups {
                     .get(&parent_key)
                     .ok_or(PopupFallbackReason::ParentPopupNotMapped)?;
                 (
-                    proxies.xdg_surface.clone(),
+                    Some(proxies.xdg_surface.clone()),
                     Some(ParentGeometry::zero_origin(pw, ph)),
                     inherited_root,
                 )
+            } else if root.layer.is_some() {
+                (None, req.parent_geometry, root.surface_id)
             } else {
                 let ptr = req
                     .parent_xdg_surface
@@ -271,7 +275,7 @@ impl DisplayPopups {
                 // SAFETY: guaranteed by `open_popup` caller contract.
                 let xdg = unsafe { self.wrap_parent_xdg_surface(ptr) }
                     .ok_or(PopupFallbackReason::ParentNotAvailable)?;
-                (xdg, req.parent_geometry, parent_surface_id)
+                (Some(xdg), req.parent_geometry, root.surface_id)
             };
 
         let version = self.wm_base.version();
@@ -362,8 +366,15 @@ impl DisplayPopups {
 
         let xdg_surface = self.wm_base.get_xdg_surface(&wl_surface, &qh, req.key);
         let positioner = build_positioner(&self.wm_base, &self.queue.handle(), &params);
-        let xdg_popup = xdg_surface.get_popup(Some(&parent_xdg), &positioner, &qh, req.key);
+        let xdg_popup = xdg_surface.get_popup(parent_xdg.as_ref(), &positioner, &qh, req.key);
         positioner.destroy();
+        // A popup made without a parent takes one before its grab, which the compositor checks
+        // against that parent, and before its first commit.
+        if parent_xdg.is_none()
+            && let Some(layer) = root.layer
+        {
+            layer.adopt(&xdg_popup);
+        }
 
         // Explicit grab MUST precede the initial `wl_surface.commit()` (`invalid_grab`).
         let grab_seat = if let Some((seat_name, seat, serial)) = seat_for_grab {
@@ -523,6 +534,35 @@ impl DisplayPopups {
         }
         let watch = self.popups.is_empty().then(|| self.watch.take()).flatten();
         let wakers = self.state.take_wakers_to_fire();
+        (watch, wakers)
+    }
+
+    /// Destroys every popup whose root was opened from the surface `surface_id`, the latest first,
+    /// each with its descendants, and reports `PopupDone` for each.
+    #[doc(hidden)] pub fn destroy_rooted_at(
+        &mut self,
+        surface_id: u32,
+    ) -> (Option<DisplayQueueWatch>, Vec<Rc<dyn Fn()>>) {
+        let roots: Vec<WirePopupKey> = self
+            .creation_order
+            .iter()
+            .rev()
+            .copied()
+            .filter(|key| {
+                self.state
+                    .staged
+                    .get(key)
+                    .is_some_and(|s| s.parent_popup.is_none() && s.root_surface_id == Some(surface_id))
+            })
+            .collect();
+        let (mut watch, mut wakers) = (None, Vec::new());
+        for key in roots {
+            let (dropped, woken) = self.destroy_popup(key);
+            watch = watch.or(dropped);
+            wakers.extend(woken);
+            self.state.push_event(key.host_id, WirePopupEvent::PopupDone { id: key.popup_id });
+        }
+        wakers.extend(self.state.take_wakers_to_fire());
         (watch, wakers)
     }
 

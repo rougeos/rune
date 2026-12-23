@@ -36,6 +36,7 @@ use crate::{OverlayInput, OverlayOptions, OverlayPlacement};
 #[doc(hidden)] pub mod keymap;
 #[doc(hidden)] pub mod outside;
 #[doc(hidden)] pub mod placement;
+#[doc(hidden)] pub mod popup_parent;
 #[doc(hidden)] pub mod role;
 #[doc(hidden)] pub mod seat;
 #[doc(hidden)] pub mod shortcuts_inhibit;
@@ -611,6 +612,8 @@ impl Dispatch<ZwlrLayerSurfaceV1, ()> for State {
     /// Staged layer, placement, and scale/viewport updates held until commit or buffer present.
     #[doc(hidden)] pub staged: placement::StagedSurfaceState,
     #[doc(hidden)] pub display: NonNull<std::ffi::c_void>,
+    /// What popup hosts read of this surface; empty for a session-lock surface, which takes none.
+    #[doc(hidden)] pub popup_parent: Arc<popup_parent::PopupParent>,
     #[doc(hidden)] pub seen_drain_gen: u64,
     /// Why the surface closed when a fatal display error ended it; `None` for compositor `closed`.
     #[doc(hidden)] pub close_reason: Option<String>,
