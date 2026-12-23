@@ -464,6 +464,9 @@ impl PopupHost {
     }
 
     fn finish_native_destroy(&mut self, id: PopupId) {
+        if let Some(entry) = self.entries.get_mut(&id) {
+            entry.access.close();
+        }
         self.clear_pointer_focus_for_destroyed(id);
         self.backend.as_mut().destroy(id);
         let parent_and_focus = self.entries.get(&id).map(|e| {

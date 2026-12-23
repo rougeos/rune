@@ -12,11 +12,14 @@ use rune_core::fx::FxHashMap;
 use crate::WindowHandle;
 use crate::overlay::OverlayHandle;
 
+#[doc(hidden)] pub mod access;
 #[doc(hidden)] pub mod backend;
 #[doc(hidden)] pub mod content;
 #[doc(hidden)] pub mod effects;
 #[doc(hidden)] pub mod fitted;
 #[doc(hidden)] pub mod input;
+#[cfg(feature = "json")]
+#[doc(hidden)] pub mod inspect;
 #[doc(hidden)] pub mod motion;
 #[doc(hidden)] pub mod runtime;
 #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")), feature = "x11"))]
@@ -117,6 +120,7 @@ struct PopupEntry {
     scale_authority: ScaleAuthority,
     frame_wait: PendingFrameWait,
     content: Option<Box<PopupContent>>,
+    access: access::PopupAccess,
 }
 
 impl PopupEntry {
@@ -184,6 +188,8 @@ pub struct PopupHost {
     retry: FrameRetryState,
     clock: PopupClock,
     pending_parent_focus_restore: bool,
+    /// Gets the host polled for an assistive client, from any thread.
+    access_wake: Option<crate::Waker>,
     backend: HostBackend,
     _not_send_sync: PhantomData<*const ()>,
 }
@@ -266,6 +272,7 @@ impl PopupHost {
             retry: FrameRetryState::Idle,
             clock: PopupClock::System,
             pending_parent_focus_restore: false,
+            access_wake: None,
             backend,
             _not_send_sync: PhantomData,
         }
@@ -286,6 +293,11 @@ impl PopupHost {
         if let Some(baseline) = self.backend.as_ref().peek_input_serial(Some(&parent)) {
             self.last_observed_wire_serial = Some(baseline);
         }
+        #[cfg(any(target_os = "windows", all(unix, not(target_os = "ios"), not(target_os = "android"))))]
+        {
+            let window = parent.clone();
+            self.access_wake = Some(std::sync::Arc::new(move || window.wake_app()));
+        }
         self.parent = Some(parent);
     }
 
@@ -304,7 +316,9 @@ impl PopupHost {
         }
         self.serials.invalidate_all();
         self.parent = None;
-        self.backend.as_mut().attach_overlay(&overlay.popup_overlay());
+        let overlay = overlay.popup_overlay();
+        self.backend.as_mut().attach_overlay(&overlay);
+        self.access_wake = Some(std::sync::Arc::new(move || overlay.wake()));
         self.follow_overlay_scale();
     }
 
@@ -533,6 +547,7 @@ impl PopupHost {
                 scale_authority: ScaleAuthority::Parent,
                 frame_wait: PendingFrameWait::None,
                 content: None,
+                access: access::PopupAccess::default(),
             },
         );
         self.order.push(id);
@@ -676,7 +691,9 @@ impl PopupHost {
     pub fn poll_events(&mut self) -> Vec<PopupNotification> {
         let now = self.clock.now();
         let deferred = self.drain_backend_events(now);
+        self.hear_assistive_clients();
         self.flush_dirty_popups(&deferred, now);
+        self.tell_assistive_clients();
         if !self.has_retryable_frames() {
             self.reset_frame_retry();
         }

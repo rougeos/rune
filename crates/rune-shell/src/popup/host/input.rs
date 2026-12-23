@@ -179,8 +179,9 @@ impl PopupHost {
     }
 
     /// Convenience helper for `AppSpec::poll`: schedules `tx.wake_at(due)` for the earliest
-    /// pending acquire-miss retry deadline ([`Self::next_retry_deadline`]) or popup animation /
-    /// timed-wake deadline ([`Self::next_motion_delay`]), returning `Some(due)`.
+    /// pending acquire-miss retry deadline ([`Self::next_retry_deadline`]), popup animation /
+    /// timed-wake deadline ([`Self::next_motion_delay`]) or update held back for assistive
+    /// clients, returning `Some(due)`.
     pub fn schedule_retry_wake(&mut self, tx: &mut Tx) -> Option<f64> {
         let now = tx.clock();
         let retry_due = self.next_retry_deadline(now);
@@ -189,12 +190,8 @@ impl PopupHost {
         } else {
             None
         };
-        let due = match (retry_due, motion_due) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (Some(a), None) => Some(a),
-            (None, Some(b)) => Some(b),
-            (None, None) => None,
-        }?;
+        let access_due = self.next_access_delay().map(|delay| now + delay);
+        let due = [retry_due, motion_due, access_due].into_iter().flatten().reduce(f64::min)?;
         tx.wake_at(due);
         Some(due)
     }
