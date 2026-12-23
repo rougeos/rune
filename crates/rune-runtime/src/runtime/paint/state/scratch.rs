@@ -415,6 +415,8 @@ pub fn caret_vertical_span(
 /// Computes the painted caret rectangle `[x, y, w, h]` in device pixels from layout origin
 /// `(origin_x, origin_y)` (device px), unscaled layout-space caret top-left `(bb_x0, bb_y0)` and
 /// `line_h`, element scale `scale`, display scale `s`, optional glide `glide_x`, and `style`.
+/// A centered caret at the text's left edge hangs up to `lead` device px past it: the room the box
+/// has there (its padding), so it is centered at a line's start too and never leaves the box.
 #[allow(clippy::too_many_arguments)]
 #[inline]
 #[doc(hidden)]
@@ -427,13 +429,14 @@ pub fn caret_pixel_rect(
     scale: f32,
     s: f32,
     glide_x: Option<f32>,
+    lead: f32,
     style: Option<crate::CaretStyle>,
 ) -> [f32; 4] {
     let caret_w = caret_width_px(style, scale, s);
     let half = caret_center_offset_px(style, caret_w);
     let unshifted_x = bb_x0 * scale;
     let local_x = if half > 0.0 {
-        (unshifted_x - half).max(0.0)
+        (unshifted_x - half).max(-lead.max(0.0))
     } else {
         unshifted_x
     };

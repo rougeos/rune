@@ -56,6 +56,7 @@ fn leaf_for(i: usize, origin: [f32; 2], shown: [f32; 2]) -> TextLeaf {
         glide: [0.0; 2],
         off: [0.0; 2],
         clip: [0.0, 0.0, 320.0, 120.0],
+        caret_clip: [0.0, 0.0, 320.0, 120.0],
         fade: [0.0; 4],
         shown,
         shown_x: [0.0, 320.0],

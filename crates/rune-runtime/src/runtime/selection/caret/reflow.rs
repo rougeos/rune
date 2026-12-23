@@ -429,7 +429,6 @@ impl RuntimeCore {
         let redacted = spec.redacted || self.tree.node_is_secure(i);
         let bb = self.edit.single_line_caret_box(&self.text, laid, inp, redacted, display_caret, inp.edit.affinity, width_pt * s_f32);
         let h = if bb.y1 > bb.y0 { f64::from(bb.y1 - bb.y0) / s } else { f64::from(spec.style.line_px()) };
-        let lx = if half > 0.0 { (f64::from(bb.x0) / s - f64::from(half)).max(0.0) } else { f64::from(bb.x0) / s };
         let sd = scrolled_delta_f64(&self.tree.nodes, &self.scroll.scrolls, &self.commit.virtuals, i);
         let [st_dx, st_dy] = if self.tree.has_sticky {
             sticky::target_shift(&self.tree.nodes, self.geom(), &self.scroll.scrolls, &self.commit.virtuals, i)
@@ -456,6 +455,8 @@ impl RuntimeCore {
             crate::Align::Center => extra_y * 0.5,
             crate::Align::End => extra_y,
         };
+        // As drawn (`caret_pixel_rect`): a centered caret hangs past the text into the padding.
+        let lx = if half > 0.0 { (f64::from(bb.x0) / s - f64::from(half)).max(-rel_x.max(0.0)) } else { f64::from(bb.x0) / s };
         let cx = f64::from(raw[0]) + sd[0] + f64::from(st_dx) + rel_x + lx;
         let cy = f64::from(raw[1]) + sd[1] + f64::from(st_dy) + stack_dy + f64::from(ins[1]) + align_dy + f64::from(bb.y0) / s;
         Some([cx, cy, f64::from(width_pt), h])

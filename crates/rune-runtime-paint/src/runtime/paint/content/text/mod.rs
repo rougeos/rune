@@ -186,12 +186,23 @@ impl PaintContentTextCoreExt for RuntimeCore {
                 None
             }
         };
+        let mut caret_clip = None;
         if let Some((raw_scroll, overflows)) = single_scroll {
             origin[0] -= raw_scroll * tk;
             if let Some(so) = &mut still_origin {
                 so[0] -= raw_scroll * raster;
             }
             if overflows {
+                // The text is cut at the padding; a centered caret on its first or last edge hangs
+                // half its width over it, inside the field's box.
+                let style = self.tree.node(i).input.as_ref().and_then(|inp| inp.caret_style);
+                let half = crate::runtime::paint::helpers::caret_center_offset_px(style, crate::runtime::paint::helpers::caret_width_px(style, tk, s));
+                if half > 0.0 {
+                    caret_clip = Some([
+                        clip[0].max((x0 - half).floor().max(r[0])), clip[1],
+                        clip[2].min((x1 + half).ceil().min(r[2])), clip[3],
+                    ]);
+                }
                 clip = [clip[0].max(x0), clip[1], clip[2].min(x1), clip[3]];
                 if clip[2] <= clip[0] || clip[3] <= clip[1] {
                     self.text.set_emit(crate::text::outline::Emit::Atlas);
@@ -223,7 +234,7 @@ impl PaintContentTextCoreExt for RuntimeCore {
         let resting_image = snaps && cover.is_none() && ((scale_motion == ScaleMotion::Still && !gliding) || (moving_to_one && !pos_gliding)) && (tk - 1.0).abs() < 1e-5;
         let mut leaf = TextLeaf {
             i, text_start, s, srgb, now, r, o, color, tk, raster, scale_motion, gliding: gliding || any_rigid_gliding, resting_image, place_masks, direct,
-            ins, x0, x1, y0, y1, origin, rest_origin, still_origin, glide, off, clip, fade, shown, shown_x, text_fades, loop_vis,
+            ins, x0, x1, y0, y1, origin, rest_origin, still_origin, glide, off, clip, caret_clip: caret_clip.unwrap_or(clip), fade, shown, shown_x, text_fades, loop_vis,
             input_caret, caret: None, selected_ink: None, rows: 0.0..0.0, inline_image_wake: None,
             ca_caret_eligible: b.ca_caret_eligible, caret_mark: b.caret_mark,
         };

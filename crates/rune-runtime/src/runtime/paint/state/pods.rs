@@ -370,6 +370,8 @@ pub struct CaDotCandidate {
     #[doc(hidden)] pub glide: [f32; 2],
     #[doc(hidden)] pub off: [f32; 2],
     #[doc(hidden)] pub clip: [f32; 4],
+    /// `clip` for the field's carets, wider by half a centered caret where the text is cut.
+    #[doc(hidden)] pub caret_clip: [f32; 4],
     #[doc(hidden)] pub fade: [f32; 4],
     #[doc(hidden)] pub shown: [f32; 2],
     #[doc(hidden)] pub shown_x: [f32; 2],

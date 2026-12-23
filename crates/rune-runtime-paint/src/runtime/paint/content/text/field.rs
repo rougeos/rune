@@ -68,7 +68,7 @@ impl PaintContentTextFieldCoreExt for RuntimeCore {
         let bb = flow.caret(byte, affinity, width_pt * s);
         let line_h = if bb.y1 > bb.y0 { bb.y1 - bb.y0 } else { spec.style.line_px() * s };
         let glide_x = gliding.then(|| pixel_snap::text_glide(r0));
-        helpers::caret_pixel_rect(origin[0], origin[1], bb.x0, bb.y0, line_h, tk, s, glide_x, style)
+        helpers::caret_pixel_rect(origin[0], origin[1], bb.x0, bb.y0, line_h, tk, s, glide_x, origin[0] - r0, style)
     }
 
     /// Walks focused field primary/secondary selections and secondary carets for node `n`, invoking
@@ -559,7 +559,7 @@ impl PaintContentTextFieldCoreExt for RuntimeCore {
 
     fn paint_text_carets(&mut self, leaf: &TextLeaf) {
         self.paint_highlight_carets(leaf);
-        let &TextLeaf { i, s, tk, o, srgb, color, clip, fade, loop_vis, caret, ca_caret_eligible, caret_mark, .. } = leaf;
+        let &TextLeaf { i, s, tk, o, srgb, color, caret_clip: clip, fade, loop_vis, caret, ca_caret_eligible, caret_mark, .. } = leaf;
         let Some((c, blink_alpha, style)) = self.resolve_caret_paint(i, color, clip, caret) else {
             return;
         };

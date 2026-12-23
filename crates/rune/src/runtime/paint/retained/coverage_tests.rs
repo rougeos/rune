@@ -310,6 +310,7 @@ fn direct_leaf_band_omission_inside_small_populated_range_shrinks_proven_interva
             glide: [0.0; 2],
             off: [0.0; 2],
             clip: rune_paint::NO_CLIP,
+            caret_clip: rune_paint::NO_CLIP,
             fade: [0.0; 4],
             shown: [10.0, 150.0],
             shown_x: [10.0, 210.0],

@@ -41,7 +41,7 @@ use super::*;
     let line_h = if bb.y1 > bb.y0 { bb.y1 - bb.y0 } else { spec.style.line_px() * s };
     let h = line_h * scale;
     let glide_x = gliding.then(|| pixel_snap::text_glide(r[0]));
-    let caret_rect = caret_pixel_rect(x, y, bb.x0, bb.y0, line_h, scale, s, glide_x, style);
+    let caret_rect = caret_pixel_rect(x, y, bb.x0, bb.y0, line_h, scale, s, glide_x, x - r[0], style);
     // The candidate window opens under the clause being converted, its left edge at the
     // clause's start, as it does in a native field; else at the caret.
     let area = if let Some((ta, tb)) = e.preedit_target() {
