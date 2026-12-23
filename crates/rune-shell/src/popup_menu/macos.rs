@@ -17,19 +17,22 @@ use std::{
 };
 
 use rune_objc::app_kit::{
-    NSApplication, NSEvent, NSEventMask, NSEventType, NSMenu, NSMenuItem, NSView,
+    NSApplication, NSColor, NSColorSpace, NSEvent, NSEventMask, NSEventType, NSFont,
+    NSFontAttributeName, NSForegroundColorAttributeName, NSImage, NSMenu, NSMenuItem, NSView,
 };
 use rune_objc::cf::kCFRunLoopDefaultMode;
-use rune_objc::foundation::{NSProcessInfo, NSThread};
+use rune_objc::foundation::{NSAttributedString, NSDictionary, NSProcessInfo, NSThread};
 use rune_objc::{
-    AnyObject, BOOL, Class, Imp, NSInteger, NSPoint, NSSize, NSString, ObjcObject, RcBlock,
-    RefType, Retained, Sel, class, from_objc_bool, ivar_ptr_mut, lookup_class, msg_send,
+    AnyObject, BOOL, CGFloat, Class, Imp, NSInteger, NSPoint, NSSize, NSString, ObjcObject,
+    RcBlock, RefType, Retained, Sel, class, from_objc_bool, ivar_ptr_mut, lookup_class, msg_send,
     msg_send_super, register_once, sel,
 };
 use winit::window::Window;
 
 use super::{PopupEntry, PopupMenu, Session, Show, format_title_with_badge};
 use crate::runtime::Waker;
+use crate::text::OwnedIcon;
+use crate::tray::TrayIcon;
 
 #[doc(hidden)] pub const SUPPORTED: bool = true;
 
@@ -342,10 +345,116 @@ thread_local! {
     arm_dismiss_monitor(dismissed);
 }
 
-/// Every item's id, by tag, and the one picked.
+/// Every item's id, by tag, the one picked, and the items drawn in red.
 #[doc(hidden)] pub struct Picks {
     #[doc(hidden)] pub ids: Vec<String>,
     #[doc(hidden)] pub picked: RefCell<Option<String>>,
+    #[doc(hidden)] pub destructive: RefCell<Vec<Destructive>>,
+}
+
+/// An enabled destructive item: red until it is highlighted, then in the colour the system gives
+/// a highlighted title, since AppKit leaves a title's own colour as it is and red is hard to read
+/// on the highlight.
+#[doc(hidden)] pub struct Destructive {
+    #[doc(hidden)] pub item: Retained<NSMenuItem>,
+    #[doc(hidden)] pub red: Look,
+    #[doc(hidden)] pub highlighted: Look,
+    #[doc(hidden)] pub is_highlighted: Cell<bool>,
+}
+
+/// What an item is drawn with.
+#[doc(hidden)] pub struct Look {
+    #[doc(hidden)] pub title: Retained<NSAttributedString>,
+    #[doc(hidden)] pub image: Option<Retained<NSImage>>,
+}
+
+impl Look {
+    fn put_on(&self, item: &NSMenuItem) {
+        item.set_attributed_title(Some(&self.title));
+        if let Some(image) = &self.image {
+            show_image(item, image);
+        }
+    }
+}
+
+impl Destructive {
+    fn new(item: &Retained<NSMenuItem>, icon: Option<&(OwnedIcon, f32)>) -> Self {
+        // SAFETY: class getters of `NSColor`, which return an autoreleased colour.
+        let (red, white) = unsafe {
+            (named(msg_send![class!(NSColor), systemRedColor]), named(msg_send![class!(NSColor), selectedMenuItemTextColor]))
+        };
+        let title = item.title();
+        let image = |tint: Option<&NSColor>| icon.and_then(|(icon, points)| icon_image(icon, *points, tint));
+        let red = Look { title: colored(&title, &red), image: image(Some(&red)) };
+        let highlighted = Look { title: colored(&title, &white), image: image(None) };
+        red.put_on(item);
+        Self { item: item.clone(), red, highlighted, is_highlighted: Cell::new(false) }
+    }
+
+    fn highlight(&self, is_highlighted: bool) {
+        if self.is_highlighted.replace(is_highlighted) != is_highlighted {
+            let look = if is_highlighted { &self.highlighted } else { &self.red };
+            look.put_on(&self.item);
+        }
+    }
+}
+
+/// Retains one of `NSColor`'s named colours.
+///
+/// # Safety
+///
+/// `raw` must be null or a live `NSColor`.
+unsafe fn named(raw: *mut NSColor) -> Retained<NSColor> {
+    // SAFETY: forwarded from the caller.
+    unsafe { Retained::retain_raw(raw) }.expect("a named NSColor was NULL")
+}
+
+/// `title` in `color` and the menu's own font: without the font, a title with attributes is drawn
+/// in another one.
+fn colored(title: &NSString, color: &NSColor) -> Retained<NSAttributedString> {
+    // SAFETY: a class getter; `0.0` asks for the menu's size.
+    let font: *mut NSFont = unsafe { msg_send![class!(NSFont), menuFontOfSize: 0.0 as CGFloat] };
+    // SAFETY: `font` is null or a live `NSFont`.
+    let font = unsafe { Retained::retain_raw(font) }.expect("+[NSFont menuFontOfSize:] was NULL");
+    // SAFETY: the keys are AppKit's constants, and the values are of their documented types.
+    unsafe {
+        let attributes = NSDictionary::from_pairs(
+            &[NSFontAttributeName, NSForegroundColorAttributeName],
+            &[font.as_objc_ptr().cast_const(), color.as_objc_ptr().cast_const()],
+        );
+        NSAttributedString::with_string_attributes(title, Some(&attributes))
+    }
+}
+
+/// `color`'s red, green and blue in sRGB, as the application looks now.
+fn srgb8(color: &NSColor) -> [u8; 3] {
+    // SAFETY: a live colour and colour space; the result is null or an autoreleased `NSColor`.
+    let raw: *mut NSColor =
+        unsafe { msg_send![color, colorUsingColorSpace: NSColorSpace::srgb().as_ptr()] };
+    // SAFETY: `raw` is null or a live `NSColor`.
+    let Some(color) = (unsafe { Retained::retain_raw(raw) }) else { return [0; 3] };
+    // SAFETY: an sRGB colour has these three components.
+    let parts: [CGFloat; 3] = unsafe {
+        [msg_send![&color, redComponent], msg_send![&color, greenComponent], msg_send![&color, blueComponent]]
+    };
+    parts.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
+/// `icon`, `points` across, with pixels for standard and HiDPI screens: in `tint`, or a template
+/// that AppKit colours as it does the item's title.
+#[doc(hidden)] pub fn icon_image(icon: &OwnedIcon, points: f32, tint: Option<&NSColor>) -> Option<Retained<NSImage>> {
+    let [r, g, b] = tint.map_or([0; 3], srgb8);
+    let bitmap = |scale: f32| {
+        let px = (points * scale).round() as u32;
+        let coverage = crate::text::icon_coverage_owned(icon, px);
+        (px, coverage.into_iter().flat_map(|a| [r, g, b, a]).collect::<Vec<u8>>())
+    };
+    let ((one, standard), (two, hidpi)) = (bitmap(1.0), bitmap(2.0));
+    let image = TrayIcon::rgba(one, one, standard)
+        .with_rgba(two, two, hidpi)
+        .point_size(points, points)
+        .template(tint.is_none());
+    crate::tray::native::menu::make_image(&image, 0.0, "").ok()
 }
 
 #[repr(C)]
@@ -372,10 +481,15 @@ impl Target {
                     unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject),
                     Imp,
                 >(target_pick);
+                let highlight = mem::transmute::<
+                    unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject, *mut AnyObject),
+                    Imp,
+                >(target_highlight);
                 let dealloc = mem::transmute::<unsafe extern "C-unwind" fn(*mut AnyObject, Sel), Imp>(
                     target_dealloc,
                 );
                 assert!(builder.add_method(sel!(runePopupPick:), pick, c"v@:@"));
+                assert!(builder.add_method(sel!(menu:willHighlightItem:), highlight, c"v@:@@"));
                 assert!(builder.add_method(sel!(dealloc), dealloc, c"v@:"));
             }
         })
@@ -438,6 +552,30 @@ impl Target {
     }
 }
 
+/// `NSMenuDelegate`'s `-menu:willHighlightItem:`, for a menu with destructive items. `item` is null
+/// when the menu highlights none.
+#[doc(hidden)] pub unsafe extern "C-unwind" fn target_highlight(
+    this: *mut AnyObject,
+    _cmd: Sel,
+    _menu: *mut AnyObject,
+    item: *mut AnyObject,
+) {
+    if this.is_null() {
+        return;
+    }
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: AppKit sends this to a live `RunePopupMenuTarget`, its menu's delegate.
+        let target = unsafe { &*this.cast::<Target>() };
+        for destructive in target.ivars().destructive.borrow().iter() {
+            destructive.highlight(ptr::eq(destructive.item.as_ptr().cast::<AnyObject>(), item));
+        }
+    }))
+    .is_err()
+    {
+        eprintln!("rune: pop-up menu delegate panicked");
+    }
+}
+
 #[doc(hidden)] pub unsafe extern "C-unwind" fn target_dealloc(this: *mut AnyObject, _cmd: Sel) {
     // SAFETY: `dealloc` runs once on a `RunePopupMenuTarget` whose retain count reached zero;
     // null the ivar before dropping `Picks`, then forward to `-[NSObject dealloc]`.
@@ -469,7 +607,7 @@ impl Target {
     let Some(view) = crate::platform::macos::content_view(window) else { return false };
     let mut ids = Vec::new();
     collect_ids(&show.menu, &mut ids);
-    let target = Target::new(Picks { ids, picked: RefCell::default() });
+    let target = Target::new(Picks { ids, picked: RefCell::default(), destructive: RefCell::default() });
     let mut positioned = None;
     let menu = build(&show.menu, &target, &mut 0, show.positioned.as_deref(), &mut positioned);
     let owned = OwnedMenu { menu, positioned, target };
@@ -494,7 +632,17 @@ impl Target {
             show.at.0 as f64 - size.width
         }
     };
-    let at = NSPoint::new(x, show.at.1 as f64);
+    // AppKit puts the top of the first item there, and the menu's edge above it by the space it
+    // leaves around its items: half of an empty menu's height. A gap is asked for edge to edge.
+    let drops_down = show.element.is_some() && show.positioned.is_none();
+    let above = if drops_down && show.menu.gap.is_some() {
+        // SAFETY: main-thread `NSMenu`; `-size` returns `NSSize`.
+        let empty: NSSize = unsafe { msg_send![&NSMenu::new(), size] };
+        empty.height / 2.0
+    } else {
+        0.0
+    };
+    let at = NSPoint::new(x, show.at.1 as f64 + above);
     let anchor_element = show.element;
     crate::platform::macos::run_later("pop-up menu", move || {
         if !NSThread::is_main_thread() {
@@ -613,6 +761,12 @@ impl Drop for OwnedMenu {
     let object = target.as_any_object();
     ns_menu.set_autoenables_items(false);
     crate::native_menu::set_layout_direction(&ns_menu);
+    if menu.min_width > 0.0 {
+        // SAFETY: main-thread `NSMenu`; `-setMinimumWidth:` takes `CGFloat` (`f64`).
+        unsafe {
+            let (): () = msg_send![&ns_menu, setMinimumWidth: menu.min_width as f64];
+        }
+    }
     for entry in &menu.entries {
         match entry {
             PopupEntry::Item(item) => {
@@ -632,7 +786,9 @@ impl Drop for OwnedMenu {
                 ns_item.set_enabled(item.enabled);
                 ns_item.set_state(if item.checked { 1 } else { 0 });
                 crate::native_menu::set_key_equivalent(&ns_item, item.key_equivalent.as_ref());
-                if let Some(symbol) = &item.symbol {
+                if let Some(image) = item.icon.as_ref().and_then(|(icon, points)| icon_image(icon, *points, None)) {
+                    show_image(&ns_item, &image);
+                } else if let Some(symbol) = &item.symbol {
                     set_symbol(&ns_item, symbol);
                 }
                 if let Some(badge) = item.badge_text()
@@ -640,6 +796,13 @@ impl Drop for OwnedMenu {
                 {
                     let fallback = format_title_with_badge(&item.title, Some(badge));
                     ns_item.set_title(&NSString::from_str(&fallback));
+                }
+                if item.destructive && item.enabled {
+                    let destructive = Destructive::new(&ns_item, item.icon.as_ref());
+                    target.ivars().destructive.borrow_mut().push(destructive);
+                    // SAFETY: `object` implements the one delegate method it is asked for, and
+                    // `OwnedMenu::drop` takes it off every menu before `target` goes.
+                    unsafe { ns_menu.set_delegate(Some(object)) };
                 }
                 if positioned == Some(item.id.as_str()) {
                     *found = Some(ns_item.clone());
@@ -660,6 +823,9 @@ impl Drop for OwnedMenu {
                 ns_item.set_title(&title);
                 ns_item.set_submenu(Some(&submenu));
                 ns_item.set_enabled(*enabled);
+                if let Some(image) = menu.icon.as_ref().and_then(|(icon, points)| icon_image(icon, *points, None)) {
+                    show_image(&ns_item, &image);
+                }
                 ns_menu.add_item(&ns_item);
             }
             _ => {}
@@ -691,10 +857,14 @@ impl Drop for OwnedMenu {
         ]
     };
     // SAFETY: `raw` is null or a live `NSImage *`.
-    let Some(image) = (unsafe { Retained::retain_raw(raw) }) else { return };
-    // SAFETY: `item` is a live `NSMenuItem` and `image` is a live `NSImage *`.
+    let Some(image) = (unsafe { Retained::retain_raw(raw.cast::<NSImage>()) }) else { return };
+    show_image(item, &image);
+}
+
+#[doc(hidden)] pub fn show_image(item: &NSMenuItem, image: &NSImage) {
+    item.set_image(Some(image));
+    // SAFETY: `item` is a live `NSMenuItem`, asked whether it responds before the message.
     unsafe {
-        let (): () = msg_send![item, setImage: image.as_ptr()];
         // From macOS 27, AppKit hides menu item images under the default `.automatic` visibility.
         let set_visibility = sel!(setPreferredImageVisibility:);
         let supports_visibility: BOOL = msg_send![item, respondsToSelector: set_visibility];
@@ -741,8 +911,13 @@ impl Drop for OwnedMenu {
 
 /// AppKit may keep a closed menu's items alive (autoreleased) after the target is gone.
 #[doc(hidden)] pub fn clear_targets(menu: &NSMenu) {
+    // SAFETY: a menu needs no delegate, and `build` is what gave it one.
+    unsafe { menu.set_delegate(None) };
     for i in 0..menu.number_of_items() {
         let Some(item) = menu.item_at_index(i) else { continue };
+        if let Some(submenu) = item.submenu() {
+            clear_targets(&submenu);
+        }
         // SAFETY: main-thread items of a menu this module built; shared with `native_menu::macos`.
         unsafe { crate::native_menu::macos::clear_item_targets(&item) };
     }

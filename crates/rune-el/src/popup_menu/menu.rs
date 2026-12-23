@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use rune_json::{Value, json};
 
 use super::PopupMenuStyle;
-use crate::Shortcut;
+use crate::{OwnedIcon, Shortcut};
 
 /// One choice in a [`PopupMenu`]: enabled and unchecked unless set.
 #[derive(Clone, Debug, PartialEq)]
@@ -16,25 +16,31 @@ pub struct PopupItem {
     #[doc(hidden)] pub destructive: bool,
     pub key_equivalent: Option<Shortcut>,
     #[doc(hidden)] pub symbol: Option<String>,
+    #[doc(hidden)] pub icon: Option<(OwnedIcon, f32)>,
     pub access_key: Option<char>,
     #[doc(hidden)] pub badge: Option<String>,
 }
 
 impl PopupItem {
     pub fn new(id: impl Into<String>, title: impl Into<String>) -> Self {
-        Self { id: id.into(), title: title.into(), enabled: true, checked: false, destructive: false, key_equivalent: None, symbol: None, access_key: None, badge: None }
+        Self { id: id.into(), title: title.into(), enabled: true, checked: false, destructive: false, key_equivalent: None, symbol: None, icon: None, access_key: None, badge: None }
     }
     pub fn enabled(mut self, enabled: bool) -> Self { self.enabled = enabled; self }
     /// A checkmark beside the title, as a picker shows its current value.
     pub fn checked(mut self, checked: bool) -> Self { self.checked = checked; self }
     /// Marks this action as destructive (rendered in red via `UIMenuElementAttributesDestructive`
-    /// on iOS native context menus).
+    /// on iOS native context menus, and on macOS, where a highlighted or disabled one looks as
+    /// any other item does).
     pub fn destructive(mut self, destructive: bool) -> Self { self.destructive = destructive; self }
     /// The shortcut shown beside the title. It is a hint: the menu doesn't register it.
     pub fn key_equivalent(mut self, shortcut: Shortcut) -> Self { self.key_equivalent = Some(shortcut); self }
     /// An SF Symbol shown before the title on macOS 11 and later, e.g. `"moon"`. Windows shows
     /// no symbol.
     pub fn symbol(mut self, name: impl Into<String>) -> Self { self.symbol = Some(name.into()); self }
+    /// The app's own icon before the title on macOS, `points` across, in place of a
+    /// [`Self::symbol`]. The system colours it as it does the title: highlighted, disabled, light
+    /// or dark. Only the icon's shape is used, not its colours.
+    pub fn icon(mut self, icon: OwnedIcon, points: f32) -> Self { self.icon = Some((icon, points)); self }
     /// A short status badge shown beside the title, such as `"offline"` or `"New"`. Empty strings
     /// are treated as unset (`None`) so platforms that fall back to appending `" (badge)"` never
     /// render `"title ()"`.
@@ -147,6 +153,9 @@ pub struct PopupMenu {
     pub selected: Option<String>,
     #[doc(hidden)] pub style: Option<PopupMenuStyle>,
     pub access_key: Option<char>,
+    #[doc(hidden)] pub icon: Option<(OwnedIcon, f32)>,
+    #[doc(hidden)] pub min_width: f32,
+    #[doc(hidden)] pub gap: Option<f32>,
 }
 
 impl Default for PopupMenu {
@@ -157,6 +166,9 @@ impl Default for PopupMenu {
             selected: None,
             style: None,
             access_key: None,
+            icon: None,
+            min_width: 0.0,
+            gap: None,
         }
     }
 }
@@ -207,6 +219,18 @@ impl PopupMenu {
         self.access_key = crate::native_menu::normalize_access_key(key);
         self
     }
+
+    /// The icon of the item that opens this menu when it is a submenu, as [`PopupItem::icon`].
+    pub fn icon(mut self, icon: OwnedIcon, points: f32) -> Self { self.icon = Some((icon, points)); self }
+
+    /// The narrowest this menu may be, in window points, on macOS. Over an element, a menu is at least as
+    /// wide as the element whatever this says.
+    pub fn min_width(mut self, points: f32) -> Self { self.min_width = points.max(0.0); self }
+
+    /// The space between an element and the menu that drops down below it, edge to edge, in
+    /// window points, on macOS. Without it the menu's first item starts at the element's edge, and the
+    /// menu's own edge covers a little of the element.
+    pub fn gap(mut self, points: f32) -> Self { self.gap = Some(points); self }
 
     /// The explicit submenu mnemonic access key set with [`PopupMenu::access_key`], if any.
     pub fn access_key_char(&self) -> Option<char> { self.access_key }
@@ -283,6 +307,7 @@ impl PopupMenu {
                 if item.destructive { v["destructive"] = true.into(); }
                 if let Some(shortcut) = &item.key_equivalent { v["keyEquivalent"] = shortcut.to_string().into(); }
                 if let Some(symbol) = &item.symbol { v["symbol"] = symbol.clone().into(); }
+                if let Some((icon, _)) = &item.icon { v["icon"] = icon.name().to_owned().into(); }
                 if let Some(key) = item.access_key { v["accessKey"] = key.to_string().into(); }
                 if let Some(badge) = item.badge_text() { v["badge"] = badge.to_owned().into(); }
                 v
