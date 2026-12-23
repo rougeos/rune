@@ -18,6 +18,8 @@ impl PopupHost {
     /// replaces it. Returns the outcome and the size asked for. A later change of the content's
     /// size is the caller's [`Self::reposition`].
     pub fn open_fitted(&mut self, spec: &PopupSpec, max: (f32, f32), content: El) -> (PopupOutcome, (f32, f32)) {
+        // Measured at the scale it opens at.
+        self.follow_overlay_scale();
         // `open` gives the next id; the content's actions are sent for it.
         let id = PopupId::from_raw(self.next_popup_id);
         let sender = self.ensure_action_queue().sender(id);
