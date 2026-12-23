@@ -154,6 +154,7 @@ impl Host {
                 self.native_handle.record_host_visibility_applied(&request);
                 self.window_request(event_loop, request);
             }
+            if let Some(fit) = requests.held_present_fit.filter(|_| !requests.release_first_present) { self.fit_held_present(fit); }
             if requests.release_first_present {
                 // Ours first, with its size; upstream's then finds nothing of ours left to do.
                 self.release_held_present(requests.first_present_fit);
