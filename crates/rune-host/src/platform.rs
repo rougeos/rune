@@ -15,6 +15,8 @@
 #[cfg(any(test, feature = "test-hooks", target_os = "macos"))]
 #[doc(hidden)] pub mod promotion;
 #[doc(hidden)] pub mod foreground;
+#[cfg(target_os = "linux")]
+pub(crate) mod graphics_card;
 #[doc(hidden)] pub mod hour_cycle;
 #[doc(hidden)] pub mod idle_inhibit;
 #[doc(hidden)] pub mod image_pages;
