@@ -12,7 +12,7 @@ use crate::tree::{BridgeChangeHandler, ChangeFlags, NodeRef, TreeView};
 
 use super::adapter::{TreeAdapter, node_selection_state, node_text};
 use super::wire::{InterfaceSet, ObjectEvent, Politeness, State};
-use super::wrapper::NodeWrapper;
+use super::wrapper::{NodeWrapper, is_selection_item};
 
 fn is_included_in(tree: TreeView<'_>, id: NodeId) -> bool {
     tree.node_by_id(id)
@@ -20,7 +20,7 @@ fn is_included_in(tree: TreeView<'_>, id: NodeId) -> bool {
 }
 
 fn selection_container_id(node: &NodeRef<'_>) -> Option<NodeId> {
-    if !node.is_item_like() {
+    if !is_selection_item(node) {
         return None;
     }
     let c = node.selection_container(&filter)?;

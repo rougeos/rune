@@ -652,6 +652,56 @@ fn text_changes(log: &Arc<Mutex<Vec<TestSignal>>>) -> Vec<(NodeId, bool, i32, i3
 }
 
 #[test]
+fn a_tables_selected_row_is_told_by_its_table() {
+    let row = |selected: Option<bool>| {
+        let mut row = Node::new(Role::Row);
+        if let Some(selected) = selected {
+            row.set_selected(selected);
+        }
+        row
+    };
+    let (mut adapter, log) = build_adapter(TreeUpdate {
+        nodes: vec![
+            (NodeId(0), with_children(Role::Window, &[NodeId(1)])),
+            (NodeId(1), with_children(Role::Grid, &[NodeId(2), NodeId(3), NodeId(4)])),
+            (NodeId(2), row(None)),
+            (NodeId(3), row(Some(true))),
+            (NodeId(4), row(Some(false))),
+        ],
+        tree: Some(TreeInfo::new(NodeId(0))),
+        tree_id: TreeId::ROOT,
+        focus: NodeId(0),
+        kind: UpdateKind::Full,
+    });
+    let selected = |adapter: &TreeAdapter| {
+        let table = adapter.platform_node(NodeId(1));
+        (table.n_selected_children(), table.selected_child(0))
+    };
+    assert_eq!(selected(&adapter), (Ok(1), Ok(Some(NodeId(3)))));
+    assert_eq!(adapter.platform_node(NodeId(1)).is_child_selected(1), Ok(true));
+    log.lock().unwrap().clear();
+
+    adapter.update(update(vec![(NodeId(3), row(Some(false))), (NodeId(4), row(Some(true)))]));
+
+    let told = log
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|sig| {
+            matches!(
+                sig,
+                TestSignal::Event(Event::Object {
+                    target: NodeIdOrRoot::Node(NodeId(1)),
+                    event: ObjectEvent::SelectionChanged,
+                })
+            )
+        })
+        .count();
+    assert_eq!(told, 1);
+    assert_eq!(selected(&adapter), (Ok(1), Ok(Some(NodeId(4)))));
+}
+
+#[test]
 fn hiding_and_unhiding_generic_container_retires_and_reregisters_descendant_interfaces() {
     let mut already_hidden = Node::new(Role::Button);
     already_hidden.set_hidden();
