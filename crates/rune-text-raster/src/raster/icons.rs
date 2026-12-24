@@ -353,6 +353,7 @@ impl RasterState {
             origin,
             facing,
             stroke_scale,
+            None,
         )
     }
 
@@ -370,19 +371,52 @@ impl RasterState {
                 self.icon_quad_sized_scaled(atlas, ic, sized, origin, facing, stroke_scale)
             }
             IconSource::Dynamic(owned) => {
-                let key_id = IconCacheKey::Dynamic(owned.id());
-                self.icon_quad_inner(
-                    atlas,
-                    None,
-                    IconData::from_owned(owned),
-                    key_id,
-                    sized,
-                    origin,
-                    facing,
-                    stroke_scale,
-                )
+                self.icon_quad_owned(atlas, owned, sized, origin, facing, stroke_scale, false)
             }
         }
+    }
+
+    /// [`Self::icon_quad_sized_scaled_source`] for an icon at its element's own size on a display
+    /// at scale 1: drawn by its fit when it has one ([`OwnedIcon::from_parts_fitted`]).
+    pub fn icon_quad_fitted_source(
+        &mut self,
+        atlas: &mut Atlas,
+        icon: &IconSource,
+        sized: (u32, f32),
+        origin: [f32; 2],
+        facing: Facing,
+        stroke_scale: f32,
+    ) -> Option<GlyphQuad> {
+        match icon {
+            IconSource::Dynamic(owned) if owned.has_fit() => {
+                self.icon_quad_owned(atlas, owned, sized, origin, facing, stroke_scale, true)
+            }
+            _ => self.icon_quad_sized_scaled_source(atlas, icon, sized, origin, facing, stroke_scale),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn icon_quad_owned(
+        &mut self,
+        atlas: &mut Atlas,
+        owned: &OwnedIcon,
+        sized: (u32, f32),
+        origin: [f32; 2],
+        facing: Facing,
+        stroke_scale: f32,
+        fitted: bool,
+    ) -> Option<GlyphQuad> {
+        self.icon_quad_inner(
+            atlas,
+            None,
+            IconData::from_owned(owned),
+            IconCacheKey::Dynamic(owned.id()),
+            sized,
+            origin,
+            facing,
+            stroke_scale,
+            fitted.then_some(owned),
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -396,12 +430,15 @@ impl RasterState {
         origin: [f32; 2],
         facing: Facing,
         stroke_scale: f32,
+        fit: Option<&OwnedIcon>,
     ) -> Option<GlyphQuad> {
         let short = ((px as f32 - size) * 64.0).round().clamp(0.0, 63.0) as u32;
         let (stroke_q, stroke_scale) = icon::stroke_scale::quantize(stroke_scale);
+        // A fit answers for the icon's own strokes, not for thicker or thinner ones.
+        let fit = fit.filter(|_| stroke_q == icon::stroke_scale::DEFAULT_STROKE_SCALE_Q);
         let key = IconKey {
             icon: icon_key,
-            size: px | (short << 24) | (u32::from(facing == Facing::Mirrored) << 31),
+            size: px | (short << 24) | (u32::from(fit.is_some()) << 30) | (u32::from(facing == Facing::Mirrored) << 31),
             stroke_scale: stroke_q,
         };
         let size = px as f32 - short as f32 / 64.0;
@@ -415,6 +452,8 @@ impl RasterState {
             None => {
                 let hit = static_icon.and_then(|ic| self.cached_icon(atlas, ic, px, key));
                 match hit.unwrap_or_else(|| {
+                    let fitted = fit.and_then(|owned| owned.fitted(size));
+                    let data = fitted.as_deref().map_or(data, |body| IconData { view: size, body, ..data });
                     rasterize_icon(data, (px, size), facing, stroke_scale, atlas)
                 }) {
                     Rasterized::Placed(g) => {

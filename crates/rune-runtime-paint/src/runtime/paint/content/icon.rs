@@ -12,6 +12,23 @@ fn icon_on_grid(lo: f32, span: f32, exact: f32, c: f32, shift: f32) -> f32 {
     round(grid(lo - c) + (grid(span) - grid(exact)) * 0.5) + shift
 }
 
+/// The atlas quad of a monochrome icon, by its own fit to whole pixels when `fitted`.
+fn icon_mask(
+    text: &mut crate::text::TextSystem,
+    ic: &crate::text::IconSource,
+    sized: (u32, f32),
+    at: [f32; 2],
+    facing: crate::text::Facing,
+    stroke_scale: f32,
+    fitted: bool,
+) -> Option<crate::text::GlyphQuad> {
+    if fitted {
+        text.icon_quad_fitted_source(ic, sized, at, facing, stroke_scale)
+    } else {
+        text.icon_quad_sized_scaled_source(ic, sized, at, facing, stroke_scale)
+    }
+}
+
 impl PaintContentIconCoreExt for RuntimeCore {
     fn paint_leaf_icon(
         &mut self,
@@ -131,6 +148,11 @@ impl PaintContentIconCoreExt for RuntimeCore {
                 })
             });
         let kind = self.text.icon_kind_source(ic);
+        // At scale 1 an icon may bring a drawing fitted to whole pixels for its element's own size
+        // (`OwnedIcon::from_parts_fitted`). It keeps it while it glides, turns or settles, so that
+        // its shape does not change as it starts to move; a rotation loop never rests, and a size
+        // a transform gives is not the element's.
+        let fitted = |side: f32| s == 1.0 && !rotating && cover.is_none() && (side - raw_side).abs() < 1.0 / 512.0;
         if cfg!(any(feature = "animated-icons", test, feature = "test-helpers"))
             && kind == crate::text::IconKind::AnimatedMono
             && (!self.reduced_motion || !icon_playback.is_auto())
@@ -167,11 +189,11 @@ impl PaintContentIconCoreExt for RuntimeCore {
         } else if resting && exact > 1e-4 && kind != crate::text::IconKind::Color {
             let canvas = (exact - 1.0 / 64.0).ceil().max(1.0) as u32;
             let at = [icon_on_grid(r_exact[0], w_exact, exact, rigid[0], rigid_shift[0]), icon_on_grid(r_exact[1], h_exact, exact, rigid[1], rigid_shift[1])];
-            if let Some(q) = self.text.icon_quad_sized_scaled_source(ic, (canvas, exact), at, facing, stroke_scale) {
+            if let Some(q) = icon_mask(&mut self.text, ic, (canvas, exact), at, facing, stroke_scale, fitted(exact)) {
                 self.push_icon(icon_inst(&q, at, canvas as f32, 0.0, premul(color, o, srgb), clip, fade));
             }
         } else if let Some((canvas, side, at, draw_side)) = settling_mono && kind != crate::text::IconKind::Color {
-            if let Some(q) = self.text.icon_quad_sized_scaled_source(ic, (canvas, side), at, facing, stroke_scale) {
+            if let Some(q) = icon_mask(&mut self.text, ic, (canvas, side), at, facing, stroke_scale, fitted(side)) {
                 self.push_icon(icon_inst(&q, at, draw_side, 0.0, premul(color, o, srgb), clip, fade));
             }
         // An icon that paints its own colours draws as its image (or its silhouette in
@@ -195,7 +217,7 @@ impl PaintContentIconCoreExt for RuntimeCore {
                     fade: crate::render::pack_fade(fade, clip, clip),
                 });
             }
-        } else if drawn > 1e-4 && let Some(q) = self.text.icon_quad_facing_scaled_source(ic, px, pos, facing, stroke_scale) {
+        } else if drawn > 1e-4 && let Some(q) = icon_mask(&mut self.text, ic, (px, px as f32), pos, facing, stroke_scale, fitted(px as f32)) {
             let inst = if rotating {
                 icon_inst_filtered(&q, pos, drawn, turn, premul(color, o, srgb), clip, fade)
             } else {

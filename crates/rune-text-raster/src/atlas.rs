@@ -63,7 +63,7 @@ impl std::hash::Hash for GlyphKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[doc(hidden)] pub struct IconKey {
     #[doc(hidden)] pub icon: IconCacheKey,
-    /// Packed canvas side, 64th-px shortfall, and mirrored facing bit.
+    /// Packed canvas side, 64th-px shortfall, fitted-to-scale-1 bit, and mirrored facing bit.
     #[doc(hidden)] pub size: u32,
     /// Quantized `El::icon_stroke_scale` (`icon::stroke_scale::quantize`).
     #[doc(hidden)] pub stroke_scale: u16,
