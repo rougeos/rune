@@ -12,7 +12,8 @@ use rune_objc::app_kit::{
     NSAccessibilityFocusedUIElementChangedNotification, NSAccessibilityPostNotification,
     NSAccessibilityPostNotificationWithUserInfo, NSAccessibilityPriorityKey,
     NSAccessibilityPriorityLevel, NSAccessibilityRowCollapsedNotification,
-    NSAccessibilityRowExpandedNotification, NSAccessibilitySelectedRowsChangedNotification,
+    NSAccessibilityRowExpandedNotification, NSAccessibilitySelectedChildrenChangedNotification,
+    NSAccessibilitySelectedRowsChangedNotification,
     NSAccessibilitySelectedTextChangedNotification, NSAccessibilityTitleChangedNotification,
     NSAccessibilityUIElementDestroyedNotification, NSAccessibilityValueChangedNotification,
 };
@@ -22,11 +23,11 @@ use rune_objc::{AnyObject, NSString};
 use crate::long_text::long_text;
 use crate::{
     BridgeChangeHandler, ChangeFlags, FilterResult, Live, NodeId, NodeRef, Role,
-    common_filter as filter,
 };
 
 use super::context::Context;
 use super::ns_string;
+use super::filter::mac_filter as filter;
 use super::roles::{NodeWrapper, Value};
 use super::text_change::{
     TextSelectionChange, build_text_selection_user_info, derive_text_selection_change,
@@ -44,6 +45,7 @@ pub enum MacNotificationKind {
     RowCollapsed = 5,
     MenuOpened = 6,
     MenuClosed = 7,
+    SelectedChildrenChanged = 8,
 }
 
 impl MacNotificationKind {
@@ -64,6 +66,9 @@ impl MacNotificationKind {
                 Self::RowCollapsed => NSAccessibilityRowCollapsedNotification,
                 Self::MenuOpened => ns_string!("AXMenuOpened"),
                 Self::MenuClosed => ns_string!("AXMenuClosed"),
+                Self::SelectedChildrenChanged => {
+                    NSAccessibilitySelectedChildrenChangedNotification
+                }
             }
         }
     }
@@ -312,12 +317,18 @@ impl MacEventDiff {
         }
         self.events.push(QueuedEvent::Generic {
             node_id: id,
-            notification: MacNotificationKind::SelectedRowsChanged,
+            // VoiceOver says the row a list moved its selection to for a change of its children, and
+            // the row of a table or an outline for a change of its rows.
+            notification: if node.role() == Role::ListBox {
+                MacNotificationKind::SelectedChildrenChanged
+            } else {
+                MacNotificationKind::SelectedRowsChanged
+            },
         });
     }
 
     fn enqueue_selected_rows_change_if_needed(&mut self, node: &NodeRef<'_>) {
-        if !NodeWrapper(node).is_item_like() {
+        if !NodeWrapper(node).is_item_like() && node.role() != Role::Row {
             return;
         }
         if let Some(container) = node.selection_container(&filter) {

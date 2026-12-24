@@ -13,6 +13,7 @@ unsafe extern "C" {
     pub static NSAccessibilityFocusedUIElementChangedNotification: *const AnyObject;
     pub static NSAccessibilityRowCollapsedNotification: *const AnyObject;
     pub static NSAccessibilityRowExpandedNotification: *const AnyObject;
+    pub static NSAccessibilitySelectedChildrenChangedNotification: *const AnyObject;
     pub static NSAccessibilitySelectedRowsChangedNotification: *const AnyObject;
     pub static NSAccessibilitySelectedTextChangedNotification: *const AnyObject;
     pub static NSAccessibilityTitleChangedNotification: *const AnyObject;

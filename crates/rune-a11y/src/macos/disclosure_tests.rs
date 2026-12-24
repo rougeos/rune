@@ -257,7 +257,8 @@ fn expandable_items_block_click_selection_while_plain_items_allow_it() {
     // Plain selectable, clickable non-tab items still dispatch Click on selection and pick.
     for id in [4u64, 11, 21] {
         let node = platform_node(&ctx, NodeId(id));
-        assert!(node.is_selector_allowed(sel!(setAccessibilitySelected:)));
+        // A list's and an outline's row does not offer it: VoiceOver would press each it comes to.
+        assert_eq!(node.is_selector_allowed(sel!(setAccessibilitySelected:)), id == 21);
         assert!(node.is_selector_allowed(sel!(accessibilityPerformPick)));
         node.set_selected(false);
         node.set_selected(true);
