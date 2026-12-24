@@ -196,6 +196,7 @@ impl Bus {
             ObjectEvent::ChildAdded(_, _) | ObjectEvent::ChildRemoved(_) => "ChildrenChanged",
             ObjectEvent::PropertyChanged(_) => "PropertyChange",
             ObjectEvent::SelectionChanged => "SelectionChanged",
+            ObjectEvent::AttributesChanged => "AttributesChanged",
             ObjectEvent::StateChanged(_, _) => "StateChanged",
             ObjectEvent::TextInserted { .. } | ObjectEvent::TextRemoved { .. } => "TextChanged",
             ObjectEvent::TextSelectionChanged => "TextSelectionChanged",
@@ -258,7 +259,9 @@ impl Bus {
                 };
                 EventBody { kind, any_data, ..EventBody::default() }
             }
-            ObjectEvent::SelectionChanged | ObjectEvent::TextSelectionChanged => EventBody::default(),
+            ObjectEvent::AttributesChanged
+            | ObjectEvent::SelectionChanged
+            | ObjectEvent::TextSelectionChanged => EventBody::default(),
             ObjectEvent::StateChanged(state, value) => EventBody {
                 kind: state.to_static_str(),
                 detail1: i32::from(value),

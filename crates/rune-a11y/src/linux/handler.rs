@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use rune_core::fx::FxHashSet;
+use rune_core::fx::{FxHashMap, FxHashSet};
 
 use crate::filter::{FilterResult, common_filter as filter};
 use crate::model::NodeId;
@@ -11,6 +11,7 @@ use crate::roles::Role;
 use crate::tree::{BridgeChangeHandler, ChangeFlags, NodeRef, TreeView};
 
 use super::adapter::{TreeAdapter, node_selection_state, node_text};
+use super::table::{enclosing_table, table_dimensions};
 use super::wire::{InterfaceSet, ObjectEvent, Politeness, State};
 use super::wrapper::{NodeWrapper, is_selection_item};
 
@@ -34,6 +35,8 @@ pub(super) struct AdapterChangeHandler<'a> {
     deferred_removals: Vec<(NodeId, InterfaceSet, Option<NodeId>)>,
     checked_text_change: FxHashSet<NodeId>,
     selection_changed: FxHashSet<NodeId>,
+    /// The row count of each table that the update reaches into, as it was before it.
+    table_rows: FxHashMap<NodeId, i32>,
     hypertext: super::hypertext::HypertextTracker,
 }
 
@@ -46,6 +49,7 @@ impl<'a> AdapterChangeHandler<'a> {
             deferred_removals: Vec::new(),
             checked_text_change: FxHashSet::default(),
             selection_changed: FxHashSet::default(),
+            table_rows: FxHashMap::default(),
             hypertext: super::hypertext::HypertextTracker::default(),
         }
     }
@@ -255,7 +259,23 @@ impl<'a> AdapterChangeHandler<'a> {
         }
     }
 
+    /// A reader keeps a table's row count until the table says that it changed, and the rows that
+    /// come and go need not be the table's own children.
+    fn note_table_rows(&mut self, old_node: &NodeRef<'_>) {
+        if let Some(table) = enclosing_table(old_node) {
+            self.table_rows.entry(table.id()).or_insert_with(|| table_dimensions(table).0);
+        }
+    }
+
     pub(super) fn finish(&mut self) {
+        for (id, rows) in core::mem::take(&mut self.table_rows) {
+            let changed = self.adapter.context.read_tree().node_by_id(id)
+                .is_some_and(|table| table_dimensions(table).0 != rows);
+            if changed {
+                self.adapter
+                    .emit_object_event(id, ObjectEvent::AttributesChanged);
+            }
+        }
         for (id, interfaces, container) in core::mem::take(&mut self.deferred_removals) {
             if self.emit_removed(id, interfaces, false)
                 && let Some(c) = container
@@ -287,6 +307,7 @@ impl BridgeChangeHandler for AdapterChangeHandler<'_> {
     }
 
     fn node_updated(&mut self, old_node: &NodeRef<'_>, new_node: &NodeRef<'_>, _flags: ChangeFlags) {
+        self.note_table_rows(old_node);
         self.hypertext.record_old(old_node);
         self.hypertext.record_new(new_node);
         self.emit_text_change_if_needed(old_node, new_node);
@@ -373,6 +394,7 @@ impl BridgeChangeHandler for AdapterChangeHandler<'_> {
     }
 
     fn node_removed(&mut self, node: &NodeRef<'_>) {
+        self.note_table_rows(node);
         self.hypertext.record_old(node);
         if filter(node) == FilterResult::Include {
             self.remove_node(node);
