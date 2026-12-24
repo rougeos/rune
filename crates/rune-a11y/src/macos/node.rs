@@ -252,7 +252,7 @@ impl PlatformNode {
         self.resolve(|node| {
             if let Some(role_description) = node
                 .role_description()
-                .or_else(|| default_role_description(node.role()))
+                .or_else(|| default_role_description(node))
             {
                 Some(NSString::from_str(role_description))
             } else {

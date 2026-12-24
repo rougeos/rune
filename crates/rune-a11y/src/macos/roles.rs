@@ -62,9 +62,12 @@ pub(crate) fn aria_current_str(node: &NodeRef<'_>) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn default_role_description(role: Role) -> Option<&'static str> {
-    match role {
+pub(crate) fn default_role_description(node: &NodeRef<'_>) -> Option<&'static str> {
+    match node.role() {
         Role::Feed => Some("feed"),
+        // VoiceOver reads a row by what it holds. One that holds nothing is read by its name and then
+        // by these words: "outline row", after every row.
+        Role::Row | Role::TreeItem if node.filtered_children(&filter).next().is_none() => Some(""),
         _ => None,
     }
 }

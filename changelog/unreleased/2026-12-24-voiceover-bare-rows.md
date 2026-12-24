@@ -1,0 +1,1 @@
+- **Accessibility:** on macOS a row of an outline or a table that holds nothing for a reader says its name alone. VoiceOver added its role to each ("Report, outline row").
