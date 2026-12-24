@@ -258,6 +258,10 @@ impl LayerSurface {
     pub display_ptr: usize,
     pub layer_surface_ptr: usize,
     pub surface_id: u32,
+    /// Its `wl_surface`, as an address, and which of this process's layer surfaces it is: a later
+    /// one may be made at the same address and with the same protocol id.
+    pub surface_ptr: usize,
+    pub number: u64,
     pub logical_size: (i32, i32),
     pub scale: f32,
     /// Latest `(seat_global_name, serial, kind_tag)` press observed on this layer surface
@@ -274,13 +278,15 @@ impl LayerSurface {
     #[doc(hidden)] pub fn set_popup_parent_slot(&mut self, slot: LayerPopupSlot, logical_size: (f32, f32)) {
         let w = (logical_size.0.round() as i64).clamp(1, i64::from(i32::MAX)) as i32;
         let h = (logical_size.1.round() as i64).clamp(1, i64::from(i32::MAX)) as i32;
-        self.popup_parent = Some((slot, (w, h)));
+        static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let number = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        self.popup_parent = Some((slot, (w, h), number));
         self.publish_popup_parent();
     }
 
     /// Updates the published [`LayerPopupParent`] snapshot (or clears it once closing/closed).
     #[doc(hidden)] pub fn publish_popup_parent(&self) {
-        let Some((slot, logical_size)) = &self.popup_parent else { return };
+        let Some((slot, logical_size, number)) = &self.popup_parent else { return };
         let next = if self.globals.is_dead()
             || self.state.readiness.closed()
             || self.state.readiness.closing()
@@ -291,6 +297,8 @@ impl LayerSurface {
                 display_ptr: self.display.as_ptr().expose_provenance(),
                 layer_surface_ptr: layer.id().as_ptr().expose_provenance(),
                 surface_id: self.surface.id().protocol_id(),
+                surface_ptr: self.surface.id().as_ptr().expose_provenance(),
+                number: *number,
                 logical_size: *logical_size,
                 scale: self.current_scale.as_f32(),
                 last_press: self.state.last_press,
@@ -301,7 +309,7 @@ impl LayerSurface {
 
     /// Clears the published [`LayerPopupParent`] slot before the underlying proxies are destroyed.
     #[doc(hidden)] pub fn clear_popup_parent(&mut self) {
-        if let Some((slot, _)) = self.popup_parent.take() {
+        if let Some((slot, _, _)) = self.popup_parent.take() {
             *crate::sync::lock_unpoisoned(&slot) = None;
         }
     }

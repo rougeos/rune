@@ -712,7 +712,7 @@ impl Dispatch<ZwlrLayerSurfaceV1, ()> for State {
     /// Whether keyboard focus in the overlay is currently inside a secure (password) field.
     #[doc(hidden)] pub secure_focus: bool,
     /// Shared overlay slot receiving live [`role::LayerPopupParent`] snapshots, if attached.
-    #[doc(hidden)] pub popup_parent: Option<(role::LayerPopupSlot, (i32, i32))>,
+    #[doc(hidden)] pub popup_parent: Option<(role::LayerPopupSlot, (i32, i32), u64)>,
     /// Monitors event-loop liveness while holding `KeyboardInteractivity::Exclusive`, spawned
     /// lazily on the first exclusive hold. Declared before `globals` (and cleared first in
     /// `Drop`) so the watchdog thread stops before any Wayland proxy or connection is destroyed.
