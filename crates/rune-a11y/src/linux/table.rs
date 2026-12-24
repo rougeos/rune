@@ -114,11 +114,15 @@ struct TableScan {
     allow_prune: Option<bool>,
     rows: Vec<(usize, NodeId)>,
     cells: Vec<TableCellInfo>,
+    /// How many rows there are, when the rows state it.
+    stated_rows: Option<usize>,
     direct_cell_at: FxHashMap<u32, NodeId>,
     direct_cell_pos: FxHashMap<NodeId, u32>,
 }
 
 struct TableIndex {
+    /// How many rows there are, when the rows state it.
+    stated_rows: Option<usize>,
     rows: Vec<(usize, NodeId)>,
     cells: Vec<TableCellInfo>,
     max_cell_row: usize,
@@ -422,8 +426,10 @@ fn scan_table(table: NodeRef<'_>) -> TableIndex {
         cells: Vec::new(),
         direct_cell_at: FxHashMap::default(),
         direct_cell_pos: FxHashMap::default(),
+        stated_rows: None,
     };
     scan_table_descendants(table, table, &mut scan);
+    number_rows_by_place(table, &mut scan);
     let mut max_row_node = 0usize;
     let mut row_by_index = FxHashMap::default();
     for &(r, id) in &scan.rows {
@@ -448,10 +454,64 @@ fn scan_table(table: NodeRef<'_>) -> TableIndex {
         }
     }
     TableIndex {
+        stated_rows: scan.stated_rows,
         rows: scan.rows, cells: scan.cells, max_cell_row, max_row_node, max_cell_col,
         coords_capped, cell_by_id, row_by_index, by_coord, wide_cells, col_headers, row_headers,
         direct_cell_at: scan.direct_cell_at, direct_cell_pos: scan.direct_cell_pos,
     }
+}
+
+/// The place a row states in its set, from zero, and the size of the set. The place of a row with a
+/// level is one among its siblings, and says nothing of the rows above it.
+fn stated_place(row: &NodeRef<'_>) -> Option<(usize, usize)> {
+    if row.level().is_some() {
+        return None;
+    }
+    Some((row.position_in_set()?, row.size_of_set()?))
+}
+
+/// Numbers the rows by the place they state, which leaves the table's header out: a list that
+/// scrolls holds only the rows near its view. Its header's cells keep their columns and have no row.
+///
+/// A table that states an index or a count of its own keeps them: `aria-rowindex` and
+/// `aria-rowcount` take the header in.
+fn number_rows_by_place(table: NodeRef<'_>, scan: &mut TableScan) {
+    let states_index = |id: NodeId| {
+        table.tree.node_by_id(id).is_some_and(|node| node.data().row_index().is_some())
+    };
+    if scan.rows.is_empty()
+        || table.data().row_count().is_some()
+        || scan.rows.iter().any(|&(_, id)| states_index(id))
+        || scan.cells.iter().any(|cell| states_index(cell.id))
+    {
+        return;
+    }
+    let is_header = |row: usize| {
+        scan.cells.iter().any(|cell| {
+            cell.role == Role::ColumnHeader
+                && cell.row_range.as_ref().is_some_and(|rows| rows.contains(&row))
+        })
+    };
+    let header = scan.rows.iter().take_while(|&&(row, _)| is_header(row)).count();
+    let Some(places) = scan.rows[header..]
+        .iter()
+        .map(|&(_, id)| stated_place(&table.tree.node_by_id(id)?))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return;
+    };
+    for cell in &mut scan.cells {
+        cell.row_range = cell.row_range.take().and_then(|rows| {
+            let at = scan.rows.iter().position(|&(row, _)| row == rows.start)?;
+            let (place, _) = *places.get(at.checked_sub(header)?)?;
+            Some(place..place.saturating_add(rows.len()))
+        });
+    }
+    scan.rows.drain(..header);
+    for (row, &(place, _)) in scan.rows.iter_mut().zip(&places) {
+        row.0 = place;
+    }
+    scan.stated_rows = Some(places.first().map_or(0, |&(_, size)| size));
 }
 
 fn with_table_index<R>(table: NodeRef<'_>, f: impl FnOnce(&TableIndex) -> R) -> R {
@@ -496,6 +556,7 @@ fn scan_dimensions(table: NodeRef<'_>, idx: &TableIndex) -> (i32, i32) {
     let rows = table
         .data()
         .row_count()
+        .or(idx.stated_rows)
         .unwrap_or(idx.max_cell_row.max(idx.max_row_node));
     let cols = table.data().column_count().unwrap_or(idx.max_cell_col);
     (to_i32_nonneg(rows), to_i32_nonneg(cols))
