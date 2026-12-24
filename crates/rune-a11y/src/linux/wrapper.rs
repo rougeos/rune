@@ -36,6 +36,14 @@ pub(crate) fn selected_items<'a>(
         .filter(|item| item.is_selected() == Some(true))
 }
 
+/// The size of the set as the items under `node` state it, however many boxes lie between: a list
+/// that builds only the rows near its view has fewer items than it states.
+fn size_stated_by_items(node: NodeRef<'_>) -> Option<usize> {
+    node.filtered_children(&filter).find_map(|child| {
+        if child.is_item_like() { child.size_of_set() } else { size_stated_by_items(child) }
+    })
+}
+
 pub(crate) struct NodeWrapper<'a>(pub(crate) &'a NodeRef<'a>);
 
 impl NodeWrapper<'_> {
@@ -293,6 +301,11 @@ impl NodeWrapper<'_> {
     }
 
     fn size_of_set(&self) -> Option<String> {
+        if self.0.role() == Role::ListBox
+            && let Some(size) = self.0.size_of_set().or_else(|| size_stated_by_items(*self.0))
+        {
+            return Some(size.to_string());
+        }
         // Read an item's own `size_of_set` before falling back to the enclosing container so
         // levelled items in a flat tree report their own level's set size without leaking
         // container counts onto containers.

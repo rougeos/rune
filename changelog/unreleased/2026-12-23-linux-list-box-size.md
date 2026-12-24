@@ -1,0 +1,1 @@
+- **Accessibility:** on Linux a list box says the size of its set (`setsize`): its own, or what its items state, through any boxes between. Orca says "List with 12000 items" for a list that builds only the rows near its view, and no longer "List with 1 item".
