@@ -88,6 +88,30 @@ pub(crate) fn container_rows<'a>(node: &NodeRef<'a>) -> Vec<NodeRef<'a>> {
     rows
 }
 
+/// The rows of `node` for a client that counts them: [`container_rows`], without the header of a table
+/// whose rows state their place. VoiceOver takes the index of the first row it is given and counts on
+/// from there. With a header that stays while the rows under it leave, it misses a row and then
+/// stops. The header is the table's `AXHeader` ([`is_header_apart`]).
+pub(crate) fn counted_rows<'a>(node: &NodeRef<'a>) -> Vec<NodeRef<'a>> {
+    let mut rows = container_rows(node);
+    if is_table_role(node.role()) {
+        let header = rows.iter().take_while(|row| row_has_column_header(row)).count();
+        if rows.get(header).is_none_or(|row| stated_place(row).is_some()) {
+            rows.drain(..header);
+        }
+    }
+    rows
+}
+
+/// Whether `node` is a table's header that is not one of its rows. It is a group then: VoiceOver's
+/// command to go to the headers finds no other, and says that there is none.
+pub(crate) fn is_header_apart(node: &NodeRef<'_>) -> bool {
+    node.role() == Role::Row
+        && row_has_column_header(node)
+        && row_container(node)
+            .is_some_and(|table| counted_rows(&table).iter().all(|row| row.id() != node.id()))
+}
+
 fn row_container<'a>(node: &NodeRef<'a>) -> Option<NodeRef<'a>> {
     let mut cur = node.filtered_parent(&filter);
     while let Some(parent) = cur {
@@ -109,11 +133,38 @@ pub(crate) fn row_index(node: &NodeRef<'_>) -> Option<NSInteger> {
     if let Some(index) = node.data().row_index() {
         return NSInteger::try_from(index).ok();
     }
-    let container = row_container(node)?;
-    let pos = container_rows(&container)
-        .into_iter()
-        .position(|row| row.id() == node.id())?;
-    NSInteger::try_from(pos).ok()
+    let rows = counted_rows(&row_container(node)?);
+    let index = match stated_place(node) {
+        Some((position, _)) => rows_before_the_set(&rows).saturating_add(position),
+        None => rows.iter().position(|row| row.id() == node.id())?,
+    };
+    NSInteger::try_from(index).ok()
+}
+
+/// The place a row states in its set, from zero, and the size of the set. The place of a row with a
+/// level is one among its siblings, and says nothing of the rows above it.
+fn stated_place(row: &NodeRef<'_>) -> Option<(usize, usize)> {
+    if row.level().is_some() {
+        return None;
+    }
+    Some((row.position_in_set()?, row.size_of_set()?))
+}
+
+/// The rows above those that state a place.
+fn rows_before_the_set(rows: &[NodeRef<'_>]) -> usize {
+    rows.iter().take_while(|row| stated_place(row).is_none()).count()
+}
+
+/// How many rows `node` has, when its rows state it: a list that scrolls holds only those near its
+/// view. VoiceOver goes from row to row by `row_index`, so the two count alike.
+pub(crate) fn row_count(node: &NodeRef<'_>) -> Option<NSInteger> {
+    if !is_table_role(node.role()) && node.role() != Role::Tree {
+        return None;
+    }
+    let rows = counted_rows(node);
+    let before = rows_before_the_set(&rows);
+    let (_, size) = stated_place(rows.get(before)?)?;
+    NSInteger::try_from(before.saturating_add(size)).ok()
 }
 
 pub(crate) fn disclosure_level(node: &NodeRef<'_>) -> Option<NSInteger> {

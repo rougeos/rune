@@ -30,10 +30,10 @@ use super::roles::{
     shortcut_attr,
 };
 use super::table::{
-    cell_range, columns, container_rows, disclosed_by_row, disclosed_rows, disclosure_level,
+    cell_range, columns, counted_rows, disclosed_by_row, disclosed_rows, disclosure_level,
     effective_clip_rect, is_disclosing_row, is_expandable_control, is_row_visible,
-    is_visible_rows_container, names_columns, place_in_list, press_target, row_index, supports_rows,
-    table_header, table_headers_for_node,
+    is_visible_rows_container, names_columns, place_in_list, press_target, row_count, row_index,
+    supports_rows, table_header, table_headers_for_node,
 };
 use super::{is_kind_of, ns_str_eq, ns_string, retained_array};
 
@@ -574,6 +574,10 @@ impl PlatformNode {
         self.resolve(row_index).flatten().unwrap_or(0)
     }
 
+    pub(super) fn row_count(&self) -> NSInteger {
+        self.resolve(row_count).flatten().unwrap_or(0)
+    }
+
     pub(super) fn disclosure_level(&self) -> NSInteger {
         self.resolve(disclosure_level).flatten().unwrap_or(0)
     }
@@ -636,7 +640,7 @@ impl PlatformNode {
             if !supports_rows(node) {
                 return None;
             }
-            let platform_nodes = container_rows(node)
+            let platform_nodes = counted_rows(node)
                 .into_iter()
                 .map(|child| context.get_or_create_platform_node(child.id()))
                 .collect::<Vec<Retained<PlatformNode>>>();
@@ -665,7 +669,7 @@ impl PlatformNode {
                 return None;
             }
             let clip = effective_clip_rect(node);
-            let platform_nodes = container_rows(node)
+            let platform_nodes = counted_rows(node)
                 .into_iter()
                 .filter(|row| is_row_visible(row, clip))
                 .map(|child| context.get_or_create_platform_node(child.id()))
@@ -680,7 +684,7 @@ impl PlatformNode {
             if !NodeWrapper(node).is_container_with_selectable_children() {
                 return None;
             }
-            let platform_nodes = container_rows(node)
+            let platform_nodes = counted_rows(node)
                 .into_iter()
                 .filter(|item| item.is_selected() == Some(true))
                 .map(|child| context.get_or_create_platform_node(child.id()))

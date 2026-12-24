@@ -383,7 +383,57 @@ pub(super) fn virtual_container_set_size(
     )
 }
 
-/// Resolved 1-based `(position, optional_size, from_callback)` for direct virtual row `i`,
+/// The virtual list that `i` is a row of, and the row's index there: a direct row, or the one item in
+/// a row's own box. An app may wrap each row in boxes that say nothing to a reader (a slot, a frame),
+/// and the item inside is then the row. Two items in one row are none: neither has the row's place.
+fn virtual_row(
+    view: SemanticView<'_>,
+    i: usize,
+) -> Option<(&crate::el::virtual_list::VirtualList, usize)> {
+    if !view.has_virtuals() {
+        return None;
+    }
+    let row_of = |cur: usize| {
+        let n = view.node(cur);
+        let list = view.virtual_list(&view.node(n.parent()?).path)?;
+        Some((list, list.index_of(n.key.as_deref()?)?))
+    };
+    let role = node::role_without_text(view, i)?;
+    if !matches!(
+        role,
+        Role::Article | Role::ListBoxOption | Role::ListItem | Role::Row | Role::TreeItem
+    ) {
+        return row_of(i);
+    }
+    let mut cur = i;
+    loop {
+        if let Some(row) = row_of(cur) {
+            return (cur == i || is_only_item(view, cur, i, role)).then_some(row);
+        }
+        let parent = view.node(cur).parent()?;
+        if !matches!(node::role_without_text(view, parent), None | Some(Role::Group)) {
+            return None;
+        }
+        cur = parent;
+    }
+}
+
+/// Whether no other element under `row` than `item` has its role, looking past `item` itself.
+fn is_only_item(view: SemanticView<'_>, row: usize, item: usize, role: Role) -> bool {
+    let mut left = vec![row];
+    while let Some(i) = left.pop() {
+        if i == item {
+            continue;
+        }
+        if node::role_without_text(view, i) == Some(role) {
+            return false;
+        }
+        left.extend(view.children(i));
+    }
+    true
+}
+
+/// Resolved 1-based `(position, optional_size, from_callback)` for virtual row `i`,
 /// or `None` when not in a virtual list or marked non-item by `El::virtual_row_set_pos` /
 /// eager `El::virtualize` role filtering.
 #[doc(hidden)]
@@ -392,9 +442,7 @@ pub fn virtual_set_pos(
     i: usize,
     parent_role: Role,
 ) -> Option<(usize, Option<usize>, bool)> {
-    let n = view.node(i);
-    let list = view.virtual_list(&view.node(n.parent()?).path)?;
-    let index = list.index_of(n.key.as_deref()?)?;
+    let (list, index) = virtual_row(view, i)?;
     if let Some(f) = &list.set_pos {
         let (pos, size) = f.get(index)?;
         return Some((pos, size, true));
@@ -404,6 +452,13 @@ pub fn virtual_set_pos(
         return Some((ord + 1, Some(total), false));
     }
     Some((index + 1, Some(list.logical_item_count()), false))
+}
+
+/// Whether the virtual list that `i` is a direct row of is its parent in the accessibility tree too,
+/// which then has the set's size.
+pub(super) fn is_direct_row(view: SemanticView<'_>, i: usize, parent_element: Option<usize>) -> bool {
+    let parent = view.node(i).parent();
+    parent_element == parent && parent.is_some_and(|p| view.contains_virtual(&view.node(p).path))
 }
 
 /// Per-item `size_of_set` for an ordered-set item: levelled items carry their level's explicit
@@ -428,7 +483,7 @@ pub(super) fn item_set_size(
         return explicit.or_else(|| from_callback.then_some(virtual_len).flatten());
     }
     if roles::ordered_set(parent_role) {
-        return if explicit.is_some() || parent_element == n.parent() {
+        return if explicit.is_some() || is_direct_row(view, i, parent_element) {
             None
         } else {
             virtual_len

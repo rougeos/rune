@@ -7,7 +7,7 @@ use rune_objc::app_kit::*;
 
 use super::filter::mac_filter as filter;
 use super::ns_string;
-use super::table::place_in_list;
+use super::table::{is_header_apart, place_in_list};
 
 use crate::{Action, AriaCurrent, FilterResult, NodeRef, Role, TextSelection, Toggled};
 
@@ -80,6 +80,7 @@ pub(crate) fn ns_role(node: &NodeRef<'_>) -> *const AnyObject {
             Role::Label => NSAccessibilityStaticTextRole,
             Role::Image => NSAccessibilityImageRole,
             Role::Link => NSAccessibilityLinkRole,
+            Role::Row if is_header_apart(node) => NSAccessibilityGroupRole,
             Role::Row => NSAccessibilityRowRole,
             Role::ListItem => NSAccessibilityGroupRole,
             Role::ListMarker => ns_string!("AXListMarker"),

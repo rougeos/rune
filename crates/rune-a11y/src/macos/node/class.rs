@@ -631,6 +631,7 @@ pub(super) fn class_and_offset() -> (&'static Class, isize) {
                 );
                 add_opt_retained!(b, sel!(accessibilityHeader), header);
                 add_isize_ret!(b, sel!(accessibilityIndex), row_index);
+                add_isize_ret!(b, sel!(accessibilityRowCount), row_count);
                 add_isize_ret!(b, sel!(accessibilityDisclosureLevel), disclosure_level);
                 add_bool_ret!(b, sel!(isAccessibilityDisclosed), is_disclosed);
                 add_bool_arg!(b, sel!(setAccessibilityDisclosed:), set_disclosed);

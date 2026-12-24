@@ -9,7 +9,7 @@ use super::super::{roles, text};
 use super::{Found, ROOT, Slot, Walk, WalkFlags, element_id, hash_str, link_id, mix, scroll};
 
 mod build;
-use build::{item_set_size, virtual_container_set_size, virtual_row_index};
+use build::{is_direct_row, item_set_size, virtual_container_set_size, virtual_row_index};
 pub(crate) use build::{build_announcer_node, build_with_scratch};
 #[doc(hidden)] pub use build::{build, build_with_deferred, build_with_reuse, virtual_set_pos};
 use crate::runtime::Node;
@@ -300,7 +300,7 @@ fn control_words(
     }
     let explicit_size = n.a11y.set().map(|(_, size)| size);
     let callback_size = virtual_pos
-        .filter(|&(_, _, from_cb)| from_cb && parent_element == n.parent())
+        .filter(|&(_, _, from_cb)| from_cb && is_direct_row(view, i, parent_element))
         .and_then(|(_, size, _)| size);
     let mut set_size_for_parent = None;
     if let Some(size) = explicit_size.or(callback_size)
