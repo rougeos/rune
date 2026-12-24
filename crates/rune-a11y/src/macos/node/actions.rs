@@ -18,17 +18,19 @@ use rune_objc::{
 };
 
 use crate::long_text::long_text;
-use crate::{Action, ActionData, ActionRequest, NodeId, NodeRef, Role, ScrollUnit, common_filter as filter};
+use crate::{Action, ActionData, ActionRequest, NodeId, NodeRef, Role, ScrollUnit};
 
 use super::super::context::Context;
+use super::super::filter::mac_filter as filter;
 use super::super::roles::{
     NodeWrapper, SCROLL_TO_VISIBLE_ACTION, aria_current_str, can_be_selected_via_click,
     custom_attribute_names, scroll_page_actions, supports_scroll_page_action,
 };
 use super::super::table::{
     cell_range, disclosed_by_row, disclosure_level, is_disclosing_row, is_expandable_control,
-    is_visible_rows_container, row_index, supports_disclosing_action, supports_rows,
-    supports_table_headers, table_header,
+    is_visible_rows_container, names_columns, place_in_list, press_target, row_index,
+    supports_disclosing_action,
+    supports_rows, supports_table_headers, table_header,
 };
 use super::super::{ns_str_eq, ns_string, retained_array};
 use super::class::{BOOL_ENC_RET, drop_ivars_on_main};
@@ -231,7 +233,7 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
         return node.is_focusable(&filter);
     }
     if selector == sel!(accessibilityPerformPress) {
-        return node.is_clickable(&filter);
+        return press_target(node).is_some();
     }
     if selector == sel!(accessibilityPerformIncrement) {
         return node.supports_increment(&filter);
@@ -260,7 +262,11 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
             || node.supports_action(Action::SetValue, &filter);
     }
     if selector == sel!(isAccessibilitySelected) {
-        return NodeWrapper(node).is_item_like();
+        return NodeWrapper(node).is_item_like()
+            || (node.role() == Role::Row && node.is_selected().is_some());
+    }
+    if selector == sel!(accessibilityColumns) {
+        return names_columns(node);
     }
     if selector == sel!(accessibilityRows) {
         return supports_rows(node);
@@ -292,7 +298,13 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
     if selector == sel!(isAccessibilityExpanded) {
         return is_expandable_control(node);
     }
-    if selector == sel!(setAccessibilitySelected:) || selector == sel!(accessibilityPerformPick) {
+    // VoiceOver selects each row its cursor comes to, if the row takes it, and the answer is a click:
+    // a row whose press does more than select would do it on arrival. It is pressed or picked.
+    if selector == sel!(setAccessibilitySelected:) {
+        return can_be_selected_via_click(node)
+            && !matches!(node.role(), Role::ListBoxOption | Role::TreeItem);
+    }
+    if selector == sel!(accessibilityPerformPick) {
         return can_be_selected_via_click(node);
     }
     if selector == sel!(accessibilityTabs) {
@@ -305,6 +317,7 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
         || selector == sel!(accessibilityAttributeNames)
     {
         return aria_current_str(node).is_some() || node.language().is_some()
+            || place_in_list(node).is_some()
             || node.keyboard_shortcut().is_some();
     }
     if selector == sel!(accessibilityURL) {

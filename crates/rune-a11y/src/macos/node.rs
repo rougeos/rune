@@ -19,10 +19,10 @@ use rune_objc::{
 
 use crate::{
     A11yTree, Action, ActionData, ActionRequest, FilterResult, NodeId, NodeRef, Orientation, Role,
-    common_filter as filter,
 };
 
 use super::context::Context;
+use super::filter::mac_filter as filter;
 use super::roles::{
     AX_KEY_SHORTCUTS_VALUE, AX_MENU_ITEM_CMD_CHAR, AX_MENU_ITEM_CMD_GLYPH,
     AX_MENU_ITEM_CMD_MODIFIERS, NodeWrapper, ShortcutAttr, Value, aria_current_str,
@@ -30,9 +30,10 @@ use super::roles::{
     shortcut_attr,
 };
 use super::table::{
-    cell_range, container_rows, disclosed_by_row, disclosed_rows, disclosure_level,
+    cell_range, columns, container_rows, disclosed_by_row, disclosed_rows, disclosure_level,
     effective_clip_rect, is_disclosing_row, is_expandable_control, is_row_visible,
-    is_visible_rows_container, row_index, supports_rows, table_header, table_headers_for_node,
+    is_visible_rows_container, names_columns, place_in_list, press_target, row_index, supports_rows,
+    table_header, table_headers_for_node,
 };
 use super::{is_kind_of, ns_str_eq, ns_string, retained_array};
 
@@ -404,10 +405,7 @@ impl PlatformNode {
 
     pub(super) fn press(&self) -> bool {
         self.resolve_action(|node, tree| {
-            if !node.is_clickable(&filter) {
-                return None;
-            }
-            let (target_node, target_tree) = tree.locate_node(node.id())?;
+            let (target_node, target_tree) = tree.locate_node(press_target(node)?.id())?;
             Some(ActionRequest {
                 action: Action::Click,
                 target_tree,
@@ -457,7 +455,7 @@ impl PlatformNode {
 
     pub(super) fn is_selected(&self) -> bool {
         self.resolve(|node| {
-            NodeWrapper(node).is_item_like()
+            (NodeWrapper(node).is_item_like() || node.role() == Role::Row)
                 && node.is_selectable()
                 && node.is_selected().unwrap_or(false)
         })
@@ -498,6 +496,13 @@ impl PlatformNode {
             }
             if is_attr(ns_string!("AXLanguage")) {
                 return node.language().map(NSString::from_str).map(str_obj);
+            }
+            let is_position = is_attr(ns_string!("AXARIAPosInSet"));
+            if is_position || is_attr(ns_string!("AXARIASetSize")) {
+                let (position, size) = place_in_list(node)?;
+                let number = u32::try_from(if is_position { position } else { size }).ok()?;
+                // SAFETY: `NSNumber` subclasses `NSObject`.
+                return Some(unsafe { NSNumber::new_u32(number).cast::<NSObject>() });
             }
             match shortcut_attr(node)? {
                 ShortcutAttr::MenuCmd(cmd) => {
@@ -634,6 +639,20 @@ impl PlatformNode {
             let platform_nodes = container_rows(node)
                 .into_iter()
                 .map(|child| context.get_or_create_platform_node(child.id()))
+                .collect::<Vec<Retained<PlatformNode>>>();
+            Some(retained_array(&platform_nodes))
+        })
+        .flatten()
+    }
+
+    pub(super) fn columns(&self) -> Option<Retained<NSArray>> {
+        self.resolve_with_context(|node, _, context| {
+            if !names_columns(node) {
+                return None;
+            }
+            let platform_nodes = columns(node)
+                .into_iter()
+                .map(|column| context.get_or_create_platform_node(column.id()))
                 .collect::<Vec<Retained<PlatformNode>>>();
             Some(retained_array(&platform_nodes))
         })

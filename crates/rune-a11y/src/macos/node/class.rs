@@ -639,6 +639,7 @@ pub(super) fn class_and_offset() -> (&'static Class, isize) {
                 add_bool_ret!(b, sel!(isAccessibilityExpanded), is_expanded);
                 add_opt_retained!(b, sel!(accessibilityRows), rows);
                 add_opt_retained!(b, sel!(accessibilityVisibleRows), visible_rows);
+                add_opt_retained!(b, sel!(accessibilityColumns), columns);
                 add_opt_retained!(b, sel!(accessibilitySelectedRows), selected_rows);
                 add_bool_ret!(b, sel!(accessibilityPerformPick), pick);
                 add_opt_retained!(b, sel!(accessibilityLinkedUIElements), linked_ui_elements);

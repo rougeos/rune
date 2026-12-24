@@ -11,6 +11,7 @@ use rune_objc::{AnyObject, BOOL, Class, ObjcObject, class, from_objc_bool, msg_s
 mod adapter;
 mod context;
 mod event;
+mod filter;
 mod node;
 mod roles;
 mod table;

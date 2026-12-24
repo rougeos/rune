@@ -5,12 +5,11 @@
 use rune_objc::AnyObject;
 use rune_objc::app_kit::*;
 
+use super::filter::mac_filter as filter;
 use super::ns_string;
+use super::table::place_in_list;
 
-use crate::{
-    Action, AriaCurrent, FilterResult, NodeRef, Role, TextSelection, Toggled,
-    common_filter as filter,
-};
+use crate::{Action, AriaCurrent, FilterResult, NodeRef, Role, TextSelection, Toggled};
 
 pub(crate) const SCROLL_TO_VISIBLE_ACTION: &str = "AXScrollToVisible";
 pub(crate) const SCROLL_UP_BY_PAGE_ACTION: &str = "AXScrollUpByPage";
@@ -367,6 +366,10 @@ pub(crate) fn custom_attribute_names(node: &NodeRef<'_>) -> Vec<*const AnyObject
     }
     if node.language().is_some() {
         names.push(ns_string!("AXLanguage"));
+    }
+    if place_in_list(node).is_some() {
+        names.push(ns_string!("AXARIAPosInSet"));
+        names.push(ns_string!("AXARIASetSize"));
     }
     match shortcut_attr(node) {
         Some(ShortcutAttr::MenuCmd(cmd)) => {

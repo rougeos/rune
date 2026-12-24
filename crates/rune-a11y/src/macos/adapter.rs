@@ -22,10 +22,11 @@ use rune_objc::{Retained, Weak};
 use crate::{
     A11yTree, ActionHandler, ActionRequest, ActivationHandler, BridgeChangeHandler, FilterResult,
     NoopChangeHandler, Node, NodeId, Role, SharedA11yTree, TreeId, TreeInfo, TreeUpdate,
-    UpdateKind, common_filter as filter,
+    UpdateKind,
 };
 
 use super::context::{ActionHandlerNoMut, ActionHandlerWrapper, Context};
+use super::filter::mac_filter as filter;
 use super::retained_array;
 use super::event::{EventGenerator, MacEventSpec, QueuedEvents, focus_event};
 use super::node::view_point_from_ns_point;

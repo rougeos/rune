@@ -6,9 +6,10 @@
 
 use rune_objc::{NSInteger, NSRange};
 
-use crate::{Action, NodeRef, Rect, Role, common_filter as filter};
+use crate::{Action, NodeRef, Rect, Role};
 
-use super::roles::NodeWrapper;
+use super::filter::mac_filter as filter;
+use super::roles::{NodeWrapper, axis_can_scroll};
 
 pub(crate) fn is_cell_role(role: Role) -> bool {
     matches!(
@@ -264,6 +265,67 @@ fn collect_row_cells<'a>(node: &NodeRef<'a>, out: &mut Vec<NodeRef<'a>>) {
             collect_row_cells(&child, out);
         }
     }
+}
+
+/// Whether `node` answers `AXColumns`. VoiceOver says the row a table or an outline moved its
+/// selection to only when it does.
+pub(crate) fn names_columns(node: &NodeRef<'_>) -> bool {
+    is_table_role(node.role()) || node.role() == Role::Tree
+}
+
+/// The elements that stand for the columns of `node`: the cells of a table's first row, which is its
+/// header when it has one. An outline has one column, itself.
+pub(crate) fn columns<'a>(node: &NodeRef<'a>) -> Vec<NodeRef<'a>> {
+    let mut cells = Vec::new();
+    if is_table_role(node.role())
+        && let Some(row) = container_rows(node).first()
+    {
+        collect_row_cells(row, &mut cells);
+    }
+    if cells.is_empty() {
+        cells.push(*node);
+    }
+    cells
+}
+
+/// What a press on `node` presses: itself, or the row of a cell that takes no press. VoiceOver's
+/// cursor is on a table's cells and never on its rows.
+pub(crate) fn press_target<'a>(node: &NodeRef<'a>) -> Option<NodeRef<'a>> {
+    if node.is_clickable(&filter) {
+        return Some(*node);
+    }
+    if !is_cell_role(node.role()) {
+        return None;
+    }
+    node.filtered_parent(&filter)
+        .filter(|row| row.role() == Role::Row && row.is_clickable(&filter))
+}
+
+/// The place a list's row states, as its position from one and the size of its set. VoiceOver counts the
+/// rows it finds when none is stated, and a list that scrolls holds only the rows near its view: "4 of
+/// 12" in a list of 40. Such a row states 0 of 0, which VoiceOver takes as unknown and leaves unsaid,
+/// unless it has a position of its own.
+pub(crate) fn place_in_list(node: &NodeRef<'_>) -> Option<(usize, usize)> {
+    if node.role() != Role::ListBoxOption {
+        return None;
+    }
+    if let Some(position) = node.position_in_set()
+        && let Some(size) = node.size_of_set().or_else(|| node.size_of_set_from_container(&filter))
+    {
+        return Some((position.saturating_add(1), size));
+    }
+    let mut cur = node.parent();
+    while let Some(parent) = cur {
+        let end = parent.scroll_y_max();
+        if end.is_some() && axis_can_scroll(parent.scroll_y_min(), end) {
+            return Some((0, 0));
+        }
+        if parent.role() == Role::ListBox {
+            break;
+        }
+        cur = parent.parent();
+    }
+    None
 }
 
 pub(crate) struct ResolvedTableCell<'a> {
