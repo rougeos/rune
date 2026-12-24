@@ -193,7 +193,9 @@ use crate::runtime::semantic::SemanticView;
             if view.contains_virtual(&n.path) {
                 flags |= F_VIRTUAL_LIST | F_SUB_VIRTUAL;
             }
-            if parent.is_some_and(|p| (cache.node_flags[p] & F_VIRTUAL_LIST) != 0) {
+            // The whole of a row, not its own box only: the item may be deeper in it, and its place
+            // and the size of its set come from the list.
+            if parent.is_some_and(|p| (cache.node_flags[p] & (F_VIRTUAL_LIST | F_VIRTUAL_ROW)) != 0) {
                 flags |= F_VIRTUAL_ROW | F_SUB_VIRTUAL;
             }
         }

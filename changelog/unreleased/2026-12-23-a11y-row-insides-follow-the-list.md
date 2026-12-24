@@ -1,0 +1,1 @@
+- **Accessibility:** an item deeper inside a list's row is read again when the list changes, so its place and the size of its set follow. A table that gained or lost rows in place no longer keeps the old row count until its first row is redrawn.
