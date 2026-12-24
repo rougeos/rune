@@ -35,6 +35,7 @@ use rune_wayland::xdg::shell::client::xdg_toplevel::{self, XdgToplevel};
 use rune_wayland::xdg::shell::client::xdg_wm_base::{self, XdgWmBase};
 
 use crate::event::WindowEvent;
+use crate::platform::wayland::{WaylandPing, ping_hook};
 use crate::window::ActivationToken;
 
 use super::state::{ActivationTokenData, WaylandState, WindowObjectData};
@@ -247,12 +248,23 @@ impl Dispatch<XdgWmBase, ()> for WaylandState {
         proxy: &XdgWmBase,
         event: xdg_wm_base::Event,
         _data: &(),
-        _conn: &Connection,
+        conn: &Connection,
         _qh: &QueueHandle<Self>,
     ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
+        let xdg_wm_base::Event::Ping { serial } = event else {
+            return;
+        };
+        let Some(hook) = ping_hook() else {
             proxy.pong(serial);
-        }
+            return;
+        };
+        let (wm_base, conn) = (proxy.clone(), conn.clone());
+        hook(WaylandPing::new(move || {
+            wm_base.pong(serial);
+            // Not left to the loop's next turn: it may be asleep, and the answer comes from any
+            // thread. What a full socket does not take now goes with the loop's next flush.
+            let _ = conn.flush();
+        }));
     }
 }
 

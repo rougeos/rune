@@ -83,6 +83,44 @@ pub struct WaylandWindowAttributes {
     pub instance_name: Option<String>,
 }
 
+/// The compositor's question whether this app still answers (`xdg_wm_base.ping`), kept to be answered
+/// later: see [`set_ping_hook`].
+///
+/// Dropped without [`answer`](Self::answer), it is never answered, and the compositor may show the
+/// app's windows as not responding.
+pub struct WaylandPing(Box<dyn FnOnce() + Send>);
+
+impl WaylandPing {
+    /// `answer` sends the pong.
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "redox")), any(feature = "wayland", feature = "wayland-core")))]
+    pub(crate) fn new(answer: impl FnOnce() + Send + 'static) -> Self {
+        Self(Box::new(answer))
+    }
+
+    /// Tells the compositor that the app answers. From any thread, and sent at once.
+    pub fn answer(self) {
+        (self.0)();
+    }
+}
+
+/// What the app set with [`set_ping_hook`].
+static PING_HOOK: std::sync::Mutex<Option<fn(WaylandPing)>> = std::sync::Mutex::new(None);
+
+/// Hands each of the compositor's pings to `hook` instead of answering it: for an app whose work runs
+/// on another thread than its windows, and which answers once that work has gone on. `None`, as at the
+/// start, answers each at once from the event loop.
+///
+/// The hook runs on the event loop's thread, inside the dispatch of the display's events: it must not
+/// block. A ping of the compositor on a connection of a native popup's own is still answered at once.
+pub fn set_ping_hook(hook: Option<fn(WaylandPing)>) {
+    *PING_HOOK.lock().unwrap_or_else(|e| e.into_inner()) = hook;
+}
+
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "redox")), any(feature = "wayland", feature = "wayland-core")))]
+pub(crate) fn ping_hook() -> Option<fn(WaylandPing)> {
+    *PING_HOOK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Wayland-specific builders on [`WindowAttributes`].
 pub trait WindowAttributesExtWayland {
     /// Sets the Wayland application ID (`general`) and optional instance name.
