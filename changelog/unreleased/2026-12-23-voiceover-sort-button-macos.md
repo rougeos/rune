@@ -1,0 +1,1 @@
+- **Accessibility:** on macOS a column header that takes a press is told as the system's own tables tell theirs, a button that sorts. VoiceOver says "sort button" and no longer "cell".
