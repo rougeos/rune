@@ -225,6 +225,15 @@ impl<'a> IconData<'a> {
     }
 }
 
+/// How an icon is drawn at its own size on a display at scale 1 ([`OwnedIcon::from_parts_fitted`]).
+struct Fit(Box<dyn Fn(f32) -> Option<String> + Send + Sync>);
+
+impl fmt::Debug for Fit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Fit")
+    }
+}
+
 #[derive(Debug)]
 struct OwnedIconInner {
     id: NonZeroU64,
@@ -232,6 +241,7 @@ struct OwnedIconInner {
     view: f32,
     body: Arc<str>,
     content_hash: u64,
+    fit: Option<Fit>,
 }
 
 /// Refcounted, runtime-owned SVG icon whose name and body are backed by `Arc<str>` (zero
@@ -286,6 +296,27 @@ impl OwnedIcon {
     ///
     /// For untrusted or plugin-supplied SVGs, prefer [`Self::from_restricted_svg`].
     pub fn from_parts(name: impl Into<Arc<str>>, view: f32, body: impl Into<Arc<str>>) -> Self {
+        Self::with_fit(name, view, body, None)
+    }
+
+    /// [`Self::from_parts`], with a drawing of its own for a display at scale 1, where most edges
+    /// of a scaled drawing fall between two pixels.
+    ///
+    /// `fit` is given the icon's size in device pixels and returns the markup that draws it in
+    /// a `0 0 size size` canvas, or `None` to draw `body` as at any other scale. It is asked
+    /// once for each size and facing the atlas holds, and only for an icon drawn at its element's own size:
+    /// never at another scale, for an icon in a rotation loop, or for one that a transform
+    /// sizes anew.
+    pub fn from_parts_fitted(
+        name: impl Into<Arc<str>>,
+        view: f32,
+        body: impl Into<Arc<str>>,
+        fit: impl Fn(f32) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
+        Self::with_fit(name, view, body, Some(Fit(Box::new(fit))))
+    }
+
+    fn with_fit(name: impl Into<Arc<str>>, view: f32, body: impl Into<Arc<str>>, fit: Option<Fit>) -> Self {
         let name: Arc<str> = name.into();
         let body: Arc<str> = body.into();
         let content_hash = content_hash_of(&name, view, &body);
@@ -295,7 +326,21 @@ impl OwnedIcon {
             view,
             body,
             content_hash,
+            fit,
         }))
+    }
+
+    /// Whether the icon has a drawing of its own at scale 1 ([`Self::from_parts_fitted`]).
+    #[inline]
+    #[doc(hidden)]
+    pub fn has_fit(&self) -> bool {
+        self.0.fit.is_some()
+    }
+
+    /// The markup that draws the icon `size` device pixels across at scale 1, if it has its own.
+    #[doc(hidden)]
+    pub fn fitted(&self, size: f32) -> Option<String> {
+        self.0.fit.as_ref().and_then(|fit| (fit.0)(size))
     }
 
     /// Constructs an owned icon whose `body` is a root `<svg viewBox="...">...</svg>` document
@@ -371,7 +416,10 @@ impl OwnedIcon {
     #[inline]
     #[doc(hidden)]
     pub fn same_content(&self, other: &Self) -> bool {
-        self.0.content_hash == other.0.content_hash
+        // Two fits cannot be compared: an icon with one is only ever itself.
+        self.0.fit.is_none()
+            && other.0.fit.is_none()
+            && self.0.content_hash == other.0.content_hash
             && canonical_view_bits(self.0.view) == canonical_view_bits(other.0.view)
             && self.0.name.as_ref() == other.0.name.as_ref()
             && self.0.body.as_ref() == other.0.body.as_ref()

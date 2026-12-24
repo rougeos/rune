@@ -481,4 +481,20 @@ impl TextSystem {
         self.raster
             .icon_quad_sized_scaled_source(&mut self.atlas, icon, sized, origin, facing, stroke_scale)
     }
+
+    /// Like [`Self::icon_quad_sized_scaled_source`], for an icon at its element's own size on a
+    /// display at scale 1 ([`OwnedIcon::from_parts_fitted`]).
+    #[doc(hidden)]
+    #[inline]
+    pub fn icon_quad_fitted_source(
+        &mut self,
+        icon: &IconSource,
+        sized: (u32, f32),
+        origin: [f32; 2],
+        facing: Facing,
+        stroke_scale: f32,
+    ) -> Option<GlyphQuad> {
+        self.raster
+            .icon_quad_fitted_source(&mut self.atlas, icon, sized, origin, facing, stroke_scale)
+    }
 }

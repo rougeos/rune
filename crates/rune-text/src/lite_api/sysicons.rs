@@ -75,6 +75,8 @@ impl TextSystem {
     pub fn icon_quad_sized_scaled(&mut self, _icon: &'static Icon, _sized: (u32, f32), _origin: [f32; 2], _facing: Facing, _stroke_scale: f32) -> Option<GlyphQuad> { None }
     #[doc(hidden)]
     pub fn icon_quad_sized_scaled_source(&mut self, _icon: &IconSource, _sized: (u32, f32), _origin: [f32; 2], _facing: Facing, _stroke_scale: f32) -> Option<GlyphQuad> { None }
+    #[doc(hidden)]
+    pub fn icon_quad_fitted_source(&mut self, _icon: &IconSource, _sized: (u32, f32), _origin: [f32; 2], _facing: Facing, _stroke_scale: f32) -> Option<GlyphQuad> { None }
 }
 
 macro_rules! impl_noop_anim_quad_ladder {
