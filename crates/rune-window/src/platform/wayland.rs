@@ -440,6 +440,15 @@ pub fn latest_input_serial(display_ptr: usize) -> Option<WaylandCapturedSerial> 
     })
 }
 
+/// The serial of the last press or key on a live `WaylandEventLoop`, kept as it arrived, and that
+/// loop's `display_ptr`: what an `xdg_activation_v1` token for a launch is asked with. Unlike
+/// [`latest_input_serial`], a pointer or focus that has left does not take it back.
+pub fn latest_launch_serial() -> Option<(usize, WaylandCapturedSerial)> {
+    if_wayland!(wl_serial::latest_launch_serial(), else {
+        None
+    })
+}
+
 /// Injects a protocol-ordered event directly into `rune-window`'s primary Wayland serial tracker
 /// for unit/mock-compositor tests that do not construct a `WaylandEventLoop`.
 #[doc(hidden)]

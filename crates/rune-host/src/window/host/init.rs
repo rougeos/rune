@@ -721,6 +721,8 @@ impl Host {
             flash_wait,
             #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
             deferred_flash_close: Default::default(),
+            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            launches: Vec::new(),
             transient,
             open_inactive,
             reopen,

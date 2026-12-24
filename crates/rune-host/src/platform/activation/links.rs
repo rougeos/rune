@@ -59,7 +59,7 @@ impl Activator {
             activation: &self.activation,
             owner: TokenOwner::ExternalLink(attempt),
             seat: seat.as_ref(),
-            source_surface: &source_surface,
+            source_surface: Some(&source_surface),
             token: None,
         };
         // Omit set_app_id for external handlers: we do not know the target browser's app_id.

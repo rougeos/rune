@@ -94,6 +94,56 @@ fn replace_handle_quit_consent(
 /// the room its screen gives it, in points, and whether the layout settled, to the size it takes.
 #[doc(hidden)] pub type FirstPresentFit = Box<dyn FnMut((f32, f32), Option<(f32, f32)>, bool) -> Option<(f32, f32)> + Send>;
 
+/// The person's press or key that a launch answers, kept from the moment the app acts on it
+/// (`AppHandle::launch_press`), so that a token can be asked for once the app that is launched
+/// is known (`AppHandle::activation_token`).
+#[derive(Clone, Copy)]
+pub struct LaunchPress {
+    #[doc(hidden)] pub display: usize,
+    #[doc(hidden)] pub seat: u32,
+    #[doc(hidden)] pub serial: u32,
+    #[doc(hidden)] pub surface: Option<u32>,
+}
+
+impl LaunchPress {
+    /// The last press or key in this process's windows. None off Wayland, and before any.
+    #[doc(hidden)] pub fn latest() -> Option<Self> {
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        return winit::platform::wayland::latest_launch_serial()
+            .map(|(display, at)| Self { display, seat: at.seat, serial: at.serial, surface: at.source_surface });
+        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+        None
+    }
+}
+
+/// Who takes a launch token: called exactly once, with none when the request is dropped on any
+/// way before the compositor's answer.
+#[doc(hidden)] pub struct LaunchReply(Option<Box<dyn FnOnce(Option<String>) + Send>>);
+
+impl LaunchReply {
+    #[doc(hidden)] pub fn answer(mut self, token: Option<String>) {
+        if let Some(reply) = self.0.take() {
+            reply(token);
+        }
+    }
+}
+
+impl Drop for LaunchReply {
+    fn drop(&mut self) {
+        if let Some(reply) = self.0.take() {
+            reply(None);
+        }
+    }
+}
+
+/// One queued `AppHandle::activation_token`.
+#[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(dead_code))]
+#[doc(hidden)] pub struct LaunchRequest {
+    pub press: LaunchPress,
+    pub app_id: Option<String>,
+    pub reply: LaunchReply,
+}
+
 /// The non-generic part of [`Requests<S>`], drained by the window host.
 #[derive(Default)]
 #[doc(hidden)] pub struct WindowRequests {
@@ -122,6 +172,8 @@ fn replace_handle_quit_consent(
     pub held_present_fit: Option<FirstPresentFit>,
     /// `AppHandle::set_transient_for`: the window's parent, and whether it is modal; last-wins.
     pub transient: Option<crate::window::spec::TransientSpec>,
+    /// `AppHandle::activation_token`, in order; none takes another's place.
+    pub launches: Vec<LaunchRequest>,
     /// `AppHandle::wake` asked for `poll`.
     pub woken: bool,
     /// `AppHandle::wake_urgent` asked for one-shot urgent frame admission on macOS.
@@ -413,6 +465,11 @@ impl SharedCore {
     #[doc(hidden)] pub fn place(&self, display: crate::DisplayTarget, placement: crate::OverlayPlacement) {
         let place = crate::windows::PlaceRequest::new(display, placement);
         self.request(|q| { q.place = Some(place); q.position = None; q.logical_position = None; });
+    }
+
+    #[doc(hidden)] pub fn activation_token(&self, press: LaunchPress, app_id: Option<String>, reply: Box<dyn FnOnce(Option<String>) + Send>) {
+        let launch = LaunchRequest { press, app_id, reply: LaunchReply(Some(reply)) };
+        self.request(move |q| q.launches.push(launch));
     }
 
     #[doc(hidden)] pub fn activate(&self, token: String) {

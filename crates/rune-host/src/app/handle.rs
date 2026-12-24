@@ -95,6 +95,24 @@ impl<S: 'static> AppHandle<S> {
     #[inline]
     pub fn activate(&self, token: impl Into<String>) { self.shared.core.activate(token.into()); }
 
+    /// The person's last press or key in this app's windows, to launch another app with:
+    /// call it from the handler of that press, on any thread, and ask for the token with it
+    /// ([`activation_token`](Self::activation_token)). None off Wayland, and before any.
+    #[inline]
+    pub fn launch_press(&self) -> Option<crate::LaunchPress> { crate::LaunchPress::latest() }
+
+    /// Asks the compositor for an `xdg_activation_v1` token for a program that is launched for
+    /// `press`, naming it with `app_id` where that is known, so that a compositor can show it as
+    /// starting before its first window. `reply` is called once, on the window's thread or, when
+    /// the app ends first, on whichever drops the request: with none off Wayland, without the
+    /// protocol, after two seconds without an answer, and as the app ends. A token for a press
+    /// that is no longer the person's last is one the compositor does not honor; it looks the
+    /// same. The request is the app's: a window that closes meanwhile does not take it back.
+    /// Never write the token to a log.
+    pub fn activation_token(&self, press: crate::LaunchPress, app_id: Option<&str>, reply: impl FnOnce(Option<String>) + Send + 'static) {
+        self.shared.core.activation_token(press, app_id.map(str::to_owned), Box::new(reply));
+    }
+
     /// Lets the window's held first present go (`App::hold_first_present`): its next frame is
     /// drawn and shown. With no window, the next one made is not held. Applied on the window's
     /// thread after the current handler.

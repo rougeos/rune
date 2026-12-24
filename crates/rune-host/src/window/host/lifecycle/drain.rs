@@ -43,7 +43,11 @@ impl Host {
         // `AppHandle::update_if` callbacks (including UI-thread stalls) do not interrupt worker
         // presentation; revoke immediately below if the drain actually mutated state or requested
         // host/window/shell work.
-        let (requests, had_updates, updated) = self.app.drain_window(&self.shortcuts, &mut self.menus);
+        #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(unused_mut))]
+        let (mut requests, had_updates, updated) = self.app.drain_window(&self.shortcuts, &mut self.menus);
+        // Sent before anything the same drain does to the window.
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        for request in std::mem::take(&mut requests.launches) { self.start_launch(event_loop, request); }
         let poll_only = requests.poll_only();
         let changed = clipboard
             || captured

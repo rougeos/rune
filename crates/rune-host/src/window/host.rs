@@ -195,6 +195,9 @@ use init::{HostInit, HostWaker};
     /// Deferred programmatic close waiting for an in-flight Wayland `flash(true)` confirmation.
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     #[doc(hidden)] pub deferred_flash_close: crate::platform::wayland::flash::CloseDefer,
+    /// Wayland: launch tokens on their way from the compositor (`AppHandle::activation_token`).
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[doc(hidden)] pub launches: Vec<crate::platform::activation::launch::PendingLaunch>,
     #[doc(hidden)] pub transient: crate::window::spec::TransientSpec,
     /// `App::open_inactive`: the first open leaves focus where it is.
     #[doc(hidden)] pub open_inactive: bool,

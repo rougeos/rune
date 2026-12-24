@@ -507,6 +507,17 @@ impl Host {
         }
     }
 
+    /// Wayland: sends a launch token request (`AppHandle::activation_token`). Elsewhere, and
+    /// where none can be sent, dropping the request answers it with none.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[doc(hidden)] pub fn start_launch(&mut self, event_loop: &ActiveEventLoop, request: crate::app::LaunchRequest) {
+        if !self.wayland {
+            return;
+        }
+        let Some(conn) = winit::platform::wayland::ActiveEventLoopExtWayland::wayland_connection(event_loop) else { return };
+        self.launches.extend(crate::platform::activation::launch::PendingLaunch::start(conn, request, crate::time::now()));
+    }
+
     /// Wayland: dispatches any queued `xdg_activation_token_v1.done` event without blocking and
     /// applies self-activation or external-link launches (and timeout fallbacks).
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
@@ -518,6 +529,8 @@ impl Host {
         if !self.wayland {
             return;
         }
+        // Whatever has become of the window.
+        self.launches.retain_mut(|launch| launch.poll(now));
         if !self.life.shown() || self.life.finished() || self.gpu_loss_failed() {
             self.cancel_wayland_activation();
             self.flush_wayland_external_links(Some(event_loop));

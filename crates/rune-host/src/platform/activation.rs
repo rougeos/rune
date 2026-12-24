@@ -34,6 +34,7 @@ use crate::time::Instant;
 #[doc(hidden)] pub mod bind;
 mod dispatch;
 #[doc(hidden)] pub mod flash;
+#[doc(hidden)] pub mod launch;
 mod links;
 #[doc(hidden)] pub mod slot;
 #[doc(hidden)] pub mod window;
@@ -54,6 +55,8 @@ mod links;
     Window(Attempt),
     ExternalLink(Attempt),
     Flash(Attempt),
+    /// The one token of a [`launch::PendingLaunch`]'s own queue.
+    Launch,
 }
 
 #[derive(Default)]
@@ -68,6 +71,7 @@ mod links;
     completed_links: Vec<(Attempt, String)>,
     completed_flash_tokens: Vec<(Attempt, String)>,
     completed_flash_syncs: Vec<Attempt>,
+    launched: Option<String>,
     tearing_down: bool,
 }
 
@@ -100,7 +104,7 @@ struct TokenWire<'a> {
     #[doc(hidden)] pub activation: &'a XdgActivationV1,
     #[doc(hidden)] pub owner: TokenOwner,
     #[doc(hidden)] pub seat: Option<&'a WlSeat>,
-    #[doc(hidden)] pub source_surface: &'a WlSurface,
+    #[doc(hidden)] pub source_surface: Option<&'a WlSurface>,
     #[doc(hidden)] pub token: Option<XdgActivationTokenV1>,
 }
 
@@ -116,8 +120,8 @@ impl Wire for TokenWire<'_> {
     }
 
     fn set_surface(&mut self) {
-        if let Some(token) = &self.token {
-            token.set_surface(self.source_surface);
+        if let (Some(token), Some(surface)) = (&self.token, self.source_surface) {
+            token.set_surface(surface);
         }
     }
 

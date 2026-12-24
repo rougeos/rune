@@ -1,0 +1,1 @@
+- **A window can launch another app with an activation token (`AppHandle::launch_press`, `AppHandle::activation_token`).** The press is taken from the handler that acts on it, and the token is asked for with it once the launched app is known, so that its id is named. On Wayland the other app can then come to the front with the keyboard; elsewhere the answer is none.

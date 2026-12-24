@@ -91,7 +91,7 @@ impl AnyHost for Host {
     }
     fn has_live_wayland_layer(&self) -> bool {
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
-        return self.wayland
+        return !self.launches.is_empty() || self.wayland
             && !self.gpu_loss_failed()
             && self.win.as_ref().is_some_and(|w| {
                 w.native.wayland_backdrop.as_ref().is_some_and(|b| b.needs_wake_on_read())
@@ -103,7 +103,7 @@ impl AnyHost for Host {
     }
     fn has_pending_platform_events(&self) -> bool {
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
-        return self.wayland
+        return self.launches.iter().any(|launch| launch.has_pending_events()) || self.wayland
             && !self.gpu_loss_failed()
             && self.win.as_ref().is_some_and(|w| {
                 w.native.wayland_backdrop.as_ref().is_some_and(|b| b.has_pending_events())
@@ -180,6 +180,10 @@ impl AnyHost for Host {
 
     fn wake_deadline(&self) -> Option<Instant> {
         if self.gpu_loss_failed() { return None; }
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        let launch = self.launches.iter().map(|launch| launch.deadline()).min();
+        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+        let launch = None;
         // The next display tick consumes due timers too. Leaving an overdue timer
         // armed while its redraw waits for that tick would spin the event loop. Without a
         // running link, a timer due sooner than a frame waits a frame (`timer_deadline`).
@@ -244,6 +248,7 @@ impl AnyHost for Host {
             .chain(self.frame_hold.deadline())
             .chain(wayland_drop_deadline(win))
             .chain(wayland_activation_deadline(win))
+            .chain(launch)
             .chain(dxgi_present_deadline(win, self.frame_presented.has_pending() || self.after_presented.has_pending_drawable() || self.app.rt().has_pending_present_confirmations()))
             .chain(win.and_then(|w| w.a11y.as_ref().and_then(crate::a11y_host::Adapter::sync_deadline)))
             .chain(self.window_script_next_at()).chain(self.retained_present_wake_deadline())

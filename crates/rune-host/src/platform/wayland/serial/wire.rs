@@ -285,6 +285,12 @@ impl Drop for SerialGuard {
     rw_wayland::latest_input_serial(display_ptr).map(convert_serial)
 }
 
+/// The id of the live window surface with this protocol id, if there is one.
+#[doc(hidden)] pub fn live_surface(display_ptr: usize, surface: Option<SurfaceId>) -> Option<ObjectId> {
+    let surface = surface?;
+    SURFACES.try_with(|map| Some(map.borrow().get(&display_ptr)?.live_surfaces.get(&surface)?.0.clone())).ok().flatten()
+}
+
 /// Returns the latest input serial together with a live requesting `wl_surface` `ObjectId` for
 /// `xdg_activation_v1`.
 #[doc(hidden)] pub fn latest_activation_input(
