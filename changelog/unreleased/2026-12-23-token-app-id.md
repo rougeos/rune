@@ -1,0 +1,1 @@
+- **A launch from an overlay can name the app that it starts (`OverlayHandle::activation_token_for`).** The token's request carries `xdg_activation_token_v1.set_app_id`, so that a compositor can show the app as starting before its first window. `activation_token` asks as before, and names none.

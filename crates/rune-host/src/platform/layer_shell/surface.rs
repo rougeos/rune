@@ -361,6 +361,11 @@ impl LayerSurface {
     /// Starts a non-blocking XDG activation token request for a program launched from the overlay
     /// and returns immediately without waiting in a compositor roundtrip; see `activation`.
     pub fn start_activation_token(&self) -> Option<PendingActivationToken> {
+        self.start_activation_token_for(None)
+    }
+
+    /// [`Self::start_activation_token`], naming the app that is launched.
+    pub fn start_activation_token_for(&self, app_id: Option<&str>) -> Option<PendingActivationToken> {
         if self.is_ending() { return None; }
         let seat_serial = self.state.input_serial.get().and_then(|serial| {
             let seat = self.globals.seat_by_name(self.state.input_serial_seat?)?;
@@ -370,6 +375,7 @@ impl LayerSurface {
             &self.globals,
             &self.surface,
             seat_serial.as_ref().map(|(seat, serial)| (seat, *serial)),
+            app_id,
             self.state.readiness.closed(),
         )
     }

@@ -30,10 +30,11 @@ impl SharedCore {
     fn request_keys(&self) { self.request(|q| q.keys = Some(KeyRequest::Take)); }
     fn release_keys(&self) { self.request(|q| q.keys = Some(KeyRequest::Release)); }
     #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
-    fn activation_token(&self, reply: requests::TokenReply) {
-        let rejected = self.requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner).tokens.push(reply);
-        if let Some(reply) = rejected {
-            reply(None);
+    fn activation_token(&self, app_id: Option<String>, reply: requests::TokenReply) {
+        let request = requests::TokenRequest { app_id, reply };
+        let rejected = self.requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner).tokens.push(request);
+        if let Some(request) = rejected {
+            (request.reply)(None);
         } else {
             self.wake();
         }
@@ -191,10 +192,24 @@ impl<T: 'static> OverlayHandle<T> {
     /// # }
     /// ```
     pub fn activation_token(&self, reply: impl FnOnce(Option<String>) + Send + 'static) {
+        self.request_token(None, reply);
+    }
+
+    /// [`Self::activation_token`] for a program whose app id is known: the compositor is told which
+    /// app is being launched (`xdg_activation_token_v1.set_app_id`), so that it can show it as
+    /// starting before its first window. An empty `app_id` names none.
+    pub fn activation_token_for(&self, app_id: impl Into<String>, reply: impl FnOnce(Option<String>) + Send + 'static) {
+        self.request_token(Some(app_id.into()), reply);
+    }
+
+    fn request_token(&self, app_id: Option<String>, reply: impl FnOnce(Option<String>) + Send + 'static) {
         #[cfg(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))]
-        reply(None);
+        {
+            let _ = app_id;
+            reply(None);
+        }
         #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
-        self.shared.core.activation_token(Box::new(reply));
+        self.shared.core.activation_token(app_id, Box::new(reply));
     }
 
     /// Injects a pointer event from an external source (such as a low-level hook or another

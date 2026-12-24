@@ -88,8 +88,8 @@ impl SharedCore {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .tokens
                 .close();
-            for reply in pending {
-                reply(None);
+            for request in pending {
+                (request.reply)(None);
             }
         }
         let wake = self.wake.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();

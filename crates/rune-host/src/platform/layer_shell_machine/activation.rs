@@ -75,7 +75,7 @@ impl InputSerial {
 }
 
 /// Wire seam for one non-blocking `xdg_activation_v1` token exchange so the exact request order
-/// (`get_activation_token`, optional `set_serial`, `set_surface`, `commit`, non-blocking
+/// (`get_activation_token`, optional `set_serial`, `set_surface`, optional `set_app_id`, `commit`, non-blocking
 /// `flush_start`, and teardown `drain_pending`, `destroy_token`, `destroy_activation`,
 /// `drain_pending`, `flush`) is verified on every host without blocking roundtrips.
 #[cfg_attr(not(any(test, feature = "test-hooks", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))), allow(dead_code))]
@@ -83,6 +83,7 @@ impl InputSerial {
     fn get_activation_token(&mut self);
     fn set_serial(&mut self, serial: u32);
     fn set_surface(&mut self);
+    fn set_app_id(&mut self, _app_id: &str) {}
     fn commit(&mut self);
     fn flush_start(&mut self) -> StartFlush;
     fn destroy_token(&mut self);
@@ -97,12 +98,21 @@ impl InputSerial {
 /// display connection failed.
 #[cfg_attr(not(any(test, feature = "test-hooks", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))), allow(dead_code))]
 #[doc(hidden)] pub fn begin_request(wire: &mut impl Wire, serial: Option<u32>, closed: bool) -> bool {
+    begin_request_for(wire, serial, None, closed)
+}
+
+/// [`begin_request`] with the id of the app that the token is for, if known and not empty.
+#[cfg_attr(not(any(test, feature = "test-hooks", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))), allow(dead_code))]
+#[doc(hidden)] pub fn begin_request_for(wire: &mut impl Wire, serial: Option<u32>, app_id: Option<&str>, closed: bool) -> bool {
     if closed { return false; }
     wire.get_activation_token();
     if let Some(serial) = serial {
         wire.set_serial(serial);
     }
     wire.set_surface();
+    if let Some(app_id) = app_id.filter(|id| !id.is_empty()) {
+        wire.set_app_id(app_id);
+    }
     wire.commit();
     match wire.flush_start() {
         StartFlush::Sent => true,
