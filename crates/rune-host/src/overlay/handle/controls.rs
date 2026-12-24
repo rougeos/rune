@@ -250,6 +250,18 @@ impl<T: 'static> OverlayHandle<T> {
     #[inline(always)]
     pub fn window_number(&self) -> Option<u32> { self.shared.core.window_number() }
 
+    /// Linux on Wayland: the `wl_display` and the `wl_surface` of the layer surface the overlay is
+    /// shown in now, as raw pointers, and that surface's number, for a protocol of the
+    /// compositor's that names a surface. `None` until the overlay has one, once it is gone, and
+    /// where it is shown in anything else. The pointers are valid while that surface is there; the
+    /// caller uses them on the event loop's thread and does not destroy them. Each layer surface
+    /// the process makes has a number of its own, from 1: a new one may be at the address of one
+    /// that is gone.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    pub fn wayland_surface(&self) -> Option<(std::ptr::NonNull<std::ffi::c_void>, std::ptr::NonNull<std::ffi::c_void>, u64)> {
+        self.popup_overlay().surface()?.raw()
+    }
+
     /// Result of the native capture-exclusion request. Linux reports Unsupported.
     #[inline(always)]
     pub fn capture_exclusion(&self) -> OverlaySupport { self.shared.core.capture_exclusion() }
