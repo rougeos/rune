@@ -117,6 +117,9 @@ impl RuntimeCore {
         if any_replaced && !drew_nothing.is_empty() {
             unseen_ids.extend(self.tree.nodes.iter().zip(drew_nothing.iter()).filter(|&(_, &u)| u).map(|(n, _)| n.id));
         }
+        for (i, nothing) in drew_nothing.iter_mut().enumerate() {
+            *nothing = *nothing && !self.shows_by_now(i);
+        }
     }
 
     #[cold] #[inline(never)]

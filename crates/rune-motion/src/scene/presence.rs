@@ -580,6 +580,21 @@ impl Scene {
         self.presence_opacity_track(i).is_none_or(|fx| self.store.is_waiting_to_start(fx))
     }
 
+    /// Whether a node whose own opacity kept it from view in the last frame has ink at its exact
+    /// pose now: time that passed since has carried its entrance past a transparent start.
+    #[doc(hidden)]
+    pub fn shows_now(&self, id: NodeId) -> bool {
+        const VISIBLE: f32 = 1.0 / 512.0;
+        let Some(i) = self.slot(id) else { return false };
+        if self.presented_slot(i).is_none_or(|last| last.opacity >= VISIBLE) {
+            return false;
+        }
+        let p = self.presence_now(i);
+        let look = self.sample_presence_fx(i, p, self.presence_opacity_now(i, p), self.store.reduced_motion());
+        let own = self.node_track(i, prop::OPACITY.id).and_then(|t| self.sample(t)).map_or(self.nodes[i].opacity, |(x, _)| x[0]);
+        own * look[0] >= VISIBLE
+    }
+
     /// The app removed a keyed node with no exit: it and its subtree unmount now and are reported
     /// in the next frame's `exited`.
     pub fn unmount(&mut self, id: NodeId) {

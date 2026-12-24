@@ -250,7 +250,17 @@ impl RuntimeCore {
         unseen.get(i).copied().unwrap_or(false) || rest_group_hidden(nodes, i)
     }
 
-    /// Ends the exits that drew nothing last frame. A flight paints outside its clips, so it stays.
+    /// Whether node `i` drew nothing last frame for its own fade alone, and has ink where it is by
+    /// now. A frame that comes late carries an entrance on by the whole wait: what is removed in it
+    /// leaves from a pose that shows, so it has an exit to play.
+    #[doc(hidden)] pub fn shows_by_now(&self, i: usize) -> bool {
+        let blank = |k: usize| self.paint.inh_scratch.get(k).is_some_and(|h| h.opacity < 1.0 / 512.0);
+        let n = self.tree.node(i);
+        blank(i) && self.paint.was_seen(i, true) && !n.parent().is_some_and(blank) && self.scene.shows_now(n.id)
+    }
+
+    /// Ends the exits that drew nothing last frame, but for those that show by now
+    /// (`shows_by_now`). A flight paints outside its clips, so it stays.
     #[doc(hidden)] pub fn end_unseen_exits(&mut self) {
         if !self.tree.built || self.scene.exiting().is_empty() { return; }
         let mut hid: Option<Vec<bool>> = None;
@@ -263,6 +273,9 @@ impl RuntimeCore {
             let Some(&i) = self.tree.node_index.get(&id) else { continue };
             let faded = self.paint.inh_scratch.get(i).is_some_and(|h| h.opacity < 1.0 / 512.0);
             if (!faded && self.paint.was_seen(i, true)) || self.motion.flying.iter().any(|f| f.0 == id) {
+                continue;
+            }
+            if faded && self.shows_by_now(i) {
                 continue;
             }
             if hid.get_or_insert_with(|| self.drew_nothing()).get(i).copied().unwrap_or(false) {
