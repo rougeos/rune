@@ -156,6 +156,8 @@ impl Host {
             if let Some(place) = requests.place { self.place(event_loop, place); }
             // Before a show, an open or a release, so that the window comes on screen with its parent.
             if let Some(transient) = requests.transient { self.set_transient(transient); }
+            // Before an open: it is for the window that was there when it was asked.
+            if requests.release_first_commit { self.release_first_commit(); }
             if let Some(request) = requests.window {
                 self.native_handle.record_host_visibility_applied(&request);
                 self.window_request(event_loop, request);
