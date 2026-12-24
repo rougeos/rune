@@ -20,7 +20,7 @@ use super::wire::{
     NodeIdOrRoot, RelationType, Result, ScrollType, State, StateSet,
     atspi_scroll_type_to_scroll_hint,
 };
-use super::wrapper::NodeWrapper;
+use super::wrapper::{NodeWrapper, is_selection_item, selected_items};
 
 struct Once<F, T>(Option<F>, Option<T>);
 trait TreeContextCb {
@@ -580,12 +580,12 @@ impl PlatformNode {
 
     pub(crate) fn n_selected_children(&self) -> Result<i32> {
         self.resolve_for_selection(|node| {
-            i32::try_from(node.items(filter).filter(|i| i.is_selected() == Some(true)).count()).map_err(|_| Error::TooManyChildren)
+            i32::try_from(selected_items(&node).count()).map_err(|_| Error::TooManyChildren)
         })
     }
 
     pub(crate) fn selected_child(&self, idx: usize) -> Result<Option<NodeId>> {
-        self.resolve_for_selection(|node| Ok(node.items(filter).filter(|i| i.is_selected() == Some(true)).nth(idx).map(|i| i.id())))
+        self.resolve_for_selection(|node| Ok(selected_items(&node).nth(idx).map(|i| i.id())))
     }
 
     pub(crate) fn select_child(&self, child_index: usize) -> Result<bool> {
@@ -605,7 +605,7 @@ impl PlatformNode {
 
     pub(crate) fn deselect_selected_child(&self, selected_child_index: usize) -> Result<bool> {
         self.resolve_for_selection_with_context(|node, tree, context| {
-            let Some(child) = node.items(filter).filter(|c| c.is_selected() == Some(true)).nth(selected_child_index) else { return Ok(false); };
+            let Some(child) = selected_items(&node).nth(selected_child_index) else { return Ok(false); };
             if child.is_clickable(&filter) {
                 let (target_node, target_tree) = tree.locate_node(child.id()).ok_or(Error::Defunct)?;
                 context.do_action(ActionRequest { action: Action::Click, target_tree, target_node, data: None });
@@ -618,7 +618,7 @@ impl PlatformNode {
 
     pub(crate) fn is_child_selected(&self, child_index: usize) -> Result<bool> {
         self.resolve_for_selection(|node| {
-            Ok(node.filtered_children(filter).nth(child_index).is_some_and(|c| c.is_item_like() && c.is_selected() == Some(true)))
+            Ok(node.filtered_children(filter).nth(child_index).is_some_and(|c| is_selection_item(&c) && c.is_selected() == Some(true)))
         })
     }
 

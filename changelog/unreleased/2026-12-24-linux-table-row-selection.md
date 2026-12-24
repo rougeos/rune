@@ -1,0 +1,1 @@
+- **Accessibility:** on Linux a table tells its reader when another row is selected, and its `Selection` interface lists the selected rows. Orca says each row as the arrow keys move through a table, as it does in a list.

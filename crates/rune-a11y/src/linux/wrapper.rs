@@ -18,6 +18,24 @@ use super::wire::{
     ObjectEvent, Politeness, Property, State, StateSet, WindowBounds,
 };
 
+/// Whether a container that offers a selection offers `node`: an item, or a table's row that says
+/// whether it is selected.
+pub(crate) fn is_selection_item(node: &NodeRef<'_>) -> bool {
+    node.is_item_like() || (node.role() == Role::Row && node.is_selected().is_some())
+}
+
+/// The items of `container` that are selected, for its `Selection` interface.
+pub(crate) fn selected_items<'a>(
+    container: &NodeRef<'a>,
+) -> impl DoubleEndedIterator<Item = NodeRef<'a>> + use<'a> {
+    container
+        .filtered_children(|child: &NodeRef<'_>| match filter(child) {
+            FilterResult::Include if !is_selection_item(child) => FilterResult::ExcludeNode,
+            other => other,
+        })
+        .filter(|item| item.is_selected() == Some(true))
+}
+
 pub(crate) struct NodeWrapper<'a>(pub(crate) &'a NodeRef<'a>);
 
 impl NodeWrapper<'_> {
