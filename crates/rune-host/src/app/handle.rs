@@ -113,6 +113,13 @@ impl<S: 'static> AppHandle<S> {
         self.shared.core.activation_token(press, app_id.map(str::to_owned), Box::new(reply));
     }
 
+    /// Makes the window's held first commit (`App::hold_first_commit`), after a parent asked for
+    /// with it ([`set_transient_for`](Self::set_transient_for)). A release of the first present
+    /// ([`release_first_present`](Self::release_first_present)) makes it too. With no window it does
+    /// nothing: the next one made is held. Applied on the window's thread after the current handler.
+    #[inline]
+    pub fn release_first_commit(&self) { self.shared.core.release_first_commit(); }
+
     /// Lets the window's held first present go (`App::hold_first_present`): its next frame is
     /// drawn and shown. With no window, the next one made is not held. Applied on the window's
     /// thread after the current handler.

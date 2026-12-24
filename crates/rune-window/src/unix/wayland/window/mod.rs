@@ -760,6 +760,16 @@ impl WaylandWindow {
         true
     }
 
+    pub(crate) fn wayland_release_first_commit(&self) -> bool {
+        let mut st = self.state.lock().unwrap();
+        let held = std::mem::replace(&mut st.first_commit_held, false);
+        if held {
+            st.wl_surface.commit();
+            st.conn.flush().ok();
+        }
+        held
+    }
+
     pub(crate) fn wayland_has_client_side_frame(&self) -> bool {
         false
     }

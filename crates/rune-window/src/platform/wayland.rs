@@ -81,6 +81,8 @@ pub struct WaylandWindowAttributes {
     pub app_id: Option<String>,
     /// Optional instance identifier kept alongside `app_id`.
     pub instance_name: Option<String>,
+    /// The surface's first commit waits for [`WindowExtWayland::release_first_commit`].
+    pub hold_first_commit: bool,
 }
 
 /// The compositor's question whether this app still answers (`xdg_wm_base.ping`), kept to be answered
@@ -125,12 +127,22 @@ pub(crate) fn ping_hook() -> Option<fn(WaylandPing)> {
 pub trait WindowAttributesExtWayland {
     /// Sets the Wayland application ID (`general`) and optional instance name.
     fn with_name(self, general: impl Into<String>, instance: impl Into<String>) -> Self;
+
+    /// Leaves the window's first commit, which asks the compositor for its first configure, to
+    /// [`WindowExtWayland::release_first_commit`]: for a protocol whose requests about a toplevel
+    /// have to come before it. Until then no configure comes, and the window can show nothing.
+    fn with_first_commit_held(self, held: bool) -> Self;
 }
 
 impl WindowAttributesExtWayland for WindowAttributes {
     fn with_name(mut self, general: impl Into<String>, instance: impl Into<String>) -> Self {
         self.wayland.app_id = Some(general.into());
         self.wayland.instance_name = Some(instance.into());
+        self
+    }
+
+    fn with_first_commit_held(mut self, held: bool) -> Self {
+        self.wayland.hold_first_commit = held;
         self
     }
 }
@@ -188,6 +200,11 @@ pub trait WindowExtWayland {
     /// the surface. Only for a window opened transparent; returns `false` (and changes nothing)
     /// for an opaque one or off Wayland. Cleared, the window sets it again at once.
     fn set_host_owns_opaque_region(&self, owns: bool) -> bool;
+
+    /// Makes the first commit of a window created with
+    /// [`WindowAttributesExtWayland::with_first_commit_held`], with all that was asked of it until
+    /// now. Returns whether it was still to be made; `false` off Wayland.
+    fn release_first_commit(&self) -> bool;
 
     /// Returns `true` when the Wayland compositor advertised `zxdg_decoration_manager_v1`.
     fn has_server_decorations(&self) -> bool;
@@ -285,6 +302,10 @@ impl WindowExtWayland for Window {
     }
     fn set_content_corner_radius(&self, radius: f32) {
         if_wayland!(if let Some(w) = as_wayland_window(self) { w.wayland_set_content_corner_radius(radius); }, else { let _ = radius; })
+    }
+
+    fn release_first_commit(&self) -> bool {
+        if_wayland!(as_wayland_window(self).is_some_and(WaylandWindow::wayland_release_first_commit), else false)
     }
 
     fn set_host_owns_opaque_region(&self, owns: bool) -> bool {

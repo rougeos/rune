@@ -809,11 +809,21 @@ impl Host {
         first
     }
 
+    /// `AppHandle::release_first_commit`: the first commit of a window that was made without one.
+    #[doc(hidden)] pub fn release_first_commit(&mut self) {
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        if self.wayland && let Some(w) = self.win.as_ref() {
+            winit::platform::wayland::WindowExtWayland::release_first_commit(&*w.window);
+        }
+    }
+
     /// `AppHandle::release_first_present`: a held window draws its next frame and shows it. With
     /// no window, the next one made is not held. With `fit`
     /// (`AppHandle::release_first_present_fitted`), the window takes its size first.
     #[doc(hidden)] pub fn release_first_present(&mut self, fit: Option<crate::app::FirstPresentFit>) {
         let fits = fit.is_some();
+        // Without a first commit no configure comes, and so no frame.
+        self.release_first_commit();
         // The release lays the window out itself, now or with its first frame.
         drop(self.shared.take_held_present_fit());
         if let Some(fit) = fit { self.shared.set_first_present_fit(fit); }

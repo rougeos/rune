@@ -275,6 +275,18 @@ impl<S: 'static> App<S> {
         self
     }
 
+    /// On Wayland, each native window this app opens makes the first commit of its surface only at
+    /// [`AppHandle::release_first_commit`](crate::AppHandle::release_first_commit). With that commit
+    /// the compositor is asked for the window's first size, and some of what can be said of a window
+    /// has to be said before it: the name it had in an earlier run, for one, by which the compositor
+    /// puts it back where it was (`xdg-session-management`). The window is there from its making, so
+    /// [`App::on_window`](crate::App::on_window) hands it out, and until its first commit it shows
+    /// nothing. Nothing changes on other platforms.
+    pub fn hold_first_commit(self, held: bool) -> Self {
+        self.shared.core.set_hold_first_commit(held);
+        self
+    }
+
     /// Releases this window's GPU device, renderer, and swap-chain surface once the window stays
     /// minimized for `after`, while keeping the native window, node tree, focus, scroll state,
     /// and timers intact. Restoring the window recreates the GPU device and surface automatically

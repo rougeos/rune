@@ -193,6 +193,8 @@ pub(crate) struct WaylandWindowState {
     /// The host sets this window's opaque region itself (`set_host_owns_opaque_region`): the
     /// window leaves it as the host last set it. Only for a window opened with alpha.
     pub(crate) host_opaque_region: bool,
+    /// The surface's first commit is still to be made (`release_first_commit`).
+    pub(crate) first_commit_held: bool,
     pub(crate) decorate: bool,
     pub(crate) resizable: bool,
     pub(crate) enabled_buttons: WindowButtons,

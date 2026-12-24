@@ -164,6 +164,8 @@ impl Drop for LaunchReply {
     pub quit: Option<crate::quit::After>,
     /// Consent-gated quit, relaunch, update handoff, or cancel queued via `AppHandle`.
     pub quit_consent: Option<HandleQuitConsent>,
+    /// `AppHandle::release_first_commit`: the window's held first commit is made.
+    pub release_first_commit: bool,
     /// `AppHandle::release_first_present`: the window's held first present may go.
     pub release_first_present: bool,
     /// The size the released window takes first (`AppHandle::release_first_present_fitted`).
@@ -275,6 +277,9 @@ impl Drop for SharedCoreId {
     #[cfg_attr(not(any(target_arch = "wasm32", test, feature = "test-hooks")), allow(dead_code))]
     release_surface_buffers: AtomicBool,
     #[doc(hidden)] pub window_error: Mutex<Option<String>>,
+    /// `App::hold_first_commit`: on Wayland, each native window's first commit waits for
+    /// `AppHandle::release_first_commit`.
+    hold_first_commit: AtomicBool,
     /// `App::hold_first_present`: each native window's first present waits for
     /// `AppHandle::release_first_present`, or for the bound when one is given.
     hold_first_present: Mutex<Option<Option<std::time::Duration>>>,
@@ -478,6 +483,20 @@ impl SharedCore {
 
     #[doc(hidden)] pub fn close(&self) {
         self.request(|q| { q.window = Some(WindowRequest::Close); q.cancel_minimize(); });
+    }
+
+    #[doc(hidden)] pub fn set_hold_first_commit(&self, held: bool) {
+        self.hold_first_commit.store(held, Ordering::Release);
+    }
+
+    /// Whether a window made now leaves its first commit to `release_first_commit`.
+    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(dead_code))]
+    #[doc(hidden)] pub fn first_commit_hold_wanted(&self) -> bool {
+        self.hold_first_commit.load(Ordering::Acquire)
+    }
+
+    #[doc(hidden)] pub fn release_first_commit(&self) {
+        self.request(|q| q.release_first_commit = true);
     }
 
     #[doc(hidden)] pub fn set_hold_first_present(&self, bound: Option<std::time::Duration>) {

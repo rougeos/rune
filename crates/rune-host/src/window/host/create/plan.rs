@@ -138,6 +138,7 @@ impl Host {
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
         {
             attrs = crate::windows::apply_unix_app_id(attrs, self.app_id.as_deref(), crate::app::app_id());
+            attrs = winit::platform::wayland::WindowAttributesExtWayland::with_first_commit_held(attrs, self.shared.first_commit_hold_wanted());
             attrs = crate::platform::app_icon::with_icon(attrs);
             if self.float_on_open { attrs = float_on_open::fixed(attrs, &self.options, size); }
             // `monitor_at(UnderPointer)` selects the monitor under the pointer and falls back to

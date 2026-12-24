@@ -566,6 +566,7 @@ impl WindowRequests {
             || self.logical_position.is_some()
             || self.place.is_some()
             || self.app_hide.is_some()
+            || self.release_first_commit
             || self.release_first_present
             || self.held_present_fit.is_some()
             || self.transient.is_some()

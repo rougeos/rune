@@ -205,6 +205,7 @@ impl ActiveLoopBackend for WaylandActiveLoop {
             title: attrs.title,
             transparent: attrs.transparent,
             host_opaque_region: false,
+            first_commit_held: attrs.wayland.hold_first_commit,
             decorate: attrs.decorations,
             resizable: attrs.resizable,
             enabled_buttons: attrs.enabled_buttons,
@@ -253,7 +254,9 @@ impl ActiveLoopBackend for WaylandActiveLoop {
         if let (Some(act), Some(token)) = (state.xdg_activation.as_ref(), attrs.activation_token) {
             act.activate(token.into_raw(), &wl_surface);
         }
-        wl_surface.commit();
+        if !attrs.wayland.hold_first_commit {
+            wl_surface.commit();
+        }
         self.conn.flush().ok();
 
         let shared = Arc::new(Mutex::new(win_state));
