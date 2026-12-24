@@ -1,0 +1,1 @@
+- **A caret's blink cycle no longer draws unchanged frames:** the first step of a `CaretStyle::cycle` fade holds the opacity already on screen, so the runtime now sleeps through it in place of waking to draw the same frame: `2 * steps` frames a cycle, two fewer than before. The opacities drawn and their times are unchanged; a hard on/off blink and a pulse are untouched.
