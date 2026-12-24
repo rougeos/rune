@@ -1,0 +1,1 @@
+- **Accessibility:** on Linux a table whose rows state their place (`position_in_set`, `size_of_set`) counts its rows as they do: `NRows` is the size of the set, and the header is not one of the rows. Orca says "table with 4 rows" for four rows and a header.

@@ -311,6 +311,54 @@ fn table_queries_spans_headers_nested_scoping_and_selection() {
     assert_eq!(rows_body.signature.as_str(), "ai");
 }
 #[test]
+fn a_table_whose_rows_state_their_place_counts_them_without_its_header() {
+    let mut root = Node::new(Role::Window);
+    root.set_children(vec![NodeId(1)]);
+    let mut table = Node::new(Role::Grid);
+    table.set_children(vec![NodeId(2), NodeId(3), NodeId(4)]);
+    let row = |cell: u64, place: Option<usize>| {
+        let mut row = Node::new(Role::Row);
+        row.set_children(vec![NodeId(cell)]);
+        if let Some(place) = place {
+            row.set_position_in_set(place);
+            row.set_size_of_set(40);
+            row.set_selected(place == 11);
+        }
+        row
+    };
+    let nodes = vec![
+        (NodeId(0), root),
+        (NodeId(1), table.clone()),
+        (NodeId(2), row(20, None)),
+        (NodeId(3), row(30, Some(10))),
+        (NodeId(4), row(40, Some(11))),
+        (NodeId(20), Node::new(Role::ColumnHeader)),
+        (NodeId(30), Node::new(Role::GridCell)),
+        (NodeId(40), Node::new(Role::GridCell)),
+    ];
+
+    let (adapter, _) = build_adapter(nodes.clone());
+    let grid = adapter.platform_node(NodeId(1));
+    assert_eq!(grid.table_n_rows(), Ok(40));
+    {
+        let tree = adapter.context.read_tree();
+        let table = tree.node_by_id(NodeId(1)).unwrap();
+        assert_eq!(super::table::table_row_node(table, 10), Some(NodeId(3)));
+        assert_eq!(super::table::table_row_node(table, 0), None);
+        assert_eq!(super::table::table_accessible_at(table, 11, 0), Some(NodeId(40)));
+        assert_eq!(super::table::table_column_header(table, 0), Some(NodeId(20)));
+        assert_eq!(super::table::table_selected_rows(table, &tree), vec![11]);
+    }
+
+    // A count the table states takes its header in, as ARIA has it.
+    let mut counted = nodes;
+    table.set_row_count(41);
+    counted[1].1 = table;
+    let (adapter, _) = build_adapter(counted);
+    assert_eq!(adapter.platform_node(NodeId(1)).table_n_rows(), Ok(41));
+}
+
+#[test]
 fn table_direct_child_index_matches_get_child_at_index() {
     let mut root = Node::new(Role::Window);
     root.set_children(vec![NodeId(1)]);

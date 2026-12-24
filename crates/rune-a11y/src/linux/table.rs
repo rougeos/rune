@@ -66,6 +66,8 @@ struct TableScan {
     row_spans: Vec<(Range<usize>, Range<usize>)>,
     rows: Vec<(usize, NodeId)>,
     cells: Vec<TableCellInfo>,
+    /// How many rows there are, when the rows state it.
+    stated_rows: Option<usize>,
 }
 
 fn ranges_overlap(a: &Range<usize>, b: &Range<usize>) -> bool {
@@ -266,13 +268,68 @@ fn scan_table(table: NodeRef<'_>) -> TableScan {
         row_spans: Vec::new(),
         rows: Vec::new(),
         cells: Vec::new(),
+        stated_rows: None,
     };
     scan_table_descendants(table, &mut scan);
+    number_rows_by_place(table, &mut scan);
     scan
 }
 
+/// The place a row states in its set, from zero, and the size of the set. The place of a row with a
+/// level is one among its siblings, and says nothing of the rows above it.
+fn stated_place(row: &NodeRef<'_>) -> Option<(usize, usize)> {
+    if row.level().is_some() {
+        return None;
+    }
+    Some((row.position_in_set()?, row.size_of_set()?))
+}
+
+/// Numbers the rows by the place they state, which leaves the table's header out: a list that
+/// scrolls holds only the rows near its view. Its header's cells keep their columns and have no row.
+///
+/// A table that states an index or a count of its own keeps them: `aria-rowindex` and
+/// `aria-rowcount` take the header in.
+fn number_rows_by_place(table: NodeRef<'_>, scan: &mut TableScan) {
+    let states_index = |id: NodeId| {
+        table.tree.node_by_id(id).is_some_and(|node| node.data().row_index().is_some())
+    };
+    if scan.rows.is_empty()
+        || table.data().row_count().is_some()
+        || scan.rows.iter().any(|&(_, id)| states_index(id))
+        || scan.cells.iter().any(|cell| states_index(cell.id))
+    {
+        return;
+    }
+    let is_header = |row: usize| {
+        scan.cells.iter().any(|cell| {
+            cell.role == Role::ColumnHeader
+                && cell.row_range.as_ref().is_some_and(|rows| rows.contains(&row))
+        })
+    };
+    let header = scan.rows.iter().take_while(|&&(row, _)| is_header(row)).count();
+    let Some(places) = scan.rows[header..]
+        .iter()
+        .map(|&(_, id)| stated_place(&table.tree.node_by_id(id)?))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return;
+    };
+    for cell in &mut scan.cells {
+        cell.row_range = cell.row_range.take().and_then(|rows| {
+            let at = scan.rows.iter().position(|&(row, _)| row == rows.start)?;
+            let (place, _) = *places.get(at.checked_sub(header)?)?;
+            Some(place..place.saturating_add(rows.len()))
+        });
+    }
+    scan.rows.drain(..header);
+    for (row, &(place, _)) in scan.rows.iter_mut().zip(&places) {
+        row.0 = place;
+    }
+    scan.stated_rows = Some(places.first().map_or(0, |&(_, size)| size));
+}
+
 fn scan_dimensions(table: NodeRef<'_>, scan: &TableScan) -> (i32, i32) {
-    let rows = table.data().row_count().unwrap_or_else(|| {
+    let rows = table.data().row_count().or(scan.stated_rows).unwrap_or_else(|| {
         let max_cell_row = scan
             .cells
             .iter()
