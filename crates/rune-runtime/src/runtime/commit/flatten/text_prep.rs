@@ -229,6 +229,18 @@ fn scrub_redacted_text_cold(t: &mut TextSpec, input: Option<&InputSpec>) {
     } else {
         input.and_then(|i| crate::runtime::hooks::input_prep_flags(i).forced_dir).map_or(dir, crate::el::TextDir::Fixed)
     };
+    // A one-line field stands by its own text. A right-to-left one that nothing gave a
+    // direction is given its own, which lays it out the same and tells `text_x` it is not a label.
+    let dir = match input {
+        Some(i)
+            if dir == crate::el::TextDir::Auto
+                && !t.wrap
+                && crate::Direction::of(t.display_str(Some(i))) == Some(crate::Direction::Rtl) =>
+        {
+            crate::el::TextDir::Fixed(crate::el::Flow::Rtl)
+        }
+        _ => dir,
+    };
     if t.dir() != dir {
         if input.is_none()
             && (t.strong_count() > 1 || t.weak_count() > 0)

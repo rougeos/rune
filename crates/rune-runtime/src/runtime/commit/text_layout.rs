@@ -163,10 +163,24 @@ fn layout_wrap_width(flow: TextFlow<'_>) -> Option<f32> {
 /// alignment aligns each line inside the wrap width itself, so it starts at `x0`. A right-to-left
 /// paragraph (`flow`, its layout's base level) starts at its right edge; wrapped RTL lines use
 /// [`text_x_flow`] to align against the layout's wrap advance rather than `full_width`.
+///
+/// One line that reads right to left by its own letters only (no element gave it a direction)
+/// keeps the edges of the interface, which runs left to right, while it fits: as CSS's `start`
+/// and `end` follow `direction`, not the text. One that does not fit stays by its own letters,
+/// so that it is cut at its end. The two rules meet where the line is as wide as its room, so
+/// nothing jumps there, and no rounding of a measured width can switch a line between them.
 #[doc(hidden)] pub fn text_x(spec: &TextSpec, x0: f32, x1: f32, width: f32, flow: crate::el::Flow) -> f32 {
     use crate::el::Flow;
     if line_alignment(spec) != crate::text::Alignment::Start || (flow == Flow::Rtl && spec.wrap) {
         return x0;
+    }
+    // `content` is read directly: a plain field's is empty, its text being the edit's.
+    if flow == Flow::Rtl && spec.dir() == crate::el::TextDir::Auto && !spec.content.contains('\n') {
+        match spec.align {
+            Align::Start => return (x1 - width).min(x0),
+            Align::End => return (x1 - width).max(x0),
+            Align::Center => {}
+        }
     }
     match (spec.align, flow) {
         (Align::Start, Flow::Ltr) | (Align::End, Flow::Rtl) => x0,
