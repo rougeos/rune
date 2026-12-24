@@ -1,0 +1,1 @@
+- **Accessibility:** on Linux a table says that its attributes changed when its row count does, so a screen reader that had read the count asks again. Orca no longer says the old count after a table's rows changed in place.

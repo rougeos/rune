@@ -703,6 +703,7 @@ pub(crate) enum Property {
 pub(crate) enum ObjectEvent {
     ActiveDescendantChanged(NodeId),
     Announcement(String, Politeness),
+    AttributesChanged,
     BoundsChanged(AtspiRect),
     CaretMoved(i32),
     ChildAdded(usize, NodeId),
