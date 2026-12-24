@@ -483,7 +483,9 @@ pub fn batch_pyramid_passes(max_levels: usize) -> usize {
 impl super::BackdropBlur {
     /// Estimated retained Rust-heap capacity of CPU-side vectors on this `BackdropBlur`.
     pub fn cpu_heap_bytes(&self) -> usize {
-        let filter_bytes = self.filter.as_ref().map_or(0, super::filter::BackdropFilterGpu::cpu_heap_bytes);
+        let filter_bytes = self.filter.as_ref().map_or(0, super::filter::BackdropFilterGpu::cpu_heap_bytes)
+            + self.through.as_ref().map_or(0, super::through::ThroughGpu::cpu_heap_bytes)
+            + self.throughs.capacity() * std::mem::size_of::<super::through::Through>();
         self.warmed.composites.capacity()
             * std::mem::size_of::<(rune_gpu::TextureFormat, crate::pipelines::cache::BackdropCompositePipelines)>()
             + self.first.capacity() * std::mem::size_of::<(rune_gpu::TextureFormat, rune_gpu::BindGroup)>()
@@ -527,6 +529,8 @@ impl super::BackdropBlur {
             (down.saturating_add(up), 2)
         });
         let (filter_bytes, filter_allocs) = self.filter.as_ref().map_or((0, 0), |f| (f.uniforms.size(), 1));
+        let (through_bytes, through_allocs) = self.through.as_ref().map_or((0, 0), |t| (t.uniforms.size(), 1));
+        let (filter_bytes, filter_allocs) = (filter_bytes + through_bytes, filter_allocs + through_allocs);
         (pyr_bytes, pyr_allocs, crate::residency::texture_logical_bytes(&self.white).saturating_add(bpp), self.uniforms.size().saturating_add(filter_bytes), filter_allocs)
     }
 }

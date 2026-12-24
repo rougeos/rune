@@ -2,7 +2,7 @@
 use super::*;
 
 /// Scales destination RGBA by `1 - src.a` (`1 - cov` when sampling the 1x1 white mask).
-const ERASE_BLEND: rune_gpu::BlendState = rune_gpu::BlendState {
+pub(super) const ERASE_BLEND: rune_gpu::BlendState = rune_gpu::BlendState {
     color: rune_gpu::BlendComponent {
         src_factor: rune_gpu::BlendFactor::Zero,
         dst_factor: rune_gpu::BlendFactor::OneMinusSrcAlpha,
