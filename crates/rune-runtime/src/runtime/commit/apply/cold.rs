@@ -450,6 +450,11 @@ impl RuntimeCore {
                 }
             }
         }
+        for (i, nothing) in drew_nothing.iter_mut().enumerate() {
+            if *nothing && old.old_node(i).is_some_and(|n| self.shows_by_now(i, n)) {
+                *nothing = false;
+            }
+        }
     }
 
     #[cold] #[inline(never)]
