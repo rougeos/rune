@@ -214,9 +214,19 @@ impl Drop for Win {
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 impl Drop for Win {
     fn drop(&mut self) {
+        use winit::platform::wayland::WindowExtWayland as _;
         // Detach and tear down hosted X11 child windows or Wayland subsurfaces strictly before
         // `window` (and its parent `wl_surface` or X11 host window) drops.
         self.native.native_views.detach_all();
+        // `native` takes the transient parent with it, and `window` is destroyed only on the
+        // loop's next pass: in between, the window would stand on screen without its parent. It is
+        // unmapped first, so that the compositor sees a dialog go.
+        if self.native.wayland_transient.is_some()
+            && let Some(surface) = self.window.wayland_surface()
+        {
+            surface.attach(None, 0, 0);
+            surface.commit();
+        }
     }
 }
 
