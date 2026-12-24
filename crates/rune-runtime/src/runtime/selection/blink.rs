@@ -9,7 +9,7 @@
 //!   on/off periods, requesting one render-side wake per transition (`BlinkEffect::WakeAt`).
 //! - Stepped cycle (`BlinkMode::Cycle`, configured via `CaretStyle::cycle`) runs the hard blink's
 //!   discrete wakes through solid, fade-out, hidden and fade-in phases, the fades in a few held
-//!   opacity steps (one wake per step).
+//!   opacity steps (one wake per change of opacity).
 //! - Smooth pulse (`BlinkMode::Pulse`, configured via `CaretStyle::pulse`) eases opacity with a
 //!   cosine curve in `[PULSE_MIN_ALPHA, 1.0]` driven continuously without view rebuilds.
 //!
@@ -90,7 +90,7 @@ impl BlinkShape {
 #[doc(hidden)] pub enum BlinkMode {
     /// Discrete on/off blink using the platform timing (one wake per toggle, zero continuous frames).
     Hard(CaretBlinkTiming),
-    /// Discrete blink with stepped fades from `CaretStyle::cycle` (one wake per step).
+    /// Discrete blink with stepped fades from `CaretStyle::cycle` (one wake per change of opacity).
     Cycle(BlinkShape),
     /// Smooth cosine opacity pulse with full-cycle duration `period` in seconds.
     Pulse { period: f64 },
@@ -234,26 +234,35 @@ fn sample_phase(started: f64, now: f64, shape: BlinkShape) -> Phase {
         let due = due.min(idle_at);
         if alpha > 0.0 { Phase::Visible { due, alpha } } else { Phase::Hidden { due } }
     };
+    let n = f64::from(shape.steps.max(1));
+    // A fade's first step holds the opacity that is already drawn, so the solid or hidden time
+    // before it sleeps through that step: a wake there would draw the same frame again.
+    let (out_first, in_first) = (shape.fade_out / n, shape.fade_in / n);
     if elapsed + EPS < shape.hold {
-        return phase(started + shape.hold, 1.0);
+        return phase(started + shape.hold + out_first, 1.0);
     }
     let period = shape.period();
     let since = elapsed - shape.hold;
     let cycles = ((since + EPS) / period).floor();
     let at = started + shape.hold + cycles * period;
     let pos = (now - at).max(0.0);
-    let n = f64::from(shape.steps.max(1));
-    // The phases in order, each `(length, fade)`: fade -1 out, +1 in, 0 held (hidden, then solid).
-    let parts = [(shape.fade_out, -1i8, 1.0), (shape.off, 0, 0.0), (shape.fade_in, 1, 0.0), (shape.on, 0, 1.0)];
+    // The phases in order, each `(length, fade, held, next)`: fade -1 out, +1 in, 0 held (hidden,
+    // then solid), and `next` what a held one sleeps through of the fade after it.
+    let parts = [
+        (shape.fade_out, -1i8, 1.0, 0.0),
+        (shape.off, 0, 0.0, in_first),
+        (shape.fade_in, 1, 0.0, 0.0),
+        (shape.on, 0, 1.0, out_first),
+    ];
     let mut start = 0.0;
-    for (len, fade, held) in parts {
+    for (len, fade, held, next) in parts {
         if len <= 0.0 || pos + EPS >= start + len {
             start += len;
             continue;
         }
         let begin = at + start;
         if fade == 0 {
-            return phase(begin + len, held);
+            return phase(begin + len + next, held);
         }
         let step = len / n;
         let k = (((pos - start).max(0.0) + EPS) / step).floor().clamp(0.0, n - 1.0);
@@ -359,7 +368,9 @@ impl CaretBlink {
     }
 
     fn start_visible(&mut self, target: CaretFingerprint, now: f64, shape: BlinkShape) -> Effects<BlinkEffect> {
-        let due = (now + shape.hold).min(now + IDLE_TIMEOUT_SECS);
+        // As `sample_phase` has it: through the first step of the fade out.
+        let first = shape.hold + shape.fade_out / f64::from(shape.steps.max(1));
+        let due = (now + first).min(now + IDLE_TIMEOUT_SECS);
         let attempt = self.seq.next();
         self.state = BlinkState::Visible { target, started: now, attempt, due, alpha: 1.0, shape };
         Effects::one(BlinkEffect::WakeAt(due))
