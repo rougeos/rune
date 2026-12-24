@@ -270,7 +270,7 @@ impl PlatformNode {
     ) -> Option<NSString> {
         let description = self.resolve(|node| {
             node.role_description()
-                .or_else(|| default_role_description(node.role()))
+                .or_else(|| default_role_description(node))
                 .map(NSString::from_str)
         })?;
         description.or_else(fallback)
