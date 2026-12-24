@@ -151,7 +151,7 @@ impl Activator {
             activation: &self.activation,
             owner: TokenOwner::Flash(attempt),
             seat: None,
-            source_surface: &self.surface,
+            source_surface: Some(&self.surface),
             token: None,
         };
         let started = begin_token_request(&mut wire, None, None);

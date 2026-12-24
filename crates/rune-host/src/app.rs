@@ -76,6 +76,7 @@ pub use frame_sink::{
     GpuFrameSink, capture_color_info, frame_sink_fn,
 };
 pub use handle::AppHandle;
+pub use requests::LaunchPress;
 pub use hooks::CloseResponse;
 pub use io_source::{IoAction, IoControl, IoInterest, IoReadiness, IoSourceError, IoSourceHandle, NativeIoSource, io_sources_supported};
 pub use launch_reason::{LaunchReason, launch_reason, launched_at_login};
@@ -125,7 +126,7 @@ pub use config::SharedPopupHost;
 #[doc(hidden)] pub use quit_request::{QuitCleanupHook, QuitKeyHook, QuitRequestHook};
 #[cfg(any(test, feature = "test-hooks"))]
 #[doc(hidden)] pub use requests::window_request_order;
-#[doc(hidden)] pub use requests::{Activation, FirstPresentFit, HandleQuitConsent, QuitDecisionCallback, Shared, SharedCore, WindowRequest, WindowRequests};
+#[doc(hidden)] pub use requests::{Activation, FirstPresentFit, HandleQuitConsent, LaunchRequest, QuitDecisionCallback, Shared, SharedCore, WindowRequest, WindowRequests};
 #[doc(hidden)] pub use saved_state::SavedStateHooks;
 #[doc(hidden)] pub use web::{DEFAULT_TEST_ID_ATTRIBUTE, DEFAULT_WEB_IDLE_SURFACE_RECONFIGURE, OnGpuFallback};
 #[cfg(any(test, feature = "test-hooks"))]

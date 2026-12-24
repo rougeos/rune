@@ -54,7 +54,7 @@ impl Activator {
             activation: &self.activation,
             owner: TokenOwner::Window(attempt),
             seat: Some(&seat),
-            source_surface: &source_surface,
+            source_surface: Some(&source_surface),
             token: None,
         };
         let started = begin_token_request(&mut wire, Some(input.serial), app_id);

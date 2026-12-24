@@ -283,7 +283,7 @@ pub use app::{
     CrashFrame, CrashKind, CrashReport, FnFrameSink, FocusExit, FrameSink, GpuFallback,
     GpuFallbackStage, GpuFrameRequest, GpuFrameSink, IoAction, IoControl, IoInterest, IoReadiness,
     IoSourceError, IoSourceHandle, IslandHandle, IslandMemory,
-    IslandMemorySharing, LaunchReason, MAX_CRASH_REPORTS, MAX_SAVED_STATE_BYTES, NativeIoSource,
+    IslandMemorySharing, LaunchPress, LaunchReason, MAX_CRASH_REPORTS, MAX_SAVED_STATE_BYTES, NativeIoSource,
     PendingCrashReport,
     QuitKeyEvent, QuitKeyResponse, QuitResponse, RELAUNCH_DROPS, RemoteNotificationCompletion, RemoteNotificationFetchResult,
     RuntimeMemory, SavedState, SavedStateRuntime, ServiceInput, SharedIslandMemory,

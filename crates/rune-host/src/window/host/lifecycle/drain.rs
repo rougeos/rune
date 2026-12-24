@@ -72,7 +72,11 @@ impl Host {
             self.app.rt().paint.repaint_pending,
             self.app.rt().animating || self.app.compositor_animating(),
         );
-        let (requests, had_updates, updated) = self.app.drain_window(&self.shortcuts, &mut self.menus);
+        #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(unused_mut))]
+        let (mut requests, had_updates, updated) = self.app.drain_window(&self.shortcuts, &mut self.menus);
+        // Sent before anything the same drain does to the window.
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        for request in std::mem::take(&mut requests.launches) { self.start_launch(event_loop, request); }
         if self.app.rt().commit_generation() != commits_before
             || (!repaint_before && self.app.rt().paint.repaint_pending)
         {

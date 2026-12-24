@@ -104,6 +104,7 @@ impl Dispatch<XdgActivationTokenV1, TokenOwner> for QueueState {
                 TokenOwner::Window(attempt) => state.completed_window.push((attempt, token)),
                 TokenOwner::ExternalLink(attempt) => state.completed_links.push((attempt, token)),
                 TokenOwner::Flash(attempt) => state.completed_flash_tokens.push((attempt, token)),
+                TokenOwner::Launch => state.launched = Some(token),
             }
         }
     }

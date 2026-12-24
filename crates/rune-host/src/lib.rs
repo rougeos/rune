@@ -213,7 +213,7 @@ pub(crate) use app::{
     App, AppHandle, AppSpec, CaptureEncode, CapturedFrame, CapturedGpuFrame, Chrome, CloseResponse,
     CrashFrame, CrashKind, CrashReport, FnFrameSink, FocusExit, FrameSink, GpuFallback,
     GpuFallbackStage, GpuFrameRequest, GpuFrameSink, IslandHandle, IslandMemory,
-    IslandMemorySharing, MAX_CRASH_REPORTS, MAX_SAVED_STATE_BYTES, PendingCrashReport,
+    IslandMemorySharing, LaunchPress, MAX_CRASH_REPORTS, MAX_SAVED_STATE_BYTES, PendingCrashReport,
     QuitKeyEvent, QuitKeyResponse, QuitResponse, RELAUNCH_DROPS, RemoteNotificationCompletion, RemoteNotificationFetchResult,
     RuntimeMemory, SavedState, SavedStateRuntime, ServiceInput, SharedIslandMemory,
     StallReport, SurfaceConfigSummary, WebIsland, acknowledge_crash_report,

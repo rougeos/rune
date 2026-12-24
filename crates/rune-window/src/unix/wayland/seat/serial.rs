@@ -40,6 +40,10 @@ struct SeatSerials {
     keyboard_press: Option<PressEntry>,
     last_press: Option<InputEntry>,
     last_input: Option<InputEntry>,
+    /// The last press or release of a button or a key, or touch, kept as it arrived: a launch
+    /// token is asked for with it, and the compositor judges it however far the pointer, the
+    /// focus or the surface has gone since. `last_input` forgets it as they go.
+    launch: Option<InputEntry>,
 }
 
 /// Live per-display seat input serial tracker updated directly by `WaylandState` dispatch.
@@ -126,6 +130,7 @@ impl WaylandSerialTracker {
             order,
         };
         info.last_input = Some(entry);
+        info.launch = info.last_input;
         if pressed {
             info.last_press = Some(entry);
             info.pointer_press = Some(PressEntry {
@@ -148,6 +153,7 @@ impl WaylandSerialTracker {
         info.touch_press = Some(PressEntry { surface: Some(surface_id), serial, order });
         info.last_press = Some(entry);
         info.last_input = Some(entry);
+        info.launch = info.last_input;
     }
 
     pub(crate) fn on_keyboard_enter(&mut self, seat: u32, surface_id: u32) {
@@ -186,6 +192,7 @@ impl WaylandSerialTracker {
             order,
         };
         info.last_input = Some(entry);
+        info.launch = info.last_input;
         if pressed {
             info.last_press = Some(entry);
             info.keyboard_press = Some(PressEntry {
@@ -486,6 +493,19 @@ pub(crate) fn latest_popup_grab_serial(
 
 pub(crate) fn latest_selection_serial(display_ptr: usize) -> Option<WaylandCapturedSerial> {
     with_serials(display_ptr, |t| t.latest_selection()).flatten()
+}
+
+/// The press a launch token is asked with, and the display it was made on, from any thread. An
+/// app has one display.
+pub(crate) fn latest_launch_serial() -> Option<(usize, WaylandCapturedSerial)> {
+    let displays: Vec<usize> = registry().lock().unwrap_or_else(|e| e.into_inner()).keys().copied().collect();
+    let of = |display: usize| {
+        let seats = |t: &mut WaylandSerialTracker| {
+            t.seats.iter().filter_map(|(&seat, info)| info.launch.map(|e| (e.order, WaylandCapturedSerial { seat, serial: e.serial, kind: e.kind, source_surface: e.surface }))).max_by_key(|(order, _)| *order)
+        };
+        with_serials(display, seats).flatten().map(|(order, serial)| (order, display, serial))
+    };
+    displays.into_iter().filter_map(of).max_by_key(|(order, ..)| *order).map(|(_, display, serial)| (display, serial))
 }
 
 pub(crate) fn latest_input_serial(display_ptr: usize) -> Option<WaylandCapturedSerial> {
