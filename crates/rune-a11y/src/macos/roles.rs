@@ -72,6 +72,12 @@ pub(crate) fn default_role_description(node: &NodeRef<'_>) -> Option<&'static st
     }
 }
 
+/// A column header that takes a press sorts its column. The system's own tables tell theirs as a
+/// button that sorts, which VoiceOver calls a sort button.
+fn is_sort_button(node: &NodeRef<'_>) -> bool {
+    node.role() == Role::ColumnHeader && node.is_clickable(&filter)
+}
+
 pub(crate) fn ns_role(node: &NodeRef<'_>) -> *const AnyObject {
     let role = node.role();
     // SAFETY: `NSAccessibility*Role` extern statics are immutable AppKit string constants.
@@ -112,6 +118,7 @@ pub(crate) fn ns_role(node: &NodeRef<'_>) -> *const AnyObject {
             Role::DefaultButton => NSAccessibilityButtonRole,
             Role::Pane => NSAccessibilityUnknownRole,
             Role::RowHeader => NSAccessibilityCellRole,
+            Role::ColumnHeader if is_sort_button(node) => NSAccessibilityButtonRole,
             Role::ColumnHeader => NSAccessibilityCellRole,
             Role::RowGroup => NSAccessibilityGroupRole,
             Role::List => NSAccessibilityListRole,
@@ -208,6 +215,7 @@ pub(crate) fn ns_sub_role(node: &NodeRef<'_>) -> Option<*const AnyObject> {
             Role::Banner => Some(ns_string!("AXLandmarkBanner")),
             Role::Button if node.toggled().is_some() => Some(NSAccessibilityToggleSubrole),
             Role::Code => Some(ns_string!("AXCodeStyleGroup")),
+            Role::ColumnHeader if is_sort_button(node) => Some(ns_string!("AXSortButton")),
             Role::Complementary => Some(ns_string!("AXLandmarkComplementary")),
             Role::ContentInfo => Some(ns_string!("AXLandmarkContentInfo")),
             Role::Definition => Some(ns_string!("AXDefinition")),
