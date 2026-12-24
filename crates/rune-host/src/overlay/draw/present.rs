@@ -465,7 +465,7 @@ fn gate(overlay: &mut OverlayFrame<'_>) -> Gate {
     // drawable nor a display tick when it draws what's on screen. The link, stopped, would
     // draw it at once anyway (`defers_start`).
     let quiet = overlay.core.quiet.presented().is_some()
-        && timer && !overlay.prewarm && !overlay.app.has_compositor()
+        && timer && !overlay.prewarm && !overlay.app.is_compositor_active()
         && !overlay.app.rt().has_pending_input()
         && !overlay.app.rt().has_pending_after_presented()
         && renderer.srgb_blend() == overlay.app.rt().srgb_blend()

@@ -77,6 +77,13 @@ use crate::window::DriverBridge;
     fn has_compositor(&self) -> bool;
     fn compositor_features(&self) -> rune_gpu::Features;
     fn compositor_animating(&self) -> bool;
+    /// [`crate::compose::Compositor::draws_own`].
+    fn compositor_draws_own(&self) -> bool { true }
+    /// Whether a compositor may have painted more than the UI pass in the last frame: the rule
+    /// `window::render::prepare::is_compositor_active` has for a window.
+    fn is_compositor_active(&self) -> bool {
+        self.has_compositor() && (self.compositor_draws_own() || self.rt().paint.has_compositor_markers())
+    }
     fn render_compositor(&mut self, args: OverlayRenderArgs<'_>) -> bool;
     fn release_compositor_gpu(&mut self);
     fn trim_compositor_caches(&mut self, _trim: crate::compose::CacheTrim) -> bool {
@@ -493,6 +500,10 @@ macro_rules! impl_overlay_app {
                 self.compositor
                     .as_ref()
                     .map_or(rune_gpu::Features::empty(), |c| c.features())
+            }
+
+            fn compositor_draws_own(&self) -> bool {
+                self.compositor.as_ref().is_some_and(|c| c.draws_own())
             }
 
             fn compositor_animating(&self) -> bool {

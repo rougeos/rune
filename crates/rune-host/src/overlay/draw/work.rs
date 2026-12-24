@@ -593,7 +593,7 @@ use crate::frame::host_step::{
     overlay.core.runtime_idle = !overlay.prewarm && idle_after(overlay.app.rt(), info.runtime_animating, next_tick);
     let async_pending = overlay.core.renderer.as_ref().is_some_and(|r| r.async_pipelines_pending());
     let rt = overlay.app.rt();
-    overlay.core.quiet.presented_frame(!overlay.prewarm && overlay.core.idle && !overlay.app.has_compositor() && !async_pending, |slot| {
+    overlay.core.quiet.presented_frame(!overlay.prewarm && overlay.core.idle && !overlay.app.is_compositor_active() && !async_pending, |slot| {
         crate::window::Presented::record_core(slot, rt, &live.config, false);
     });
     if !overlay.prewarm { overlay.core.backoff.step(crate::window::BackoffEvent::Presented); }
