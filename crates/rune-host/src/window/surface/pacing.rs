@@ -298,6 +298,7 @@ impl TimerFrame {
 
     /// Only a timer or resting app wake asked for the frame that is next to draw.
     #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+    #[must_use = "this only asks: `asked_quiet` is what makes the next frame a quiet one"]
     #[doc(hidden)] pub fn quiet(&self) -> bool {
         matches!(self, TimerFrame::QuietPending { .. } | TimerFrame::QuietLatched | TimerFrame::QuietApp)
     }

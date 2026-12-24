@@ -276,7 +276,9 @@ impl Host {
             && self.life.shown()
         {
             if crate::window::Presented::is_valid(&w.presented) && !self.app.rt().has_pending_after_presented() && !self.app.rt().has_pending_frame_captures() {
-                w.timer_frame.quiet();
+                // Nothing but this word asked: what the callbacks changed is built before a drawable is
+                // taken, and a frame with the same pixels is not presented again.
+                w.timer_frame.asked_quiet(crate::time::now());
             } else {
                 w.timer_frame.no_longer_quiet();
             }
