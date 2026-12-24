@@ -27,6 +27,8 @@ pub(crate) struct BackdropBlurHooks {
         Option<usize>,
         u32,
     ),
+    pub(crate) draw_through:
+        fn(&Renderer, &mut ActivePass<'_, '_>, rune_gpu::TextureFormat, usize, Option<usize>, &rune_gpu::BindGroup),
     pub(crate) from_warmed: fn(&rune_gpu::Device, WarmedBackdropBlur) -> BackdropBlur,
     pub(crate) bind_backdrop:
         fn(&mut BackdropBlur, &rune_gpu::Device, rune_gpu::TextureFormat, &rune_gpu::TextureView),
@@ -69,6 +71,7 @@ fn register_backdrop_blur_cold() {
             has_active_backdrop_blur: Renderer::has_active_backdrop_blur_impl,
             prepare_backdrop_blur: Renderer::prepare_backdrop_blur_impl,
             draw_backdrop_blur: Renderer::draw_backdrop_blur_impl,
+            draw_through: super::through::draw_through,
             from_warmed: BackdropBlur::from_warmed,
             bind_backdrop: BackdropBlur::bind_backdrop,
             unbind_backdrop: BackdropBlur::unbind_backdrop,
@@ -113,6 +116,21 @@ pub(crate) fn from_warmed(
     warmed: WarmedBackdropBlur,
 ) -> Option<Box<dyn crate::layers_core::BackdropBlurBackend>> {
     get().map(|h| Box::new((h.from_warmed)(device, warmed)) as Box<dyn crate::layers_core::BackdropBlurBackend>)
+}
+
+/// Draws what is behind layer `layer`, blurred where the blurs inside it are, before it is laid down.
+#[inline]
+pub(crate) fn draw_through(
+    renderer: &Renderer,
+    pass: &mut ActivePass<'_, '_>,
+    format: rune_gpu::TextureFormat,
+    layer: usize,
+    target: Option<usize>,
+    picture: &rune_gpu::BindGroup,
+) {
+    if let Some(h) = get() {
+        (h.draw_through)(renderer, pass, format, layer, target, picture);
+    }
 }
 
 #[inline]

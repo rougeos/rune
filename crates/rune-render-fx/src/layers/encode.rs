@@ -439,6 +439,7 @@ impl LayersEncodeFxExt for crate::Renderer {
             self.draw_plain(pass, format, cursor..l.begin, target, true, hook);
             let disposition = fx.planner.dispositions.get(index).copied().unwrap_or(Disposition::Skip);
             if let (Disposition::Render { .. } | Disposition::Cached { .. }, Some(t)) = (disposition, &fx.targets[index]) {
+                backdrop_blur::hooks::draw_through(self, pass, format, index, target, &t.composite);
                 let blend_mode = if !l.blend_mode.is_normal() {
                     l.blend_mode
                 } else {

@@ -14,6 +14,7 @@ pub mod hooks;
 pub mod pipelines;
 pub mod plan;
 pub(crate) mod prefix;
+pub mod through;
 
 pub use hooks::register_backdrop_blur;
 #[cfg(any(test, feature = "test-hooks"))]
@@ -201,6 +202,10 @@ pub struct BackdropBlur {
     pub prev_unsubmitted_flush: bool,
     /// Lazily allocated colour-matrix composite pipelines and uniforms (none on plain blurs).
     pub filter: Option<filter::BackdropFilterGpu>,
+    /// The blurs also drawn behind the layers they are in, whose records are the last ones.
+    pub throughs: Vec<through::Through>,
+    /// Lazily allocated pipelines and uniforms for `throughs` (none while no such layer moves).
+    pub through: Option<through::ThroughGpu>,
     pub cpu_gauge: procwatch::Lease,
     #[cfg(any(test, feature = "test-hooks"))]
     pub encoded_passes: std::sync::atomic::AtomicU64,
@@ -244,6 +249,7 @@ impl BackdropBlur {
             first: Vec::new(), records: Vec::new(), batches: Vec::new(), batch_members: Vec::new(),
             batch_regions: Vec::new(), inputs: Vec::new(), surface_positions: Vec::new(), levels: Vec::new(),
             prepared_prefix_sig: None, prepared_image_gen: 0, prev_unsubmitted_flush: false, filter: None,
+            throughs: Vec::new(), through: None,
             cpu_gauge: procwatch::Lease::empty(&BACKDROP_BLUR_CPU_GAUGE),
             #[cfg(any(test, feature = "test-hooks"))]
             encoded_passes: std::sync::atomic::AtomicU64::new(0),
@@ -282,6 +288,8 @@ impl BackdropBlur {
     pub fn drop_pyramid(&mut self) {
         self.pyramid = None;
         if let Some(f) = &mut self.filter { f.drop_result(); }
+        if let Some(t) = &mut self.through { t.drop_result(); }
+        self.throughs = Vec::new();
         self.pyramid_retention = pass::BackdropRetention::Active;
         self.records = Vec::new();
         self.inputs = Vec::new();
@@ -350,7 +358,9 @@ impl BackdropBlur {
 
     /// Estimated retained Rust-heap capacity of CPU-side vectors on this `BackdropBlur`.
     pub fn cpu_heap_bytes(&self) -> usize {
-        let filter_bytes = self.filter.as_ref().map_or(0, filter::BackdropFilterGpu::cpu_heap_bytes);
+        let filter_bytes = self.filter.as_ref().map_or(0, filter::BackdropFilterGpu::cpu_heap_bytes)
+            + self.through.as_ref().map_or(0, through::ThroughGpu::cpu_heap_bytes)
+            + self.throughs.capacity() * std::mem::size_of::<through::Through>();
         self.warmed.composites.capacity()
             * std::mem::size_of::<(rune_gpu::TextureFormat, crate::pipelines::cache::BackdropCompositePipelines)>()
             + self.first.capacity() * std::mem::size_of::<(rune_gpu::TextureFormat, rune_gpu::BindGroup)>()
@@ -394,6 +404,8 @@ impl BackdropBlur {
             (down.saturating_add(up), 2)
         });
         let (filter_bytes, filter_allocs) = self.filter.as_ref().map_or((0, 0), |f| (f.uniforms.size(), 1));
+        let (through_bytes, through_allocs) = self.through.as_ref().map_or((0, 0), |t| (t.uniforms.size(), 1));
+        let (filter_bytes, filter_allocs) = (filter_bytes + through_bytes, filter_allocs + through_allocs);
         (pyr_bytes, pyr_allocs, super::residency::texture_logical_bytes(&self.white).saturating_add(bpp), self.uniforms.size().saturating_add(filter_bytes), filter_allocs)
     }
 
@@ -401,6 +413,7 @@ impl BackdropBlur {
     pub fn drop_shader_module(&mut self) {
         self.warmed.drop_shader_module();
         if let Some(f) = &mut self.filter { f.drop_shader_module(); }
+        if let Some(t) = &mut self.through { t.drop_shader_module(); }
     }
 
     /// Points the first down pass at the pooled backdrop of `format` (new or resized).

@@ -268,8 +268,20 @@ impl LayersRestFxExt for crate::Renderer {
     /// 2560x1440 window keeps kilobytes where two copies of the window were 43 MB.)
     fn backdrop_frame(&self, (vw, vh): (u32, u32), cull_root_blurs: bool) -> ([u32; 2], [u32; 2]) {
         let mut reads: Option<[u32; 4]> = None;
+        let pixels = |r: [f32; 4]| {
+            [
+                r[0].floor().max(0.0) as u32,
+                r[1].floor().max(0.0) as u32,
+                (r[2].ceil().max(0.0) as u32).min(vw),
+                (r[3].ceil().max(0.0) as u32).min(vh),
+            ]
+        };
+        let union = |a: Option<[u32; 4]>, b: [u32; 4]| Some(a.map_or(b, |a| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]));
         for (at, i) in &self.effects {
             let is_blur = i.kind() == Some(Kind::BackdropBlur);
+            if is_blur && let Some(fx) = self.layers.fx.layers_ref() {
+                backdrop_blur::through::each_through(fx, *at, i, (vw, vh), |t| reads = union(reads, pixels(t.plan.region)));
+            }
             if !is_blur && i.params[0] == 0.0 {
                 continue;
             }
@@ -277,20 +289,11 @@ impl LayersRestFxExt for crate::Renderer {
             if is_blur && target.is_none() && self.root_blur_occluded(*at, cull_root_blurs) { continue; }
             let rect = if is_blur {
                 let Some(plan) = backdrop_blur::plan_region(i, (vw, vh)) else { continue };
-                let r = plan.region;
-                [
-                    r[0].floor().max(0.0) as u32,
-                    r[1].floor().max(0.0) as u32,
-                    (r[2].ceil().max(0.0) as u32).min(vw),
-                    (r[3].ceil().max(0.0) as u32).min(vh),
-                ]
+                pixels(plan.region)
             } else {
                 return ([0, 0], [vw.max(1), vh.max(1)]);
             };
-            reads = Some(match reads {
-                Some(b) => [b[0].min(rect[0]), b[1].min(rect[1]), b[2].max(rect[2]), b[3].max(rect[3])],
-                None => rect,
-            });
+            reads = union(reads, rect);
         }
         let b = reads.unwrap_or([0, 0, 1, 1]);
         let need = [b[2].saturating_sub(b[0]), b[3].saturating_sub(b[1])]
@@ -333,6 +336,12 @@ impl LayersRestFxExt for crate::Renderer {
             let is_blur = i.kind() == Some(Kind::BackdropBlur);
             if !is_blur && i.params[0] == 0.0 {
                 continue;
+            }
+            if is_blur && bb_hooked && let Some(fx) = self.layers.fx.layers_ref() {
+                backdrop_blur::through::each_through(fx, at, i, viewport, |t| match t.target {
+                    Some(_) => layer_used = true,
+                    None => main_used = true,
+                });
             }
             if is_blur && (!bb_hooked || backdrop_blur::plan_region(i, viewport).is_none()) {
                 continue;

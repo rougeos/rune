@@ -108,17 +108,33 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
             b.prepared_prefix_sig = None;
             b.prev_unsubmitted_flush = unsubmitted_flush;
         }
+        let mut surface_positions = self
+            .backdrop_blur
+            .blur_mut()
+            .map_or_else(Vec::new, |b| std::mem::take(&mut b.surface_positions));
+        surface_positions.clear();
+        #[cfg(feature = "media")]
+        if let Some(s) = &self.surfaces {
+            surface_positions.extend((0..s.len()).map(|i| s.before_instance(i)));
+        }
+        let mut throughs = self
+            .backdrop_blur
+            .blur_mut()
+            .map_or_else(Vec::new, |b| std::mem::take(&mut b.throughs));
+        through::find(self, (vw, vh), instances, &surface_positions, &mut throughs);
         let any = vw > 0
             && vh > 0
-            && self.effects.iter().any(|(at, i)| {
+            && (!throughs.is_empty() || self.effects.iter().any(|(at, i)| {
                 i.kind() == Some(Kind::BackdropBlur)
                     && self.effect_target(*at).is_some_and(|(target, _)| {
                         !(target.is_none() && self.root_blur_occluded(*at, cull_root_blurs))
                     })
                     && plan_region(i, (vw, vh)).is_some()
-            });
+            }));
         if !any {
             if let Some(blur) = self.backdrop_blur.blur_mut() {
+                blur.surface_positions = surface_positions;
+                blur.throughs = throughs;
                 if unsubmitted_flush || blur_pyramid_in_flight(blur) {
                     blur.white_uploaded = false;
                 }
@@ -142,6 +158,13 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
             if i.kind() != Some(Kind::BackdropBlur) { continue; }
             let Some((target, _)) = self.effect_target(*at) else { continue };
             if target.is_none() && self.root_blur_occluded(*at, cull_root_blurs) { continue; }
+            // Nothing drawn yet in the layer it is in: what is behind that layer is all it shows.
+            if let (Some(p), Some(fx)) = (target, self.layers.fx.layers_ref())
+                && !throughs.is_empty()
+                && !through::draws_between(instances, &surface_positions, fx.plan[p].begin, *at)
+            {
+                continue;
+            }
             let Some(plan) = plan_region(i, (vw, vh)) else { continue };
             let batchable = match target {
                 None => true,
@@ -151,15 +174,6 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
                 }
             };
             inputs.push(plan::PreparedInput { at: *at, target, batchable, plan });
-        }
-        let mut surface_positions = self
-            .backdrop_blur
-            .blur_mut()
-            .map_or_else(Vec::new, |b| std::mem::take(&mut b.surface_positions));
-        surface_positions.clear();
-        #[cfg(feature = "media")]
-        if let Some(s) = &self.surfaces {
-            surface_positions.extend((0..s.len()).map(|i| s.before_instance(i)));
         }
         let staging = self.uploads.staging(device, queue);
         let layer_fmt = self.layer_format();
@@ -209,18 +223,20 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
         let any_layer_target = layers.fx.layers_ref().is_some_and(|fx| fx.targets.iter().any(Option::is_some));
         if any_layer_target { blur.ensure_composite(device, layer_fmt); }
         let slots = if rotate_in_flight {
-            recreate_uniforms_cold(blur, device, inputs.len(), &self.backdrops)
+            recreate_uniforms_cold(blur, device, inputs.len() + throughs.len(), &self.backdrops)
         } else {
-            blur.ensure_capacity(device, inputs.len(), &self.backdrops)
+            blur.ensure_capacity(device, inputs.len() + throughs.len(), &self.backdrops)
         };
         inputs.truncate(slots);
-        if inputs.is_empty() {
+        throughs.truncate(slots - inputs.len());
+        if inputs.is_empty() && throughs.is_empty() {
             blur.inputs = inputs;
+            blur.throughs = throughs;
             blur.surface_positions = surface_positions;
             blur.sync_cpu_gauge();
             return;
         }
-        let groups = plan::plan_batches(
+        let mut groups = plan::plan_batches(
             &inputs,
             instances,
             &surface_positions,
@@ -234,6 +250,17 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
             need[0] = need[0].max(g.total_size[0]);
             need[1] = need[1].max(g.total_size[1]);
         }
+        let own = inputs.len();
+        if !throughs.is_empty() {
+            let before = groups.len();
+            through::plan_groups(&throughs, own, need, max_dim, max_area, &mut groups);
+            for g in &groups[before..] {
+                need = [need[0].max(g.total_size[0]), need[1].max(g.total_size[1])];
+            }
+            inputs.extend(throughs.iter().map(|t| plan::PreparedInput {
+                at: through::THROUGH_AT, target: t.target, batchable: true, plan: t.plan,
+            }));
+        }
         let cap = plan::pyramid_cap(need, max_dim);
         let _retention = blur.pyramid_retention.step(pass::BackdropRetentionEvent::Used);
         if rotate_in_flight {
@@ -244,6 +271,7 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
         }
         let Some(pyramid_size) = blur.pyramid.as_ref().map(|p| p.size) else {
             blur.inputs = inputs;
+            blur.throughs = Vec::new();
             blur.surface_positions = surface_positions;
             blur.sync_cpu_gauge();
             return;
@@ -274,6 +302,7 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
             .as_mut()
             .map_or_else(Vec::new, |f| std::mem::take(&mut f.pending_records));
         filtered.clear();
+        let mut uniforms: Vec<through::Uniform> = Vec::new();
         for (batch_idx, group) in groups.iter().enumerate() {
             let batched = group.members.len() > 1;
             for (&input_idx, &tile) in group.members.iter().zip(&group.tiles) {
@@ -298,6 +327,13 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
                 };
                 blur.records[input_idx] = rec;
                 let place = write_record_uniforms(&mut blur.levels, &rec, inp.plan.share, pyramid_size, corner, held);
+                if input_idx >= own {
+                    // In the throughs' own order, as their groups are.
+                    let t = &throughs[input_idx - own];
+                    let filter = pending_filters.binary_search_by_key(&t.at, |f| f.instance).ok().map(|k| pending_filters[k].matrix);
+                    uniforms.push(through::Uniform::new(t, place, filter.filter(|m| m.is_finite() && !m.is_identity())));
+                    continue;
+                }
                 if !pending_filters.is_empty()
                     && instances.get(inp.at as usize).is_some_and(|inst| inst.params[2] == BACKDROP_FILTER_PARAM)
                     && let Ok(fi) = pending_filters.binary_search_by_key(&inp.at, |f| f.instance)
@@ -343,6 +379,20 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
         if let Some(filter_gpu) = &mut blur.filter {
             filter_gpu.pending_records = filtered;
         }
+        if !uniforms.is_empty() {
+            let gpu = blur.through.get_or_insert_with(|| through::ThroughGpu::new(device, bind_layout, blur.warmed.uber_key));
+            if throughs.iter().any(|t| t.target.is_none()) {
+                gpu.ensure_composite(main_format);
+                for (format, _) in extra { gpu.ensure_composite(*format); }
+            }
+            if throughs.iter().any(|t| t.target.is_some()) { gpu.ensure_composite(layer_fmt); }
+            if let Some(pyramid) = &blur.pyramid {
+                gpu.prepare(device, &staging, pyramid, &blur.warmed.sampler, &uniforms, rotate_in_flight);
+            }
+        } else if rotate_in_flight && let Some(gpu) = &mut blur.through {
+            gpu.rotate_pending = true;
+        }
+        blur.throughs = throughs;
         blur.inputs = inputs;
         blur.surface_positions = surface_positions;
         staging.write_buffer(&blur.uniforms, 0, &blur.levels);

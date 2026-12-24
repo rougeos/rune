@@ -148,15 +148,23 @@ impl Renderer {
                 .layers
                 .enclosing_layer_sig_for_instance(at)
                 .ok_or("backdrop blur")?;
-            let Some(plan) = rune_paint::backdrop_math::plan_region(inst, self.layers.viewport) else {
-                continue;
-            };
             let clipped_rect = [
                 inst.rect[0].max(inst.clip[0]),
                 inst.rect[1].max(inst.clip[1]),
                 (inst.rect[0] + inst.rect[2]).min(inst.clip[2]),
                 (inst.rect[1] + inst.rect[3]).min(inst.clip[3]),
             ];
+            let Some(plan) = rune_paint::backdrop_math::plan_region(inst, self.layers.viewport) else {
+                // Outside the window as it lies, but a layer may still turn it into view, where
+                // what is behind that layer is blurred.
+                let shown = target
+                    .and_then(|k| self.layers.transform_edges_to_screen(k, clipped_rect, true))
+                    .and_then(|r| padded_edges_to_i32(r, 1.0, size));
+                if shown.is_some_and(|r| r != [0; 4]) {
+                    return Err("backdrop blur");
+                }
+                continue;
+            };
             let mut rect_bounds =
                 padded_edges_to_i32(clipped_rect, 1.0, size).ok_or("backdrop blur")?;
             let mut bounds = padded_edges_to_i32(plan.region, 1.0, size).ok_or("backdrop blur")?;
@@ -177,6 +185,13 @@ impl Renderer {
                 let screen_bounds =
                     padded_edges_to_i32(screen_edges, 1.0, size).ok_or("backdrop blur")?;
                 bounds = rect_union(bounds, screen_bounds);
+                // What is behind the layer is read as well (`backdrop_blur::through`), as far out
+                // on the screen as the blur itself reaches.
+                let reach = inst.rect[0]
+                    - rune_paint::backdrop_math::blur_source_reach(inst).ok_or("backdrop blur")?[0];
+                let [x0, y0, x1, y1] = screen_rect;
+                let behind = [x0 - reach, y0 - reach, x1 + reach, y1 + reach];
+                bounds = rect_union(bounds, padded_edges_to_i32(behind, 1.0, size).ok_or("backdrop blur")?);
             }
             let mut instance_words = [0u32; INSTANCE_WORDS];
             instance_words.copy_from_slice(bytemuck::cast_slice(std::slice::from_ref(inst)));

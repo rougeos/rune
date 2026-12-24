@@ -236,10 +236,13 @@ impl El {
     /// default enter and exit fade) fades the blur with it while still blurring what sits behind
     /// the element, and its outer shadows leave the blurred interior clear. Blurs drawn into a
     /// target that can't be copied (no `COPY_SRC`, or a caller's own `wgpu::RenderPass` via
-    /// `Renderer::draw_range`) draw only their fill. Inside an ancestor drawn as one layer (an
-    /// ancestor with opacity below 1 — including one playing a fade transition — `El::group_opacity`,
-    /// `El::blur`, `El::cache` or a rotation) the backdrop is what that layer has drawn so far,
-    /// matching CSS's Backdrop Root. While [`Cx::system_reduced_transparency`](crate::Cx::system_reduced_transparency)
+    /// `Renderer::draw_range`) draw only their fill. Inside an ancestor drawn as one layer only to
+    /// fade or move it (opacity below 1, a rotation, a 3D turn, a scale along one axis), the GPU
+    /// painter also blurs what is behind that ancestor, through its transform, so that a frosted
+    /// window keeps its blur while it opens and closes. Inside one that filters, blends, masks,
+    /// caches or isolates what it holds (`El::blur`, `El::cache`, `El::blend_mode`), and on the CPU
+    /// painter inside any layer, the backdrop is what that layer has drawn so far, matching CSS's
+    /// Backdrop Root. While [`Cx::system_reduced_transparency`](crate::Cx::system_reduced_transparency)
     /// is true, the blur is skipped and the element draws only its fill, border and children.
     /// Inspection tools read the presented sigma via
     /// [`ElementInfo::backdrop_blur`](crate::ElementInfo::backdrop_blur) (and `backdropBlur` in
