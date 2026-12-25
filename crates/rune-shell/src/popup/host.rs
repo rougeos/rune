@@ -163,6 +163,7 @@ fn is_notification_evictable_first(n: &PopupNotification) -> bool {
 /// escape `PopupHost`.
 pub struct PopupHost {
     parent: Option<WindowHandle>,
+    settings: PopupSettings,
     /// The scale of the overlay the host is bound to, as it is now (`None` with a window).
     overlay_scale: Option<Box<dyn Fn() -> Option<f32>>>,
     scale_factor: f32,
@@ -188,6 +189,20 @@ pub struct PopupHost {
     shared: Option<Box<shared::SharedHostState>>,
     backend: HostBackend,
     _not_send_sync: PhantomData<*const ()>,
+}
+
+/// What each popup's runtime is given beyond the renderer's defaults. An app sets these on its
+/// windows' runtimes with [`App`](crate::App)'s options of the same names; a popup's runtime is its
+/// own, so the host's owner gives them here ([`PopupHost::set_settings`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PopupSettings {
+    /// As `App::presence_opt_in`: an element with no transition of its own appears and leaves at
+    /// once, where by default it fades.
+    pub presence_opt_in: bool,
+    /// As `App::trackpad_momentum`; `None` keeps the runtime's default.
+    pub trackpad_momentum: Option<bool>,
+    /// As `App::font_smoothing`; `None` keeps the runtime's default.
+    pub font_smoothing: Option<crate::text::FontSmoothing>,
 }
 
 impl fmt::Debug for PopupHost {
@@ -221,6 +236,11 @@ impl PopupHost {
         Self::from_backend(HostBackend::native(host_id))
     }
 
+    /// The settings of every popup runtime made from now on.
+    pub fn set_settings(&mut self, settings: PopupSettings) {
+        self.settings = settings;
+    }
+
     /// Creates a [`PopupHost`] bound to `parent`. Serial capture stays lazy until a grabbing popup
     /// queries a serial, so binding never performs a blocking compositor roundtrip.
     pub fn for_window(parent: WindowHandle) -> Self {
@@ -247,6 +267,7 @@ impl PopupHost {
     fn from_backend(backend: HostBackend) -> Self {
         Self {
             parent: None,
+            settings: PopupSettings::default(),
             overlay_scale: None,
             scale_factor: 1.0,
             system_dark: true,

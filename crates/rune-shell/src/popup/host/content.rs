@@ -19,7 +19,7 @@ use super::runtime::{
     PopupKeyDispatch, PopupRuntimeOps, TypedPopupRuntime, configure_child_runtime,
     render_popup_view,
 };
-use super::{PendingFrameWait, PopupHost, PresentOutcome};
+use super::{PendingFrameWait, PopupHost, PopupSettings, PresentOutcome};
 
 /// Explicit dirty phase for a popup's retained `El` subtree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +111,18 @@ impl PopupContent {
             clipboard: crate::clipboard::Client::default(),
             a11y: super::a11y::PopupA11y::default(),
             drop_target: super::drop_target::PopupDropState::default(),
+        }
+    }
+
+    /// Before the first content: what the host's owner gives its popups' runtimes.
+    #[doc(hidden)] pub fn apply_settings(&mut self, settings: PopupSettings) {
+        let core = self.inner.core_mut();
+        core.motion.set_presence_opt_in(settings.presence_opt_in);
+        if let Some(on) = settings.trackpad_momentum {
+            core.set_trackpad_momentum(on);
+        }
+        if let Some(mode) = settings.font_smoothing {
+            core.set_font_smoothing(mode);
         }
     }
 
@@ -503,6 +515,7 @@ impl PopupHost {
         self.ensure_context_runtime(id);
         let sender = self.ensure_action_queue().sender(id);
         let (dark, srgb, mult) = (self.system_dark, self.srgb_blend, self.trackpad_scroll_multiplier);
+        let settings = self.settings;
         let default_scale = self.scale_factor;
         let bleed = self.effective_shadow_insets(id);
         let clipboard = &self.clipboard;
@@ -513,6 +526,7 @@ impl PopupHost {
         let size = entry.surface_size(bleed);
         let slot = entry.content.get_or_insert_with(|| {
             let mut content = PopupContent::new_context(sender, size, scale, dark, srgb);
+            content.apply_settings(settings);
             content.core_mut().set_trackpad_scroll_multiplier(mult);
             clipboard.configure(&mut content);
             Box::new(content)
@@ -547,6 +561,7 @@ impl PopupHost {
             let scale = entry.effective_scale(default_scale);
             let size = entry.surface_size(bleed);
             let mut content = PopupContent::new_context(sender, size, scale, dark, srgb);
+            content.apply_settings(self.settings);
             content.core_mut().set_trackpad_scroll_multiplier(mult);
             clipboard.configure(&mut content);
             entry.content = Some(Box::new(content));
@@ -644,6 +659,7 @@ impl PopupHost {
                 let size = entry.surface_size(bleed);
                 let mut content =
                     PopupContent::new_stateful(state, view, size, scale, dark, srgb);
+                content.apply_settings(self.settings);
                 content.core_mut().set_trackpad_scroll_multiplier(mult);
                 clipboard.configure(&mut content);
                 entry.content = Some(Box::new(content));

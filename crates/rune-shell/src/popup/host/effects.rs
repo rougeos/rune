@@ -212,6 +212,7 @@ impl PopupHost {
                 dark,
                 srgb,
             );
+            content.apply_settings(self.settings);
             content.core_mut().set_trackpad_scroll_multiplier(mult);
             clipboard.configure(&mut content);
             entry.content = Some(Box::new(content));
