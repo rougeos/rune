@@ -7,7 +7,7 @@ use crate::el::Shell;
 use crate::input::host_events::WheelInput;
 use crate::runtime::RuntimeCore;
 use crate::time::Instant;
-use crate::{Cx, El, KeyModifierState, Mods, PointerButton, Runtime};
+use crate::{Cx, El, KeyModifierState, Mods, PointerButton, Runtime, Tx};
 
 use super::super::actions::{
     ContentSource, InteractivePopupBuilder, PopupActionSender, PopupBuilder, PopupContext,
@@ -167,6 +167,11 @@ impl PopupContent {
         self.inner.invalidate();
         let _ = self.inner.frame_after_gap(0.0);
         self.inner.core_mut().presented(key).map(|(rect, _)| rect)
+    }
+
+    #[doc(hidden)] pub fn with_tx(&mut self, f: &mut dyn FnMut(&mut Tx)) {
+        self.inner.with_tx(f);
+        self.dirty = ContentDirty::NeedsRebuild;
     }
 
     #[doc(hidden)] pub fn mark_dirty(&mut self) {
@@ -567,6 +572,27 @@ impl PopupHost {
         if !content.update_state(f) {
             return false;
         }
+        entry.frame_wait.on_new_work();
+        self.reset_frame_retry();
+        true
+    }
+
+    /// Runs `f` with a [`Tx`] of `id`'s own runtime, for what is asked from outside its handlers
+    /// (a scroll, say). The next commit applies it, with any content set just before. Returns
+    /// `false` if `id` is not open or has no content yet.
+    pub fn update_popup_tx(&mut self, id: PopupId, f: impl FnOnce(&mut Tx)) -> bool {
+        let Some(entry) = self.entries.get_mut(&id).filter(|e| e.state.is_open()) else {
+            return false;
+        };
+        let Some(content) = entry.content.as_deref_mut() else {
+            return false;
+        };
+        let mut f = Some(f);
+        content.with_tx(&mut |tx| {
+            if let Some(f) = f.take() {
+                f(tx)
+            }
+        });
         entry.frame_wait.on_new_work();
         self.reset_frame_retry();
         true
