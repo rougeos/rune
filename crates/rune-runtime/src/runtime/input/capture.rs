@@ -129,6 +129,8 @@ impl GestureOwners {
     /// move since. Hover stays off there until the window is focused again or the pointer
     /// moves, but a wheel or a trackpad gesture lands there, as over an inactive macOS window.
     #[doc(hidden)] pub blurred_at: Option<(f32, f32)>,
+    /// The held press stays through the next blur (`Tx::keep_press_through_blur`).
+    #[doc(hidden)] pub keeps_press: bool,
     /// The host starts OS drags, so `drag_out` elements start one (headless tools act as one).
     #[doc(hidden)] pub os_drag: bool,
     /// Whether built-in text drag-and-drop for `text_input` fields is enabled (default `true`).
@@ -241,6 +243,7 @@ impl PointerState {
         Self {
             pos: None,
             blurred_at: None,
+            keeps_press: false,
             press: Default::default(),
             secondary: Default::default(),
             tint: Default::default(),
@@ -433,6 +436,7 @@ impl PointerState {
     #[inline]
     #[doc(hidden)] pub fn hold_press(&mut self, held: Held) {
         self.press.hold(held);
+        self.keeps_press = false;
         self.hover_dirty = true;
     }
     #[cfg_attr(not(any(feature = "text-selection", any(test, feature = "test-helpers"))), allow(dead_code))]

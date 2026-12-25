@@ -283,6 +283,8 @@ tx_cold_fields! {
             fonts_added: bool,
             /// `Tx::cancel_pointer`.
             cancel_pointer: bool,
+            /// `Tx::keep_press_through_blur`.
+            keep_press: bool,
             /// `Tx::cancel_pending_key_sequence`.
             cancel_pending_key_sequence: bool,
             /// `Tx::recover_panic`: clears this window's panic-recovery fallback state.

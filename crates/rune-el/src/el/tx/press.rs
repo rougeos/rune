@@ -333,6 +333,11 @@ impl Tx {
     /// ```
     pub fn cancel_pointer(&mut self) { self.cold_mut().cancel_pointer = true; }
 
+    /// Keeps the press held now through the window's next loss of focus, for a press whose popup
+    /// takes the keyboard with a grab while the button is down. Any other loss cancels it as
+    /// before, and the next press starts without this.
+    pub fn keep_press_through_blur(&mut self) { self.cold_mut().keep_press = true; }
+
     /// Explicitly hand off the active in-app payload drag owned by this window to an OS
     /// [`El::drag_out`](crate::El::drag_out) session carrying `item`, once this handler finishes.
     ///

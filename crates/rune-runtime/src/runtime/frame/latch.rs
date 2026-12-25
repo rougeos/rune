@@ -105,6 +105,7 @@ impl RuntimeCore {
                 || (cold.trackpad_momentum == Some(false) && self.scroll.trackpad_momentum() && self.has_active_trackpad_scroll())
                 || self.changes_families(&one)
                 || (cold.cancel_pointer && self.has_pointer_activity())
+                || cold.keep_press
                 || (cold.handoff_drag_out.is_some() && self.owns_active_app_drag())
                 || cold.drag_window
                 || cold.cursor_override.is_some_and(|c| c != self.pointer.cursor_override)
@@ -522,6 +523,7 @@ impl RuntimeCore {
         #[cfg(any(feature = "devtools", all(debug_assertions, feature = "json"), any(test, feature = "test-helpers")))]
         if let Some(rewind) = tx.take_cold(|cold| &mut cold.rewind) { self.motion.set_rewind(rewind); }
         self.latch_focus(tx);
+        if tx.take_cold(|cold| &mut cold.keep_press) { self.pointer.keeps_press = true; }
         if tx.take_cold(|cold| &mut cold.cancel_pointer) {
             drop(tx.take_cold(|cold| &mut cold.handoff_drag_out));
             self.cancel_pointer();

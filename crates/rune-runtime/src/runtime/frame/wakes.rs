@@ -217,7 +217,9 @@ impl RuntimeCore {
             // grip (or the focus callback clears the app's drag state).
             if !focused {
                 self.dismiss_popup_menu_fallback(app);
-                if keep_hover {
+                if std::mem::take(&mut self.pointer.keeps_press) && self.pointer.press_held().is_some() {
+                    // The app's popup has the keyboard: the press goes on.
+                } else if keep_hover {
                     self.cancel_pointer_keep_hover();
                 } else {
                     // The pointer has not left: a scroll over the inactive window still lands
