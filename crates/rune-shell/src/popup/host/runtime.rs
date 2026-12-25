@@ -7,7 +7,7 @@ use crate::input::host_events::{WheelInput, WheelOutcome, wheel_core};
 use crate::runtime::{RuntimeCore, Unhandled};
 use crate::{
     Cx, El, Env, Key, KeyEvent, KeyModifierState, Modifier, Mods, PhysicalInput, PhysicalKeyCode,
-    PointerButton, Runtime, TouchPhase, el,
+    PointerButton, Runtime, TouchPhase, Tx, el,
 };
 
 use super::super::actions::{ContentSource, PopupContext};
@@ -133,6 +133,8 @@ pub(super) fn configure_child_core(
     fn set_system_dark(&mut self, dark: bool);
     fn set_srgb_blend(&mut self, enabled: bool);
     fn invalidate(&mut self);
+    /// A popup on its parent's state (`shared`) has no Tx of its own: nothing runs there.
+    fn with_tx(&mut self, _f: &mut dyn FnMut(&mut Tx)) {}
     fn sync_context_rect_scale(&mut self, rect: PopupAnchorRect, scale: f32);
     fn should_invalidate_on_redraw(&self) -> bool;
     fn set_context_source(&mut self, source: ContentSource) -> bool;
@@ -193,6 +195,10 @@ impl<S: 'static> PopupRuntimeOps for TypedPopupRuntime<S> {
 
     fn invalidate(&mut self) {
         self.rt.invalidate();
+    }
+
+    fn with_tx(&mut self, f: &mut dyn FnMut(&mut Tx)) {
+        self.rt.update(|_, tx| f(tx));
     }
 
     fn sync_context_rect_scale(&mut self, rect: PopupAnchorRect, scale: f32) {
