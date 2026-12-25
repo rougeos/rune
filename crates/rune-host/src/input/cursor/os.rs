@@ -221,6 +221,8 @@ use crate::cursor::web as images;
         Cursor::Copy => CursorIcon::Copy,
         Cursor::Crosshair => CursorIcon::Crosshair,
         Cursor::Cell => CursorIcon::Cell,
+        Cursor::ContextMenu => CursorIcon::ContextMenu,
+        Cursor::VerticalText => CursorIcon::VerticalText,
         Cursor::ZoomIn => CursorIcon::ZoomIn,
         Cursor::ZoomOut => CursorIcon::ZoomOut,
         Cursor::Help => CursorIcon::Help,

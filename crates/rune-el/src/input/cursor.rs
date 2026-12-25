@@ -165,6 +165,11 @@ pub enum Cursor {
     /// A thick white plus (CSS `cell`), over a spreadsheet's cells. Windows has no such system
     /// cursor, so there it draws Chromium's.
     Cell,
+    /// The arrow with a menu beside it (CSS `context-menu`), over something that has one. Windows
+    /// has no such system cursor.
+    ContextMenu,
+    /// The I-beam on its side (CSS `vertical-text`), over text set vertically.
+    VerticalText,
     /// The system's magnifier with a plus (CSS `zoom-in`), at the size of every other system
     /// cursor: over a picture that opens larger. Windows has no such system cursor, so there it
     /// draws Chromium's.
@@ -229,6 +234,8 @@ impl Cursor {
             Cursor::Copy => "copy",
             Cursor::Crosshair => "crosshair",
             Cursor::Cell => "cell",
+            Cursor::ContextMenu => "context-menu",
+            Cursor::VerticalText => "vertical-text",
             Cursor::ZoomIn => "zoom-in",
             Cursor::ZoomOut => "zoom-out",
             Cursor::Help => "help",

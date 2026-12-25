@@ -494,6 +494,8 @@ impl Dispatch<WpViewport, ()> for State {
         Cursor::Copy => Shape::Copy,
         Cursor::Crosshair => Shape::Crosshair,
         Cursor::Cell => Shape::Cell,
+        Cursor::ContextMenu => Shape::ContextMenu,
+        Cursor::VerticalText => Shape::VerticalText,
         Cursor::ZoomIn => Shape::ZoomIn,
         Cursor::ZoomOut => Shape::ZoomOut,
         Cursor::Help => Shape::Help,
