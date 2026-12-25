@@ -106,6 +106,7 @@ impl RuntimeCore {
                 || (cold.trackpad_momentum == Some(false) && self.scroll.trackpad_momentum() && self.has_active_trackpad_scroll())
                 || self.changes_families(&one)
                 || (cold.cancel_pointer && self.has_pointer_activity())
+                || cold.keep_press
                 || (cold.handoff_drag_out.is_some() && self.owns_active_app_drag())
                 || (cold.start_drag_out.is_some() && self.has_held_primary_drag())
                 || (cold.set_drag_image.is_some() && (self.pointer.drags_open > 0 || self.pointer.active_drag_bounds.is_some()))
@@ -493,6 +494,7 @@ impl RuntimeCore {
         #[cfg(any(feature = "devtools", all(debug_assertions, feature = "json"), any(test, feature = "test-helpers")))]
         if let Some(rewind) = tx.take_cold(|cold| &mut cold.rewind) { self.motion.set_rewind(rewind); }
         self.latch_focus(tx);
+        if tx.take_cold(|cold| &mut cold.keep_press) { self.pointer.keeps_press = true; }
         if tx.take_cold(|cold| &mut cold.cancel_pointer) {
             drop(tx.take_cold(|cold| &mut cold.handoff_drag_out));
             drop(tx.take_cold(|cold| &mut cold.start_drag_out));

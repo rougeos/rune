@@ -272,16 +272,20 @@ impl RuntimeCore {
             // grip (or the focus callback clears the app's drag state).
             if !focused {
                 self.dismiss_popup_menu_fallback(app);
-                // The pointer has not left: a scroll over the inactive window still lands where it
-                // rests (`PointerState::blurred_at`), and focus brings its hover back.
-                let rest = match blur_policy {
-                    BlurPointer::Cancel | BlurPointer::KeepAppDrag => {
-                        self.pointer.pos.filter(|&(x, y)| self.in_viewport(x, y))
-                    }
-                    BlurPointer::KeepHover | BlurPointer::KeepPointer => None,
-                };
-                self.blur_pointer(blur_policy);
-                self.pointer.blurred_at = rest;
+                if std::mem::take(&mut self.pointer.keeps_press) && self.pointer.press_held().is_some() {
+                    // The app's popup has the keyboard: the press goes on.
+                } else {
+                    // The pointer has not left: a scroll over the inactive window still lands where it
+                    // rests (`PointerState::blurred_at`), and focus brings its hover back.
+                    let rest = match blur_policy {
+                        BlurPointer::Cancel | BlurPointer::KeepAppDrag => {
+                            self.pointer.pos.filter(|&(x, y)| self.in_viewport(x, y))
+                        }
+                        BlurPointer::KeepHover | BlurPointer::KeepPointer => None,
+                    };
+                    self.blur_pointer(blur_policy);
+                    self.pointer.blurred_at = rest;
+                }
                 self.kbd.held = physical_dispatch::Activation::Up;
             }
             if self.commit.commits == 0 || self.commit.dirty || self.tree.get_node(self.app_root()).is_some_and(|n| n.handlers.on_window_focus.is_some()) {
