@@ -32,6 +32,7 @@ impl PopupHost {
             self.system_dark,
             self.srgb_blend,
         );
+        runtime.apply_settings(self.settings);
         // At its own size: the column does not stretch it across, nor down.
         let fit = col().w_full().h_full().items_start().child(el().key(FIT_KEY).w_fit().child(content.clone()));
         let _ = runtime.set_context_source(ContentSource::Static(fit));

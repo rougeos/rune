@@ -19,7 +19,7 @@ use super::runtime::{
     PopupKeyDispatch, PopupRuntimeOps, TypedPopupRuntime, configure_child_runtime,
     render_popup_view,
 };
-use super::{PendingFrameWait, PopupHost, PresentOutcome};
+use super::{PendingFrameWait, PopupHost, PopupSettings, PresentOutcome};
 
 /// Explicit dirty phase for a popup's retained `El` subtree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,6 +103,18 @@ impl PopupContent {
             dirty: ContentDirty::NeedsRebuild,
             motion: PopupMotionState::Idle,
             autofocus_applied: false,
+        }
+    }
+
+    /// Before the first content: what the host's owner gives its popups' runtimes.
+    #[doc(hidden)] pub fn apply_settings(&mut self, settings: PopupSettings) {
+        let core = self.inner.core_mut();
+        core.motion.set_presence_opt_in(settings.presence_opt_in);
+        if let Some(on) = settings.trackpad_momentum {
+            core.set_trackpad_momentum(on);
+        }
+        if let Some(mode) = settings.font_smoothing {
+            core.set_font_smoothing(mode);
         }
     }
 
@@ -392,6 +404,7 @@ impl PopupHost {
         let sender = self.ensure_action_queue().sender(id);
         let dark = self.system_dark;
         let srgb = self.srgb_blend;
+        let settings = self.settings;
         let default_scale = self.scale_factor;
         let bleed = self.effective_shadow_insets(id);
         let Some(entry) = self.entries.get_mut(&id) else {
@@ -400,7 +413,9 @@ impl PopupHost {
         let scale = entry.effective_scale(default_scale);
         let size = entry.surface_size(bleed);
         let slot = entry.content.get_or_insert_with(|| {
-            Box::new(PopupContent::new_context(sender, size, scale, dark, srgb))
+            let mut content = PopupContent::new_context(sender, size, scale, dark, srgb);
+            content.apply_settings(settings);
+            Box::new(content)
         });
         let _ = slot.set_context_source(source);
         entry.frame_wait.on_new_work();
@@ -431,9 +446,11 @@ impl PopupHost {
         if let Some(entry) = self.entries.get_mut(&id) {
             let scale = entry.effective_scale(default_scale);
             let size = entry.surface_size(bleed);
-            entry.content = Some(Box::new(PopupContent::new_context(
+            let mut content = PopupContent::new_context(
                 sender, size, scale, dark, srgb,
-            )));
+            );
+            content.apply_settings(self.settings);
+            entry.content = Some(Box::new(content));
         }
     }
 
@@ -526,9 +543,11 @@ impl PopupHost {
             if let Some(entry) = self.entries.get_mut(&id) {
                 let scale = entry.effective_scale(default_scale);
                 let size = entry.surface_size(bleed);
-                entry.content = Some(Box::new(PopupContent::new_stateful(
+                let mut content = PopupContent::new_stateful(
                     state, view, size, scale, dark, srgb,
-                )));
+                );
+                content.apply_settings(self.settings);
+                entry.content = Some(Box::new(content));
                 entry.frame_wait.on_new_work();
             }
             self.reset_frame_retry();

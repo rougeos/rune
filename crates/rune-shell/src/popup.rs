@@ -84,7 +84,7 @@
 #[doc(hidden)] pub mod x11;
 
 pub use actions::{MAX_ACTIONS_PER_HOST, PopupAction, PopupActionSender, PopupContext};
-pub use host::PopupHost;
+pub use host::{PopupHost, PopupSettings};
 /// Lends the parent window's state to its popups while `f` steps them (`PopupHost::poll_events`,
 /// `render_popup`): elements built for the window's state then run in a popup's runtime, their
 /// handlers finding that state as a second slot after the popup's own.

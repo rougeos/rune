@@ -198,13 +198,15 @@ impl PopupHost {
         if entry.content.is_none()
             && let Some(sender) = sender
         {
-            entry.content = Some(Box::new(PopupContent::new_context(
+            let mut content = PopupContent::new_context(
                 sender,
                 (surface_rect.width(), surface_rect.height()),
                 scale_factor,
                 dark,
                 srgb,
-            )));
+            );
+            content.apply_settings(self.settings);
+            entry.content = Some(Box::new(content));
         }
         if let Some(content) = entry.content.as_deref_mut() {
             content.prepare(surface_rect, scale_factor, dark, srgb, now);
