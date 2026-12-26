@@ -16,6 +16,26 @@ impl TextEdit {
         (first, last.max(first))
     }
 
+    /// The first line is the title of the document: drawn as a [`Block::Heading`] of level 1,
+    /// and never a list item, a quote or code. The model has it as a paragraph, so Return in it
+    /// starts a paragraph and nothing about it is an undo step. For a multi-line field.
+    pub fn set_title_line(&mut self, on: bool) {
+        self.title_line = on;
+        self.sync_invariants();
+    }
+
+    /// Whether the first line is the document's title ([`Self::set_title_line`]).
+    pub fn has_title_line(&self) -> bool {
+        self.title_line
+    }
+
+    /// The selected lines that a block can be set on: all but a title.
+    fn selected_block_range(&self) -> Option<(usize, usize)> {
+        let (first, last) = self.selected_line_range();
+        let first = first.max(usize::from(self.title_line));
+        (first <= last).then_some((first, last))
+    }
+
     /// The [`Block`] attribute of the paragraph at the caret or selection.
     pub fn active_block(&self) -> Block {
         if self.blocks.is_empty() {
@@ -68,7 +88,7 @@ impl TextEdit {
         }
         let block = block.normalize();
         self.sync_invariants();
-        let (first, last) = self.selected_line_range();
+        let Some((first, last)) = self.selected_block_range() else { return };
         if block == Block::Rule {
             if first == last && self.line_range(first).is_empty() {
                 self.break_history_group();
@@ -97,7 +117,7 @@ impl TextEdit {
         }
         let block = block.normalize();
         self.sync_invariants();
-        let (first, last) = self.selected_line_range();
+        let Some((first, last)) = self.selected_block_range() else { return };
         if (first..=last).all(|i| self.blocks.get(i).same_kind(block)) {
             self.set_block(Block::Paragraph);
         } else if block == Block::Rule {

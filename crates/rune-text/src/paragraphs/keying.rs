@@ -21,6 +21,26 @@ pub(super) use code_runs::CodeRunCursor;
 pub(super) use hints::*;
 use settled::settled_paragraph_bounds;
 
+/// The text size of an empty heading, from the empty span at `a..b` that its field gives for it.
+pub(super) fn blank_heading_size(spans: &[Span], block: Block, a: usize, b: usize) -> Option<f32> {
+    if a != b || block.heading_level().is_none() {
+        return None;
+    }
+    spans.iter().find(|s| s.start == s.end && s.start as usize == a)?.size.filter(|size| *size > 0.0)
+}
+
+/// Mixes the sizes of the empty headings into a text's key: an empty span is in no other key.
+pub(super) fn mix_blank_headings(key: u64, spans: &[Span], blocks: &[Block]) -> u64 {
+    if !blocks.iter().any(|b| b.heading_level().is_some()) {
+        return key;
+    }
+    spans.iter().filter(|s| s.start == s.end).filter_map(|s| s.size).fold(key, |key, size| {
+        let mut h = hash::KeyHasher::default();
+        (key, size.to_bits()).hash(&mut h);
+        h.finish()
+    })
+}
+
 #[cfg(test)]
 thread_local! {
     static GROUP_FIRST_HITS: Cell<usize> = const { Cell::new(0) };
@@ -361,6 +381,9 @@ pub(super) fn key_paragraphs_with_bounded(spec: &TextInput<'_>, layout_spans: &[
         if blk == Block::Code && !spec.code_block.is_default() {
             let digits = if spec.code_block.line_numbers { code_runs.digits_at(k) } else { 0 };
             (spec.code_block.pad_x_bits(), spec.code_block.line_numbers, digits).hash(&mut h);
+        }
+        if let Some(size) = blank_heading_size(spec.spans, blk, a, b) {
+            size.to_bits().hash(&mut h);
         }
         hash_layout_spans(layout_spans, a, b, &isolates, disjoint_spans, &mut h);
         for p in pills_in(spec.pills, a, b, &isolates) {

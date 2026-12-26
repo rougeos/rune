@@ -129,7 +129,7 @@ impl TextEdit {
         if self.secure {
             return (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         }
-        let has_blocks = !self.blocks.is_empty();
+        let has_blocks = !self.blocks.is_empty() || self.title_line;
         let has_marks = !self.marks.is_empty();
         let preedit = self.preedit();
         if !has_blocks && !dense_blocks && !has_marks && preedit.is_none() {
@@ -167,14 +167,19 @@ impl TextEdit {
             };
         let map = (has_marks || (has_blocks && has_transforms)).then(|| self.display_map_cow());
         let display_blocks = if has_blocks {
-            let blocks = self.display_blocks(disp_text, preedit_range, map.as_deref());
-            let bold_weight = (base_style.weight + 250.0).clamp(600.0, 900.0);
+            let mut blocks = self.display_blocks(disp_text, preedit_range, map.as_deref());
+            if self.title_line && let Some(first) = blocks.first_mut() {
+                *first = Block::Heading(1);
+            }
+            let heading_weight = style.heading_weight.unwrap_or((base_style.weight + 250.0).clamp(600.0, 900.0));
             let push_block_span =
                 |line_idx: usize, start: usize, end: usize, spans: &mut Vec<Span>| {
-                    if start >= end {
+                    let block = blocks.get(line_idx).copied().unwrap_or(Block::Paragraph);
+                    // An empty heading keeps its span, which holds the height of its line.
+                    if start >= end && block.heading_level().is_none() {
                         return;
                     }
-                    match blocks.get(line_idx).copied().unwrap_or(Block::Paragraph) {
+                    match block {
                         Block::Code => spans.push(Span {
                             start: start as u32,
                             end: end as u32,
@@ -185,8 +190,8 @@ impl TextEdit {
                         blk @ Block::Heading(_) => spans.push(Span {
                             start: start as u32,
                             end: end as u32,
-                            weight: Some(bold_weight),
-                            size: blk.heading_size(base_style.size),
+                            weight: Some(heading_weight),
+                            size: blk.heading_size(base_style.size, &style.heading_sizes),
                             ..Span::default()
                         }),
                         _ => {}

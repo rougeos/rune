@@ -5,7 +5,7 @@ use std::ops::Range;
 use rune_core::color::{Color, oklch, oklcha};
 use rune_core::keys::KeySide;
 use rune_core::Affinity;
-use rune_text_types::Block;
+use rune_text_types::{Block, HEADING_SIZES, MAX_HEADING_LEVEL};
 
 pub const IMAGE_FALLBACK_LABEL: &str = "\u{fffc}";
 #[doc(hidden)]
@@ -397,6 +397,8 @@ pub struct RichStyle {
     pub link: Color,
     pub quote_bar: Color,
     pub marker: Option<Color>,
+    pub heading_sizes: [f32; MAX_HEADING_LEVEL as usize],
+    pub heading_weight: Option<f32>,
 }
 
 impl Default for RichStyle {
@@ -408,6 +410,8 @@ impl Default for RichStyle {
             link: oklch(0.68, 0.16, 250.0),
             quote_bar: oklcha(0.6, 0.04, 255.0, 0.45),
             marker: None,
+            heading_sizes: HEADING_SIZES,
+            heading_weight: None,
         }
     }
 }

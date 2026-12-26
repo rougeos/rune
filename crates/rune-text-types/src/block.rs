@@ -6,6 +6,9 @@ pub const MAX_LIST_LEVEL: u8 = 3;
 /// Maximum heading level (`1..=MAX_HEADING_LEVEL`) for [`Block::Heading`].
 pub const MAX_HEADING_LEVEL: u8 = 6;
 
+/// The size of each heading level, as a multiple of the text's (`RichStyle::heading_sizes`).
+pub const HEADING_SIZES: [f32; MAX_HEADING_LEVEL as usize] = [1.5, 1.3, 1.15, 1.05, 1.0, 0.92];
+
 /// Paragraph-level block attribute for a `\n`-delimited line.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Block {
@@ -103,18 +106,12 @@ impl Block {
         }
     }
 
-    /// Default heading font size in points derived from a field's body `base_size`.
+    /// Heading font size in points over a field's body `base_size`, from a table of the levels'
+    /// (the default is [`HEADING_SIZES`]).
     #[doc(hidden)]
-    pub fn heading_size(self, base_size: f32) -> Option<f32> {
-        let scale = match self.heading_level()? {
-            1 => 1.5,
-            2 => 1.3,
-            3 => 1.15,
-            4 => 1.05,
-            5 => 1.0,
-            _ => 0.92,
-        };
-        Some((base_size * scale).round().max(1.0))
+    pub fn heading_size(self, base_size: f32, sizes: &[f32; MAX_HEADING_LEVEL as usize]) -> Option<f32> {
+        let level = self.heading_level()?.clamp(1, MAX_HEADING_LEVEL);
+        Some((base_size * sizes[level as usize - 1]).round().max(1.0))
     }
 
     /// Left indentation in points (before scale) for this block type.

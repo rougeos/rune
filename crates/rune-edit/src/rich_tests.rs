@@ -940,6 +940,8 @@ fn code_block_style_builders_and_rich_style_literal_compat() {
         link: rune_core::color::Color::WHITE,
         quote_bar: rune_core::color::Color::WHITE,
         marker: None,
+        heading_sizes: [1.0; crate::MAX_HEADING_LEVEL as usize],
+        heading_weight: None,
     };
 
     let def = crate::CodeBlockStyle::default();

@@ -521,6 +521,10 @@ impl El {
             Some(Span { start: p.start, end: p.end, color: Some(p.fg.or(pill_fg)?), ..Span::default() })
         }));
         let mut flat = crate::text::flatten_spans(&base_spans);
+        // An empty heading's span says how tall its line is; flattening leaves out empty ones.
+        for blank in base_spans.iter().filter(|s| s.start == s.end && s.size.is_some()) {
+            flat.insert(flat.partition_point(|s| s.start < blank.start), blank.clone());
+        }
         for s in &mut flat {
             if s.underline == Some(Color::TRANSPARENT) {
                 s.underline = Some(s.color.unwrap_or(t.color));

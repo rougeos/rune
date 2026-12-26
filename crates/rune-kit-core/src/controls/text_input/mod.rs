@@ -13,6 +13,7 @@ pub(crate) fn kit_rich_style(k: &Kit) -> RichStyle {
         code_block_bg: k.c.layer_02,
         quote_bar: k.c.border_strong,
         marker: Some(k.c.text_muted),
+        ..RichStyle::default()
     }
 }
 
