@@ -1,0 +1,1 @@
+- **A task in a text field is a checkbox for assistive clients.** Each `Block::Task` is a node with its text as its name and its state, and its press reaches `on_input_press` as a press on the box does.

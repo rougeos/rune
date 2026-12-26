@@ -349,7 +349,7 @@ impl<'t> Tree<'t> {
             if !errs.is_empty() {
                 entries.push(("spellingErrors".into(), Value::from(errs.as_slice())));
             }
-            if n.role() == Role::Heading {
+            if matches!(n.role(), Role::Heading | Role::CheckBox) {
                 heading_errors.insert(id.0, errs);
             }
         }
@@ -378,7 +378,7 @@ impl<'t> Tree<'t> {
                 if c.is_spelling_error() && let Some(v) = c.value() {
                     out.push(v);
                 }
-            } else if c.role() == Role::Heading {
+            } else if matches!(c.role(), Role::Heading | Role::CheckBox) {
                 if let Some(prev) = cached.get(&cid) {
                     out.extend_from_slice(prev);
                 } else if visited.insert(cid) {
