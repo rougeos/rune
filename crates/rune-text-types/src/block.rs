@@ -1,6 +1,7 @@
 //! Paragraph-level block attributes for `\n`-delimited lines.
 
-/// Maximum nesting level (`0..=MAX_LIST_LEVEL`) for [`Block::Bullet`] and [`Block::Numbered`].
+/// Maximum nesting level (`0..=MAX_LIST_LEVEL`) for [`Block::Bullet`], [`Block::Numbered`] and
+/// [`Block::Task`].
 pub const MAX_LIST_LEVEL: u8 = 3;
 
 /// Maximum heading level (`1..=MAX_HEADING_LEVEL`) for [`Block::Heading`].
@@ -18,6 +19,8 @@ pub enum Block {
     Bullet(u8),
     /// Numbered list item (`1.`, `2.`, …) at nesting level `0..=MAX_LIST_LEVEL`.
     Numbered(u8),
+    /// Task list item (a box, checked when `done`) at nesting level `0..=MAX_LIST_LEVEL`.
+    Task { level: u8, done: bool },
     /// Indented quote paragraph with a vertical left bar.
     Quote,
     /// Monospace code block line with a background fill; inline marks do not apply.
@@ -30,12 +33,12 @@ pub enum Block {
 
 impl Block {
     pub fn is_list(self) -> bool {
-        matches!(self, Block::Bullet(_) | Block::Numbered(_))
+        matches!(self, Block::Bullet(_) | Block::Numbered(_) | Block::Task { .. })
     }
 
     pub fn list_level(self) -> Option<u8> {
         match self {
-            Block::Bullet(l) | Block::Numbered(l) => Some(l),
+            Block::Bullet(l) | Block::Numbered(l) | Block::Task { level: l, .. } => Some(l),
             _ => None,
         }
     }
@@ -61,6 +64,7 @@ impl Block {
         match self {
             Block::Bullet(_) => Block::Bullet(l),
             Block::Numbered(_) => Block::Numbered(l),
+            Block::Task { done, .. } => Block::Task { level: l, done },
             other => other,
         }
     }
@@ -70,18 +74,20 @@ impl Block {
         match self {
             Block::Bullet(l) => Block::Bullet(l.min(MAX_LIST_LEVEL)),
             Block::Numbered(l) => Block::Numbered(l.min(MAX_LIST_LEVEL)),
+            Block::Task { level, done } => Block::Task { level: level.min(MAX_LIST_LEVEL), done },
             Block::Heading(l) => Block::Heading(l.clamp(1, MAX_HEADING_LEVEL)),
             other => other,
         }
     }
 
-    /// Whether `self` and `other` share the same block kind (ignoring list nesting level, while
-    /// distinct heading levels differ so toggling H2 on an H1 switches levels instead of clearing).
+    /// Whether `self` and `other` share the same block kind (ignoring list nesting level and
+    /// whether a task is done, while distinct heading levels differ so toggling H2 on an H1 switches levels instead of clearing).
     pub fn same_kind(self, other: Block) -> bool {
         match (self, other) {
             (Block::Paragraph, Block::Paragraph)
             | (Block::Bullet(_), Block::Bullet(_))
             | (Block::Numbered(_), Block::Numbered(_))
+            | (Block::Task { .. }, Block::Task { .. })
             | (Block::Quote, Block::Quote)
             | (Block::Code, Block::Code)
             | (Block::Rule, Block::Rule) => true,
@@ -103,6 +109,7 @@ impl Block {
             Block::Code => 4,
             Block::Heading(l) => 5 + (l.clamp(1, MAX_HEADING_LEVEL) - 1),
             Block::Rule => 11,
+            Block::Task { .. } => 12,
         }
     }
 
@@ -114,13 +121,22 @@ impl Block {
         Some((base_size * sizes[level as usize - 1]).round().max(1.0))
     }
 
+    /// The box of a [`Block::Task`] whose text starts at `x` with this `baseline`: its left, top
+    /// and side, in device px. As tall as the text of `font_size` points (`k` px each), its middle
+    /// at the capitals', and at the outermost level its left where a paragraph's text starts.
+    #[doc(hidden)]
+    pub fn task_box(x: f32, baseline: f32, font_size: f32, k: f32) -> [f32; 3] {
+        let side = font_size * k;
+        [x - side * 1.43, baseline - side * 0.86, side]
+    }
+
     /// Left indentation in points (before scale) for this block type.
     #[doc(hidden)]
     pub fn indent_pt(self, font_size: f32) -> f32 {
         let unit = (font_size * 1.45).round().max(18.0);
         match self {
             Block::Paragraph | Block::Heading(_) | Block::Rule => 0.0,
-            Block::Bullet(l) | Block::Numbered(l) => unit * (l.min(MAX_LIST_LEVEL) as f32 + 1.0),
+            Block::Bullet(l) | Block::Numbered(l) | Block::Task { level: l, .. } => unit * (l.min(MAX_LIST_LEVEL) as f32 + 1.0),
             Block::Quote => (font_size * 1.1).round().max(14.0),
             Block::Code => (font_size * 0.75).round().max(10.0),
         }

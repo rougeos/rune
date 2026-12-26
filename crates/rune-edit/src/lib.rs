@@ -69,7 +69,7 @@ pub use keys::{Key, KeyEvent, KeyModifierState, KeyPlatform, KeySide, MediaKey, 
 pub use keys::{ALT, CTRL, HYPER, PRIMARY, SHIFT, SUPER, fold, held};
 pub use model::{
     Block, CodeBlockStyle, MAX_HEADING_LEVEL, MAX_LIST_LEVEL, Mark, MarkRange, ParagraphInfo,
-    RichStyle,
+    RichStyle, TaskStyle,
 };
 pub use multi_caret::{Caret, SavedCaret};
 #[doc(hidden)]
