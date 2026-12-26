@@ -195,7 +195,7 @@ pub use edit::{
     HtmlOptions, HtmlPill, IMAGE_FALLBACK_LABEL, Ime, InputBudget, Key, KeyEvent, KeyModifierState,
     KeySide, LengthUnit, MAX_HEADING_LEVEL, MAX_LIST_LEVEL, Mark, MarkRange, MediaKey, Modifier,
     Mods, ParagraphInfo, QuoteStyle, RichStyle, SecretInput, SecretString, SecretVisibility,
-    TextEdit, TextReplacement, TextSubstitutions,
+    TaskStyle, TextEdit, TextReplacement, TextSubstitutions,
 };
 pub use rune_core::keys::KeyPlatform;
 pub use text::{

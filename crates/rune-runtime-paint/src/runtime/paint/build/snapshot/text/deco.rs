@@ -307,7 +307,7 @@ impl PaintBuildSnapshotTextDecoCoreExt for RuntimeCore {
                     }
                     if first_line_of_para {
                         match blk {
-                            Block::Bullet(lvl) => {
+                            Block::Bullet(lvl) | Block::Task { level: lvl, .. } => {
                                 let l = (lvl.min(MAX_LIST_LEVEL)) as usize;
                                 for c in &mut list_counts[l + 1..] {
                                     *c = 0;
@@ -353,7 +353,7 @@ impl PaintBuildSnapshotTextDecoCoreExt for RuntimeCore {
                             code_run = Some((top, bot, 1, nums));
                         }
                         Block::Quote => quote_run = Some((top, bot)),
-                        Block::Bullet(_) => {
+                        Block::Bullet(_) | Block::Task { .. } => {
                             let indent = (blk.indent_pt(spec_style.size) * s).round();
                             markers.push((indent, baseline, 0, blk, 0));
                         }
@@ -475,6 +475,19 @@ impl PaintBuildSnapshotTextDecoCoreExt for RuntimeCore {
                                     |bw| origin[0] + (indent_px - (7.0 * s).round() - bw) * tk,
                                     baseline_y,
                                 );
+                            }
+                            Block::Task { done, .. } => {
+                                let style = rich_style.task;
+                                let [x, y, side] = helpers::decorations::task_box(origin[0] + indent_px * tk, baseline_y, spec_style.size, s, tk);
+                                rec.push(PaintCommand::fill(rune_runtime::runtime::paint::build::snapshot::types::PaintFillFields {
+                                    element_index: Some(i),
+                                    key: key.clone(),
+                                    role: "task_box",
+                                    shape: rounded_box_pt([x + glide[0], y + glide[1], side, side], [side * helpers::decorations::TASK_RADIUS; 4], inv_s),
+                                    color: scale_color_alpha(if done { style.done } else { style.edge }, o),
+                                    text_line_index: Some(line_idx),
+                                    text_bytes: None, decoration_style: None, composition_target: false,
+                                }));
                             }
                             Block::Numbered(_) => {
                                 let mut label_buf = [0u8; 12];

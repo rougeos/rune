@@ -193,13 +193,13 @@ pub(crate) fn serialize_html_with(
                 }
                 out.push_str("</code></pre>");
             }
-            Block::Bullet(_) | Block::Numbered(_) => {
+            Block::Bullet(_) | Block::Numbered(_) | Block::Task { .. } => {
                 // Group consecutive list items and emit properly nested `<ul>` / `<ol>`
                 let mut open_lists: Vec<ListKind> = Vec::new();
                 while idx < paras.len() && paras[idx].2.is_list() {
                     let blk = paras[idx].2;
                     let (kind, level) = match blk {
-                        Block::Bullet(l) => (ListKind::Bullet, l as usize),
+                        Block::Bullet(l) | Block::Task { level: l, .. } => (ListKind::Bullet, l as usize),
                         Block::Numbered(l) => (ListKind::Numbered, l as usize),
                         _ => unreachable!(),
                     };

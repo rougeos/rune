@@ -942,6 +942,7 @@ fn code_block_style_builders_and_rich_style_literal_compat() {
         marker: None,
         heading_sizes: [1.0; crate::MAX_HEADING_LEVEL as usize],
         heading_weight: None,
+        task: crate::TaskStyle::default(),
     };
 
     let def = crate::CodeBlockStyle::default();
