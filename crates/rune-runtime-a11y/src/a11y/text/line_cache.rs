@@ -140,7 +140,7 @@ impl LineCacheKey {
             spec.cold.uncopied.hash(&mut h);
             spec.cold.a11y_replacements.hash(&mut h);
             if !spec.cold.links.is_empty() {
-                (spec.redacted, spec.cold.blocks.iter().any(|b| b.is_heading())).hash(&mut h);
+                (spec.redacted, super::has_block_nodes(spec)).hash(&mut h);
                 for l in &spec.cold.links {
                     (l.start, l.end, l.label.is_none(), l.role == "link" || l.role.is_empty()).hash(&mut h);
                 }

@@ -14,7 +14,7 @@ use rune_a11y::{Action as Ak, ActionData, ActionRequest, NodeId as AkId, ScrollU
 use super::node;
 use super::semantic::{QueuedActionFence, SemanticActionFence, SemanticActionRejection};
 use super::text;
-use super::tree::{self, ROOT, element_id, split_id, sub_link};
+use super::tree::{self, ROOT, element_id, split_id, sub_block, sub_link};
 use crate::el::Tx;
 use crate::runtime::AppDriver;
 use crate::a11y_ext::SemanticViewA11yExt;
@@ -179,6 +179,7 @@ const LINE: f64 = 40.0;
     }
     let path = n.path.clone();
     let link = sub_link(sub);
+    let task = sub_block(sub).and_then(|k| text::task_line(n.text_spec()?, k));
     let handlers = n.handlers.get();
     let enabled = !view.node_disabled(i);
     let pressable = !view.node_press_disabled(i) && handlers.is_some_and(|h| h.on_press.is_some());
@@ -200,6 +201,10 @@ const LINE: f64 = 40.0;
         enabled && n.scroll.is_some(),
     );
     let focusable = view.can_focus(i);
+    if let Some(line) = task && enabled && request.action == Ak::Click {
+        host.queue_a11y(path.to_string(), A11yAct::Task(line), queued_fence);
+        return Ok(());
+    }
     match (request.action, link) {
         (Ak::Click, Some(k)) if enabled => host.queue_a11y_link(path.to_string(), k, queued_fence),
         (Ak::ShowContextMenu, Some(k)) if enabled => {
@@ -560,6 +565,19 @@ fn queue_delegate_to(
         A11yAct::SelectText(sel) => {
             let SelectTextAct { anchor_path, anchor, focus_path, focus } = *sel;
             host.set_caret_browse_selection(app, &path, anchor_path.into_string(), anchor, focus_path.into_string(), focus)
+        }
+        A11yAct::Task(line) => {
+            let (f, press) = {
+                let view = host.view();
+                let Some(i) = view.node_index(&path) else { return false };
+                if !view.allowed(i) || view.node_disabled(i) { return false; }
+                let Some(f) = view.node(i).input.as_deref().and_then(|inp| inp.on_input_press.clone()) else { return false };
+                let [x, y, ..] = view.drawn_box(i);
+                let pointer = view.pointer_event(i, x, y).with_mouse();
+                (f, crate::InputPress::new(crate::PointerPress { x, y }, pointer, None, None, crate::Mods::default(), 1).with_task(Some(line)))
+            };
+            host.log_event(|| format!("a11y task {line} {path}"));
+            Tx::took(f(app.states(), &press, tx), tx)
         }
         A11yAct::ScrollIntoView => {
             tx.scroll_into_view(path);
