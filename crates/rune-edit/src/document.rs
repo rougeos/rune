@@ -53,6 +53,7 @@ impl TextEdit {
             text_replacements: None,
             quote_style: None,
             drag_anchor: amend::DragAnchorSlot::default(),
+            title_line: false,
         }
     }
 
