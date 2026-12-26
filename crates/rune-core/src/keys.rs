@@ -498,7 +498,8 @@ impl KeyEvent {
             return false;
         }
         let h = held(self.mods, platform);
-        if platform.mac() { h & (PRIMARY | CTRL) != 0 } else { (h & PRIMARY != 0) ^ (h & ALT != 0) }
+        // Off macOS a character with the logo key is the desktop's or the app's, never text.
+        if platform.mac() { h & (PRIMARY | CTRL) != 0 } else { h & SUPER != 0 || (h & PRIMARY != 0) ^ (h & ALT != 0) }
     }
 
     /// The standard edit command this is (paste, copy, cut, select all, undo, redo, format):
