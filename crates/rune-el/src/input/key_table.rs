@@ -151,10 +151,10 @@ impl NamedKeySpec {
 
 /// Builds `Mods` from raw platform modifier keys: `cmd` follows Super on macOS, Ctrl on
 /// Windows/Linux, and either Super or Ctrl on `wasm32`.
-#[doc(hidden)] pub const fn mods_from_keys(shift: bool, ctrl: bool, alt: bool, logo: bool) -> Mods {
+#[doc(hidden)] pub fn mods_from_keys(shift: bool, ctrl: bool, alt: bool, logo: bool) -> Mods {
     let cmd = if cfg!(target_arch = "wasm32") {
         logo || ctrl
-    } else if cfg!(any(target_os = "macos", target_os = "ios")) {
+    } else if rune_core::keys::mac_keys() {
         logo
     } else {
         ctrl
@@ -179,8 +179,8 @@ impl NamedKeySpec {
 ///   (or `Key::Command`) will not see `cmd` set and `ctrl: true` will not match `mod+...` on
 ///   macOS/iOS. Use `ctrl: true` only for bindings that explicitly require physical Control.
 #[cfg(any(feature = "tooling", feature = "devtools", all(debug_assertions, feature = "json"), any(test, feature = "test-helpers")))]
-#[doc(hidden)] pub const fn mods_from_script(shift: bool, ctrl: bool, alt: bool, logo: bool, cmd: bool) -> Mods {
-    let mac = cfg!(any(target_os = "macos", target_os = "ios"));
+#[doc(hidden)] pub fn mods_from_script(shift: bool, ctrl: bool, alt: bool, logo: bool, cmd: bool) -> Mods {
+    let mac = rune_core::keys::mac_keys();
     Mods { shift, cmd, alt, ctrl: ctrl || (cmd && !mac), logo: logo || (cmd && mac) }
 }
 
@@ -211,7 +211,7 @@ impl NamedKeySpec {
 }
 
 fn held_mod_specs(m: Mods) -> impl Iterator<Item = &'static ModSpec> {
-    let mac = cfg!(any(target_os = "macos", target_os = "ios"));
+    let mac = rune_core::keys::mac_keys();
     [
         (m.ctrl || (!mac && m.cmd), ChordMod::Ctrl),
         (m.alt, ChordMod::Alt),
@@ -246,7 +246,7 @@ fn key_word(word: &str) -> String {
 
 /// Keycaps for held modifiers (`rune::modifier_keycaps`): glyphs on macOS, localized words elsewhere.
 #[doc(hidden)] pub fn modifier_keycaps(m: Mods) -> Vec<String> {
-    let mac = cfg!(any(target_os = "macos", target_os = "ios"));
+    let mac = rune_core::keys::mac_keys();
     held_mod_specs(m).map(|s| if mac { s.glyph.to_owned() } else { key_word(s.word) }).collect()
 }
 
@@ -434,7 +434,7 @@ fn named_by_alias(alias: &str) -> Option<&'static NamedKeySpec> {
     if name == "space" { return Some(key_word("Space")); }
     if let Some(n) = parse_function_key(name, 'f') { return Some(key_word(&format!("F{n}"))); }
     let spec = named_by_alias(name)?;
-    Some(key_word(if cfg!(any(target_os = "macos", target_os = "ios")) { spec.mac_label } else { spec.shortcut_pc_label }))
+    Some(key_word(if rune_core::keys::mac_keys() { spec.mac_label } else { spec.shortcut_pc_label }))
 }
 
 /// Compact cap glyph for a named `Key` in the `--keys` overlay.

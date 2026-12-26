@@ -588,8 +588,8 @@ impl Default for SidebarPeek {
 /// and toggle the sidebar's [`PaneState`] when it matches.
 pub fn is_sidebar_toggle(ev: &KeyEvent) -> bool {
     let m = ev.mods;
-    let shift_b = ev.is_command('b') && m.shift && !m.alt && !(cfg!(target_os = "macos") && m.ctrl);
-    let ctrl_s = cfg!(target_os = "macos") && ev.is_command('s') && m.ctrl && !m.shift && !m.alt;
+    let shift_b = ev.is_command('b') && m.shift && !m.alt && !(rune_core::keys::mac_keys() && m.ctrl);
+    let ctrl_s = rune_core::keys::mac_keys() && ev.is_command('s') && m.ctrl && !m.shift && !m.alt;
     shift_b || ctrl_s
 }
 

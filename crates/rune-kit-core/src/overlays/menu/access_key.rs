@@ -76,8 +76,8 @@ pub(super) struct MnemonicTarget {
 
 /// Platform default for [`super::Menubar`] Alt / F10 / `Alt+<key>` activation: on for Windows,
 /// Linux, and web; off for macOS, iOS, and Android.
-pub(super) const fn default_alt_activation() -> bool {
-    !cfg!(any(target_os = "macos", target_os = "ios", target_os = "android"))
+pub(super) fn default_alt_activation() -> bool {
+    !(rune_core::keys::mac_keys() || cfg!(target_os = "android"))
 }
 
 /// Normalizes an explicit menu access key, rejecting control characters, whitespace, and `&`.

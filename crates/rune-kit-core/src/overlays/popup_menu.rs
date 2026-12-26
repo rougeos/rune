@@ -51,7 +51,7 @@ fn map_entries<S: 'static>(
                     row = row.checked(true);
                 }
                 if let Some(shortcut) = item.key_equivalent_shortcut() {
-                    row = row.shortcut(shortcut.menu_keycaps().join(if cfg!(target_os = "macos") { "" } else { "+" }));
+                    row = row.shortcut(shortcut.menu_keycaps().join(if rune_core::keys::mac_keys() { "" } else { "+" }));
                 }
                 if let Some(badge) = item.badge_text() {
                     row = row.badge(badge);

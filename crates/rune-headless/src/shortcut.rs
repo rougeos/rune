@@ -358,7 +358,7 @@ pub fn shortcut_error_message(error: &ShortcutError, shortcut: Option<&Shortcut>
             "The shortcut couldn't be cleared.".into()
         };
     };
-    let apple = cfg!(any(target_os = "macos", target_os = "ios"));
+    let apple = rune::mac_keys();
     let chord = shortcut.keycaps().join(if apple { "" } else { "+" });
     match error {
         ShortcutError::InvalidAccelerator(_) if shortcut.require_modifier().is_err() => {

@@ -13,6 +13,28 @@ pub const SUPER: u8 = 16;
 #[doc(hidden)]
 pub const HYPER: u8 = 32;
 
+static COMMAND_IS_LOGO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Makes the logo key this program's Command key, as on macOS: `Mods::cmd` follows it, Control is
+/// a key of its own, and [`KeyPlatform::current`] is `Mac`. For a desktop that is not macOS and
+/// has Command. Call it before the first window or runtime is made; it cannot be taken back.
+pub fn set_command_is_logo() {
+    COMMAND_IS_LOGO.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether [`set_command_is_logo`] was called.
+#[doc(hidden)]
+pub fn command_is_logo() -> bool {
+    COMMAND_IS_LOGO.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether this program's keys are a Mac's: Command is the logo key and Control is a key of its
+/// own. So on macOS and iOS, and after [`set_command_is_logo`].
+#[doc(hidden)]
+pub fn mac_keys() -> bool {
+    cfg!(any(target_os = "macos", target_os = "ios")) || command_is_logo()
+}
+
 /// The platform whose keyboard conventions a chord resolves and draws with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KeyPlatform {
@@ -28,8 +50,8 @@ pub enum KeyPlatform {
 impl KeyPlatform {
     /// The platform this build runs on.
     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-    pub const fn current() -> Self {
-        if cfg!(any(target_os = "macos", target_os = "ios")) { return Self::Mac; }
+    pub fn current() -> Self {
+        if mac_keys() { return Self::Mac; }
         if cfg!(target_os = "windows") { return Self::Windows; }
         Self::Linux
     }
@@ -276,7 +298,7 @@ pub fn held(m: Mods, platform: KeyPlatform) -> u8 {
     let bare = m.cmd && !m.ctrl && !m.logo;
     let (ctrl, logo) = if bare || cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
         (m.ctrl, m.logo)
-    } else if cfg!(any(target_os = "macos", target_os = "ios")) {
+    } else if mac_keys() {
         (m.ctrl, m.logo || m.cmd)
     } else {
         (m.ctrl || m.cmd, m.logo)
@@ -486,7 +508,8 @@ impl KeyEvent {
     /// Text typed with Cmd (macOS), Ctrl, or (off macOS) Alt alone held, such as an unclaimed
     /// Shift-Cmd-Space or Alt+D. It never inserts, matching browsers, AppKit and GTK, but still
     /// reaches key handlers. Ctrl+Alt is AltGr on Windows and Linux, so text typed with both
-    /// still inserts there; Option alone types on macOS.
+    /// still inserts there; Option alone types on macOS, and not where Command is the logo key of
+    /// another system ([`set_command_is_logo`]).
     #[doc(hidden)]
     pub fn is_command_chord(&self) -> bool {
         self.is_command_chord_on(KeyPlatform::current())
@@ -499,7 +522,14 @@ impl KeyEvent {
         }
         let h = held(self.mods, platform);
         // Off macOS a character with the logo key is the desktop's or the app's, never text.
-        if platform.mac() { h & (PRIMARY | CTRL) != 0 } else { h & SUPER != 0 || (h & PRIMARY != 0) ^ (h & ALT != 0) }
+        if platform.mac() {
+            // macOS's layouts give Option characters of its own. Where Command is the logo key of
+            // another system there are none: Alt with a key is no text. AltGr is not Alt.
+            let alt_is_bare = command_is_logo() && !cfg!(any(target_os = "macos", target_os = "ios"));
+            h & (PRIMARY | CTRL) != 0 || (alt_is_bare && h & ALT != 0)
+        } else {
+            h & SUPER != 0 || (h & PRIMARY != 0) ^ (h & ALT != 0)
+        }
     }
 
     /// The standard edit command this is (paste, copy, cut, select all, undo, redo, format):

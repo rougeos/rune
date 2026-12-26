@@ -161,7 +161,7 @@ fn active(mods: Mods, m: Modifier) -> bool {
 /// `mods` with `m`'s modifier set to `on`, including `cmd` (Command on macOS, Ctrl elsewhere).
 fn with(mut mods: Mods, m: Modifier, on: bool) -> Mods {
     use Modifier::*;
-    let mac = cfg!(any(target_os = "macos", target_os = "ios"));
+    let mac = rune_core::keys::mac_keys();
     match m {
         ShiftLeft | ShiftRight => mods.shift = on,
         ControlLeft | ControlRight => {

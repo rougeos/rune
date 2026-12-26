@@ -61,7 +61,9 @@ pub struct SidebarToggle {
     hide_label: Option<&'static str>,
 }
 
-const DEFAULT_TOGGLE_SHORTCUT: &str = if cfg!(target_os = "macos") { "⇧⌘B" } else { "Ctrl+Shift+B" };
+fn default_toggle_shortcut() -> &'static str {
+    if rune_core::keys::mac_keys() { "⇧⌘B" } else { "Ctrl+Shift+B" }
+}
 const DEFAULT_SHOW_SIDEBAR: &str = "Show sidebar";
 const DEFAULT_HIDE_SIDEBAR: &str = "Hide sidebar";
 const DEFAULT_FRAME_INSET: f32 = 8.0;
@@ -77,7 +79,7 @@ impl SidebarToggle {
             gap: 8.0,
             in_header: false,
             unread: false,
-            shortcut: Some(DEFAULT_TOGGLE_SHORTCUT),
+            shortcut: Some(default_toggle_shortcut()),
             show_label: None,
             hide_label: None,
         }

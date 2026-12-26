@@ -574,6 +574,9 @@ pub use input::canvas_input::{
     GesturePhase, MagnifyEvent, PointerButton, RotateEvent, TouchEvent, WheelEvent,
 };
 #[cfg(feature = "full-runtime")]
+#[doc(hidden)]
+pub use rune_core::keys::mac_keys;
+#[cfg(feature = "full-runtime")]
 pub use input::chord::{Chord, ChordError, ChordKey, ChordMod, KeyPlatform, Keybind};
 #[cfg(feature = "full-runtime")]
 pub use input::key_table::{dom_code, dom_key, key_from_dom, physical_key_from_dom};

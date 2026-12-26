@@ -670,7 +670,7 @@ pub fn nonblank(s: impl Into<String>) -> Option<String> {
 pub fn format_shortcut(s: &str) -> String {
     let s = s.trim();
     if let Ok(sc) = s.parse::<rune::Shortcut>() {
-        sc.menu_keycaps().join(if cfg!(target_os = "macos") { "" } else { "+" })
+        sc.menu_keycaps().join(if rune::mac_keys() { "" } else { "+" })
     } else {
         s.to_owned()
     }
