@@ -46,6 +46,8 @@ pub enum InputHold {
 
 static HOOK: OnceLock<fn(HoldInput) -> InputHold> = OnceLock::new();
 static HELD: AtomicBool = AtomicBool::new(false);
+/// Asks the popups whether they have input they have not handled yet ([`set_popup_input_probe`]).
+static POPUP_INPUT: OnceLock<fn() -> bool> = OnceLock::new();
 
 /// Most inputs kept at once; past it new input is discarded, but a release, which is kept past
 /// it so that nothing stays pressed.
@@ -66,6 +68,27 @@ pub fn set_input_hold(hold: fn(HoldInput) -> InputHold) {
     let _ = HOOK.set(hold);
     #[cfg(not(target_os = "linux"))]
     let _ = hold;
+}
+
+/// Sets, once, how the popups are asked whether they were sent input they have not handled yet.
+/// The probe first sorts what is already read into the popups' queue (it never reads the socket)
+/// and wakes their hosts, so that they handle it. Set by the popups' own code when the first
+/// popup opens; without a popup it is never set, and with none open it answers at once.
+#[doc(hidden)] pub fn set_popup_input_probe(probe: fn() -> bool) {
+    let _ = POPUP_INPUT.set(probe);
+}
+
+/// Whether a popup has input it has not handled yet. A popup's input and a window's come in one
+/// order over one connection, but in two queues, and the window's is handled first: a button or
+/// key of a window's must not be judged before an earlier one of a popup's has had its effect.
+fn popup_input_waiting() -> bool {
+    POPUP_INPUT.get().is_some_and(|probe| probe())
+}
+
+/// Whether `event`, just arrived, must wait for input a popup has not handled yet. Only discrete
+/// input asks: the rest never starts a hold.
+pub(crate) fn behind_popup_input(event: &WindowEvent) -> bool {
+    HOOK.get().is_some() && REPLAY.with(Cell::get).is_none() && kind(event).is_some() && popup_input_waiting()
 }
 
 /// Whether input is waiting in the hold.
@@ -261,7 +284,9 @@ pub(crate) fn next(mut current: impl FnMut(WindowId) -> Option<bool>) -> Option<
                     }
                     InputHold::Go => {}
                 }
-                if !rebuilt {
+                // A popup's earlier input not handled yet is waited for as the rebuild is: no
+                // longer than that, so that a popup nothing steps cannot keep input.
+                if !rebuilt || popup_input_waiting() {
                     let since = LET_GO.with(|c| *c.get().get_or_insert_with(crate::time::now));
                     LET_GO.with(|c| c.set(Some(since)));
                     if crate::time::now().saturating_duration_since(since) < REBUILD_WAIT {
