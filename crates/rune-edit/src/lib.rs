@@ -156,6 +156,8 @@ pub struct TextEdit {
     plain_map: PlainMapCache,
     /// Strict left-to-right byte-order drawing, bypassing UAX #9 bidi reordering.
     byte_order: bool,
+    /// The first line is the document's title ([`TextEdit::set_title_line`]).
+    title_line: bool,
     /// Automatic text substitutions (`smart_quotes`, `smart_dashes`, `text_replacement`).
     substitutions: TextSubstitutions,
     /// User-defined text replacements consulted when `substitutions.text_replacement` is on.
@@ -239,6 +241,9 @@ impl std::hash::Hash for TextEdit {
         }
         if self.byte_order {
             self.byte_order.hash(h);
+        }
+        if self.title_line {
+            self.title_line.hash(h);
         }
     }
 }
@@ -458,6 +463,7 @@ impl TextEdit {
             replacements: self.replacements.clone(),
             plain_map: self.plain_map.clone(),
             byte_order: self.byte_order,
+            title_line: self.title_line,
             substitutions: self.substitutions,
             text_replacements: self.text_replacements.clone(),
             quote_style: self.quote_style.clone(),
@@ -523,6 +529,7 @@ impl TextEdit {
             replacements,
             plain_map,
             byte_order,
+            title_line,
             substitutions,
             text_replacements,
             quote_style,
@@ -603,6 +610,7 @@ impl TextEdit {
         dst.replacements.clone_from(replacements);
         dst.plain_map.clone_from(plain_map);
         dst.byte_order = *byte_order;
+        dst.title_line = *title_line;
         dst.substitutions = *substitutions;
         dst.text_replacements = text_replacements.clone();
         dst.quote_style = quote_style.clone();
@@ -650,6 +658,7 @@ impl TextEdit {
             replacements,
             plain_map,
             byte_order,
+            title_line,
             substitutions,
             text_replacements,
             quote_style,
@@ -684,6 +693,7 @@ impl TextEdit {
         *replacements = Vec::new();
         *plain_map = PlainMapCache::default();
         *byte_order = false;
+        *title_line = false;
         *substitutions = TextSubstitutions::default();
         *text_replacements = None;
         *quote_style = None;

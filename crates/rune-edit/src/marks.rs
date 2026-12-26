@@ -74,6 +74,9 @@ impl TextEdit {
         }
         let line_count = 1 + count_newlines(self.text.as_bytes());
         self.blocks.sync(line_count, self.allowed_blocks, &self.text);
+        if self.title_line && self.blocks.get(0) != Block::Paragraph {
+            self.blocks.set(0, Block::Paragraph);
+        }
         if !self.soft_breaks.is_empty() {
             let valid = |&idx: &u32| {
                 let i = idx as usize;

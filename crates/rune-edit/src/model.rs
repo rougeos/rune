@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use rune_core::color::{Color, oklch, oklcha};
 
-pub use rune_text_types::{Block, MAX_HEADING_LEVEL, MAX_LIST_LEVEL};
+pub use rune_text_types::{Block, HEADING_SIZES, MAX_HEADING_LEVEL, MAX_LIST_LEVEL};
 
 /// An inline formatting mark stored alongside [`TextEdit::text`](super::TextEdit::text). More
 /// marks may come, so a `match` needs a `_` arm.
@@ -140,6 +140,10 @@ pub struct RichStyle {
     pub link: Color,
     pub quote_bar: Color,
     pub marker: Option<Color>,
+    /// The size of each heading level, as a multiple of the text's.
+    pub heading_sizes: [f32; MAX_HEADING_LEVEL as usize],
+    /// A heading's weight; `None` for 250 over the text's, from 600 to 900.
+    pub heading_weight: Option<f32>,
 }
 
 impl Default for RichStyle {
@@ -151,6 +155,8 @@ impl Default for RichStyle {
             link: oklch(0.68, 0.16, 250.0),
             quote_bar: oklcha(0.6, 0.04, 255.0, 0.45),
             marker: None,
+            heading_sizes: HEADING_SIZES,
+            heading_weight: None,
         }
     }
 }

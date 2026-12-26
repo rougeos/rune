@@ -36,7 +36,7 @@ pub mod unicode {
     };
 }
 
-pub use block::{Block, MAX_HEADING_LEVEL, MAX_LIST_LEVEL};
+pub use block::{Block, HEADING_SIZES, MAX_HEADING_LEVEL, MAX_LIST_LEVEL};
 #[doc(hidden)]
 pub use block::{CodeBlockLayout, CodeLineGeometry, code_digits_for_count, code_run_digits};
 #[doc(hidden)]

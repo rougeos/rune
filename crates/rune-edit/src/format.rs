@@ -111,6 +111,6 @@ impl TextEdit {
     /// No marks, pending style or non-paragraph blocks: draws exactly as plain text.
     #[doc(hidden)]
     pub fn is_plain(&self) -> bool {
-        self.marks.is_empty() && self.typing == Typing::Inherited && self.blocks.is_empty()
+        self.marks.is_empty() && self.typing == Typing::Inherited && self.blocks.is_empty() && !self.title_line
     }
 }
