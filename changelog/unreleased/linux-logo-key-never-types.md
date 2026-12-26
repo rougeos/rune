@@ -1,0 +1,1 @@
+- **A character pressed with the logo key is never typed off macOS.** Such a press is a chord of the desktop's or the application's. Only Control and Alt made a character a command chord, so it was typed into the focused field, over any selection. It still reaches key handlers.
