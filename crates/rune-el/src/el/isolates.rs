@@ -545,6 +545,7 @@ impl TextSpec {
             secure_revealed,
             secure_concealed,
             no_drag_selection,
+            ring_one_shape,
             lang,
             isolates: _,
         } = cold;
@@ -561,6 +562,7 @@ impl TextSpec {
             secure_revealed: *secure_revealed,
             secure_concealed: *secure_concealed,
             no_drag_selection: *no_drag_selection,
+            ring_one_shape: *ring_one_shape,
             lang: *lang,
             isolates: None,
         };

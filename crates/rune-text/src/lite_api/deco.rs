@@ -43,6 +43,8 @@ pub enum PaintedDecoKind {
     SpanBackground,
     Highlight,
     Line,
+    /// One round corner of an outline drawn in pieces (`El::ring_one_shape`).
+    RingBend,
 }
 
 #[doc(hidden)]

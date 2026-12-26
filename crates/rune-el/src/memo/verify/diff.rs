@@ -416,6 +416,7 @@ fn same_text_cold(ta: &TextSpec, tb: &TextSpec) -> bool {
         || a.secure_revealed != b.secure_revealed
         || a.secure_concealed != b.secure_concealed
         || a.no_drag_selection != b.no_drag_selection
+        || a.ring_one_shape != b.ring_one_shape
         || a.lang != b.lang
         || a.isolates_slice() != b.isolates_slice()
     {
