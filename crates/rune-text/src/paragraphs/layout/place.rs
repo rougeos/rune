@@ -9,12 +9,12 @@ use crate::layout::{id, indent, line_break};
 use crate::{
     Alignment, Block, BrokenParagraph, CodeBlockLayout, Flow, HangingIndent, Keep, LineLayout,
     LineWidgetRun, PillChip, PlacedLineWidget, Span, SpanBoxRun, SpanStyle, TextDir, TextInput,
-    TextSystem,
+    TextStyle, TextSystem,
 };
 
 use super::super::fallback_retain::{self, PrimaryFace};
 use super::super::flow;
-use super::super::keying::{CodeRunCursor, Found};
+use super::super::keying::{CodeRunCursor, Found, blank_heading_size};
 use super::super::lazy::{self, AsciiLine};
 use super::super::types::{
     Paragraph, ParagraphLayout, Top2Width, no_wrap_ranges_in, pills_in, span_boxes_in,
@@ -95,6 +95,11 @@ impl<'a, 'b> ParagraphPlacer<'a, 'b> {
         let (spec, content, style) = (ctx.spec, ctx.spec.content, ctx.spec.style);
         let k = self.paragraphs.len();
         let block = ctx.active_blocks.get(k).copied().unwrap_or(Block::Paragraph);
+        // An empty heading is as tall as one with words, and its caret with it.
+        let (style, line) = match blank_heading_size(spec.spans, block, a, b).map(|size| (size, size / style.size)) {
+            Some((size, k)) => (TextStyle { size, line_height: style.line_height * k, ..style }, ctx.line * k),
+            None => (style, ctx.line),
+        };
         let is_code = block == Block::Code;
         let is_first_code = is_code && (k == 0 || ctx.active_blocks.get(k - 1).copied().unwrap_or(Block::Paragraph) != Block::Code);
         let is_last_code = is_code && (k + 1 >= ctx.n || ctx.active_blocks.get(k + 1).copied().unwrap_or(Block::Paragraph) != Block::Code);
@@ -180,7 +185,7 @@ impl<'a, 'b> ParagraphPlacer<'a, 'b> {
                 defer_rebreak::note_shaped_rebreak();
                 line_break::rebreak_rc_at_y_with_gaps(&mut ts.engine_scratch, &mut ts.layouts, &mut l, &text, blocks, para_code, para_indent, spec.hanging_indent, para_ll, style.size, ctx.scale, ctx.max_width, spec.wrap_anywhere, ctx.align, 0.0, &[]);
                 id::stamp(&l);
-                let (h, w) = (if a == b { l.height().max(ctx.line) } else { l.height() }, [l.width(), l.full_width()]);
+                let (h, w) = (if a == b { l.height().max(line) } else { l.height() }, [l.width(), l.full_width()]);
                 if blank_eligible && l.len() <= 1 { self.shared_blank = Some((l.clone(), h, w)); }
                 if rebreak_shareable && (l.len() <= 1 || ((self.y - self.y.floor()) as f32).abs() <= 1e-5) {
                     let src_l = if kept_is_again { &source.old_slice()[kept_idx.expect("checked Some")].layout } else { &twin.expect("checked Some").layout };
@@ -216,7 +221,7 @@ impl<'a, 'b> ParagraphPlacer<'a, 'b> {
             let para_in = TextInput { shape_key: Some(key), blocks, code_block: para_code, text_indent: para_indent, hanging_indent: spec.hanging_indent, line_layouts: para_ll, pills: &self.scratch.pills, span_boxes: &self.scratch.span_boxes, no_wrap_ranges: &self.scratch.no_wrap, span_styles: &self.scratch.span_styles, element_features: spec.element_features, mono_tab_columns: spec.mono_tab_columns, line_height_mode: spec.line_height_mode, wrap_anywhere: spec.wrap_anywhere, pretty: ctx.pretty, dir: para_dir, language: spec.language, redacted: spec.redacted, ..TextInput::plain(&text, &self.scratch.spans, style) };
             let prev_hint = if ctx.old_len == ctx.n && ctx.before + 1 + ctx.after == ctx.n && k == ctx.before { source.old_slice().get(k).filter(|p| p.is_shaped()).map(|p| &*p.layout) } else { None };
             let l = ts.layout_input_with_prev(&para_in, ctx.scale, ctx.max_width, ctx.align, Keep::Owned, prev_hint);
-            let (h, w) = (if a == b { l.height().max(ctx.line) } else { l.height() }, [l.width(), l.full_width()]);
+            let (h, w) = (if a == b { l.height().max(line) } else { l.height() }, [l.width(), l.full_width()]);
             if blank_eligible && l.len() <= 1 { self.shared_blank = Some((l.clone(), h, w)); }
             self.fresh_reuse.record(fresh_eligible, k, a, b, key, flow, ts.shaped_epoch, &l, self.y);
             (l, h, w)
@@ -229,7 +234,7 @@ impl<'a, 'b> ParagraphPlacer<'a, 'b> {
             line_break::rebreak_rc_at_y_with_gaps(&mut ts.engine_scratch, &mut ts.layouts, &mut layout, &text, blocks, para_code, para_indent, spec.hanging_indent, para_ll, style.size, ctx.scale, ctx.max_width, spec.wrap_anywhere, ctx.align, f64::from(want_frac), &resolved_widgets.interior_gaps);
             let new_id = id::stamp(&layout);
             if resolved_widgets.interior_gaps.is_empty() && let Some(old_id) = old_id { ts.rebind_incremental_layout_id(old_id, new_id); }
-            let base_h = if a == b { layout.height().max(ctx.line) } else { layout.height() };
+            let base_h = if a == b { layout.height().max(line) } else { layout.height() };
             (height, widths) = (base_h + resolved_widgets.total_interior_gap as f32, [layout.width(), layout.full_width()]);
         }
         let py = if want_frac != 0.0 { self.y.floor() as f32 } else { self.y.round() as f32 };
