@@ -1,0 +1,1 @@
+- **A Wayland app whose connection fails ends its event loop instead of spinning.** A failed connection can keep events queued, so no read is prepared again; the loop dropped the dispatch error there and went round for ever, a processor full. It now returns the error, as a failed read does.

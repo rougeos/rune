@@ -501,7 +501,11 @@ impl WaylandEventLoopCore {
             }
         } else {
             let mut st = state.borrow_mut();
-            self.event_queue.dispatch_pending(&mut *st).ok();
+            // A connection that has failed keeps its events queued, so no read is prepared ever
+            // again: the error is only here, and without ending on it the loop spins for ever.
+            if let Err(rune_wayland::DispatchError::Backend(err)) = self.event_queue.dispatch_pending(&mut *st) {
+                return Err(EventLoopError::Os(OsError::new(format!("Wayland display read error: {err}"))));
+            }
             if !st.events_sink.is_empty() || st.has_pending_redraws() {
                 st.dispatched_events = true;
             }
