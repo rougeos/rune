@@ -100,6 +100,12 @@ use super::*;
         timer_frame: TimerFrame::default(),
         loop_frame: LoopFrame::default(),
         damage: Default::default(),
+        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+        told: Default::default(),
+        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+        told_over: [0; 5],
+        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+        told_placed: Vec::new(),
         presented: None,
         #[cfg(target_os = "windows")]
         covered_draw: CoveredDraw::Current,

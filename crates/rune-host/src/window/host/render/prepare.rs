@@ -74,6 +74,31 @@ fn arm_window_part_damage(
     }
 }
 
+/// The frame about to be drawn into `l`, as `PresentDamage` compares it, and what it is drawn
+/// over. `None` where something besides its instances decides its pixels.
+#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+fn told_input(
+    l: &crate::window::surface::Win,
+    rt: &crate::runtime::RuntimeCore,
+    size: (u32, u32),
+    corners: f32,
+    instances_only: bool,
+) -> Option<(damage::PresentInput, [u32; 5])> {
+    // An effect under a spatial node reaches past what its instances cover once placed.
+    if !instances_only || rt.paint.spatial.has_layer_effects_in_chunks || l.alpha.is_some() || !rt.surfaces.is_empty() {
+        return None;
+    }
+    let clear = rt.clear_color_for([size.0 as f32, size.1 as f32]).map(f32::to_bits);
+    let input = damage::PresentInput {
+        size,
+        swap: l.swap_generation(),
+        fade_stops: rt.fade_stops(),
+        atlas: damage::GlyphAtlas::of(&rt.text.atlas),
+        instances_only,
+    };
+    Some((input, [clear[0], clear[1], clear[2], clear[3], corners.to_bits()]))
+}
+
 #[allow(clippy::too_many_arguments)]
 #[doc(hidden)] pub fn prepare_window_render(
     host: &mut Host,
@@ -137,6 +162,8 @@ fn arm_window_part_damage(
             part: None,
             whole_why: Some("retained pose"),
             present_rect: None,
+            #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+            told: None,
             capture: None,
             encoded_present_frame_id,
             pose_only: true,
@@ -151,6 +178,10 @@ fn arm_window_part_damage(
         l.damage.synthetic_present = true;
         profile.mark_uploaded();
         let encoder = renderer.core.track_command_encoder(create_frame_encoder(gpu));
+        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+        let rt = host.app.rt();
+        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+        let told = told_input(l, rt, size, corners, true);
         return RenderPrep::Ready(PreparedWindowFrame {
             frame: drawable,
             view,
@@ -160,6 +191,8 @@ fn arm_window_part_damage(
             part: Some(damage::RectList::single([0, 0, 1, 1])),
             whole_why: None,
             present_rect: None,
+            #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+            told,
             capture: None,
             encoded_present_frame_id,
             pose_only: false,
@@ -223,6 +256,12 @@ fn arm_window_part_damage(
         looped.is_some(),
     );
     let compositor_active = is_compositor_active(host.app.as_ref());
+    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+    // Read before the frame's uploads, as the redraw planner below reads the glyph atlas.
+    let told = host.win.as_ref().and_then(|l| {
+        let instances_only = dirty_images.is_none() && !compositor_active;
+        told_input(l, host.app.rt(), size, corners, instances_only)
+    });
     #[cfg(any(feature = "partial-damage", test, feature = "test-hooks"))]
     let mut pending_spatial_arm: Option<PendingSpatialArm> = None;
     #[cfg_attr(not(any(feature = "partial-damage", test, feature = "test-hooks")), allow(unused_mut))]
@@ -652,6 +691,8 @@ fn arm_window_part_damage(
         part,
         whole_why,
         present_rect: None,
+        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+        told,
         capture: None,
         encoded_present_frame_id,
         pose_only: false,

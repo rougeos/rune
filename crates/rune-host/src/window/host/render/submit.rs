@@ -2,6 +2,32 @@
 
 use super::*;
 
+/// `instances` where they stand on screen, for comparing: a spatial node moves and clips its
+/// instances with no change to their bytes. What else it does to their pixels is folded into one, so
+/// that a fade is a change too. A node moves and clips, and never turns or scales.
+#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+fn place(instances: &[crate::render::Instance], nodes: &[rune_paint::SpatialNode], out: &mut Vec<crate::render::Instance>) {
+    out.clear();
+    out.extend_from_slice(instances);
+    for i in out {
+        let sid = usize::from(i.spatial_id());
+        let Some(n) = nodes.get(sid).filter(|_| sid != 0) else { continue };
+        let [x, y] = n.offset;
+        i.rect[0] += x;
+        i.rect[1] += y;
+        i.clip = [
+            (i.clip[0] + x).max(n.clip[0]),
+            (i.clip[1] + y).max(n.clip[1]),
+            (i.clip[2] + x).min(n.clip[2]),
+            (i.clip[3] + y).min(n.clip[3]),
+        ];
+        let look = [n.opacity.to_bits(), n.meta, n.fade[0], n.fade[1], n.fade[2], n.fade[3]]
+            .into_iter()
+            .fold(0x811c_9dc5_u32, |hash, word| (hash ^ word).wrapping_mul(0x0100_0193));
+        i.fill[0] = f32::from_bits(i.fill[0].to_bits() ^ look);
+    }
+}
+
 #[allow(unsafe_code)]
 #[allow(clippy::too_many_arguments)]
 #[doc(hidden)] pub fn submit_and_present_window(
@@ -40,6 +66,8 @@ use super::*;
         size,
         whole_why,
         present_rect,
+        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+        told,
         mut capture,
         encoded_present_frame_id,
         pose_only,
@@ -233,9 +261,36 @@ use super::*;
     }
     #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
     if host.wayland && !(cfg!(all(target_os = "linux", not(feature = "test-gpu-noop"))) && frame_submission == rune_gpu::SubmissionIndex::new(0))
-        && let (Some(rects), Some(surface)) = (&present_rect, l.surface.as_ref())
+        && let Some(surface) = l.surface.as_ref()
+        && damage::vulkan_present::presents_rects(surface)
     {
-        damage::vulkan_present::set_present_rects(surface, rects);
+        // Every presented frame is recorded, also one that tells its own rectangles, so that the
+        // next is compared with what is on screen. A frame drawn whole tells what differs.
+        let changed = match told {
+            Some((input, over)) if renderer.core.redraws_in_place(false).is_ok() => {
+                if l.told_over != over {
+                    l.told.reset();
+                    l.told_over = over;
+                }
+                let rt = host.app.rt();
+                let nodes = rt.spatial_nodes();
+                if nodes.is_empty() {
+                    l.told.plan_and_commit(&rt.instances, input)
+                } else {
+                    place(&rt.instances, nodes, &mut l.told_placed);
+                    l.told.plan_and_commit(&l.told_placed, input)
+                }
+            }
+            _ => {
+                l.told.reset();
+                None
+            }
+        };
+        if let Some(rects) = present_rect.as_deref().or(changed.as_deref()) {
+            damage::vulkan_present::set_present_rects(surface, rects);
+        }
+    } else {
+        l.told.reset();
     }
     #[cfg(all(
         unix,
@@ -388,7 +443,9 @@ use super::*;
     );
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     gpu.queue.present(frame);
-    if l.surface.as_ref().is_some_and(rune_gpu::Surface::take_present_uncommitted) { l.window.cancel_present_notify(); l.window.request_redraw(); renderer.core.disarm_damage(); }
+    if l.surface.as_ref().is_some_and(rune_gpu::Surface::take_present_uncommitted) { l.window.cancel_present_notify(); l.window.request_redraw(); renderer.core.disarm_damage();
+        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+        l.told.reset(); }
     present_stage.end(); drop(present_wd);
     // `frame` has been consumed by `queue.present`: mark released before any post-present polls.
     host.note_frame_texture_released();

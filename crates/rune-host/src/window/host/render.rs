@@ -25,6 +25,10 @@ static FIRST_ENCODED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
     #[doc(hidden)] pub part: Option<damage::RectList<[i32; 4]>>,
     #[doc(hidden)] pub whole_why: Option<&'static str>,
     #[doc(hidden)] pub present_rect: Option<damage::RectList<[i32; 4]>>,
+    /// This frame, for what it tells the compositor when it is drawn whole, and what it is drawn
+    /// over. `None`: its pixels are not told by its instances.
+    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+    #[doc(hidden)] pub told: Option<(damage::PresentInput, [u32; 5])>,
     #[doc(hidden)] pub capture: Option<crate::frame::capture::GpuCaptureBatch>,
     #[doc(hidden)] pub encoded_present_frame_id: Option<crate::present::FrameId>,
     #[doc(hidden)] pub pose_only: bool,

@@ -189,6 +189,16 @@ fn platform_monitor_id(_monitor: Option<&winit::monitor::MonitorHandle>) -> Opti
     #[doc(hidden)] pub loop_frame: LoopFrame,
     /// What its last frames changed, so the next redraws only that (`damage`).
     #[doc(hidden)] pub damage: damage::Damage,
+    /// The last frame presented on Wayland, and what it was drawn over (clear colour, corner
+    /// radius), which its instances do not say: what a frame drawn whole tells the compositor
+    /// changed (`PresentDamage`).
+    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+    #[doc(hidden)] pub told: damage::PresentDamage,
+    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+    #[doc(hidden)] pub told_over: [u32; 5],
+    /// The frame's instances where its spatial nodes put them (scratch for `told`).
+    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+    #[doc(hidden)] pub told_placed: Vec<crate::render::Instance>,
     /// The last frame presented, while the window rests.
     #[doc(hidden)] pub presented: Option<Presented>,
     /// A frame asked for while other windows covered it, still to draw (`CoveredDraw`).
