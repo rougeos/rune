@@ -144,6 +144,29 @@ pub struct RichStyle {
     pub heading_sizes: [f32; MAX_HEADING_LEVEL as usize],
     /// A heading's weight; `None` for 250 over the text's, from 600 to 900.
     pub heading_weight: Option<f32>,
+    /// The box of a [`Block::Task`].
+    pub task: TaskStyle,
+}
+
+/// The box of a [`Block::Task`]: its fill and edge while it is to be done, then its fill and the
+/// check on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TaskStyle {
+    pub fill: Color,
+    pub edge: Color,
+    pub done: Color,
+    pub check: Color,
+}
+
+impl Default for TaskStyle {
+    fn default() -> Self {
+        Self {
+            fill: Color::TRANSPARENT,
+            edge: oklcha(0.55, 0.02, 260.0, 0.6),
+            done: oklch(0.6, 0.17, 255.0),
+            check: Color::WHITE,
+        }
+    }
 }
 
 impl Default for RichStyle {
@@ -157,6 +180,7 @@ impl Default for RichStyle {
             marker: None,
             heading_sizes: HEADING_SIZES,
             heading_weight: None,
+            task: TaskStyle::default(),
         }
     }
 }

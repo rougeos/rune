@@ -31,7 +31,7 @@ pub use types::{
     HtmlOptions, HtmlPill, IMAGE_FALLBACK_LABEL, IME_WINDOW_BYTES, Ime, ImeText, InputBudget,
     KeyCommands, Landing as CaretLanding, LastEdit, LengthUnit, MULTILINE_SECURE_MASK, Mark,
     MarkRange, Masking, ParagraphInfo, PreeditDisplay, QuoteStyle, RichStyle, SavedCaret,
-    TextReplacement, TextSubstitutions,
+    TaskStyle, TextReplacement, TextSubstitutions,
 };
 
 fn is_ws_only(s: &str) -> bool {
