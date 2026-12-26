@@ -324,7 +324,7 @@ pub use edit::{
     HtmlOptions, HtmlPill, IMAGE_FALLBACK_LABEL, Ime, InputBudget, Key, KeyEvent, KeyModifierState,
     KeySide, LengthUnit, MAX_HEADING_LEVEL, MAX_LIST_LEVEL, Mark, MarkRange, MediaKey, Modifier,
     Mods, ParagraphInfo, QuoteStyle, RichStyle, SecretInput, SecretString, SecretVisibility,
-    TextEdit, TextReplacement, TextSubstitutions,
+    TaskStyle, TextEdit, TextReplacement, TextSubstitutions,
 };
 #[cfg(feature = "full-runtime")]
 pub use el::MultiCaretClick;

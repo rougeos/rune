@@ -36,6 +36,15 @@ impl TextEdit {
         (first <= last).then_some((first, last))
     }
 
+    /// Turns the box of the [`Block::Task`] on `line`, as one undo step that leaves the selection.
+    /// Returns whether the line is a task.
+    pub fn toggle_task(&mut self, line: usize) -> bool {
+        self.sync_invariants();
+        let block @ Block::Task { level, done } = self.blocks.get(line) else { return false };
+        self.commit_block_change(line, line, block, |_| Block::Task { level, done: !done });
+        true
+    }
+
     /// The [`Block`] attribute of the paragraph at the caret or selection.
     pub fn active_block(&self) -> Block {
         if self.blocks.is_empty() {
@@ -126,6 +135,7 @@ impl TextEdit {
             self.commit_block_change(first, last, block, |cur| match (cur.list_level(), block) {
                 (Some(lvl), Block::Bullet(0)) => Block::Bullet(lvl),
                 (Some(lvl), Block::Numbered(0)) => Block::Numbered(lvl),
+                (Some(level), Block::Task { level: 0, done }) => Block::Task { level, done },
                 _ => block,
             });
         }

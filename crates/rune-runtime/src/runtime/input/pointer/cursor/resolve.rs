@@ -67,6 +67,8 @@ impl RuntimeCore {
                 dc
             } else if self.input_pointer_cursor(i, x, y) {
                 crate::el::Cursor::Pointer
+            } else if self.input_task_at(i, x, y).is_some() {
+                crate::el::Cursor::Default
             } else {
                 crate::el::Cursor::Text
             };

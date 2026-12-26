@@ -21,6 +21,7 @@ pub struct InputPress {
     glyph_offset: Option<usize>,
     mods: crate::Mods,
     clicks: u32,
+    task: Option<usize>,
 }
 
 impl InputPress {
@@ -32,8 +33,17 @@ impl InputPress {
         mods: crate::Mods,
         clicks: u32,
     ) -> Self {
-        Self { point, pointer, offset, glyph_offset, mods, clicks }
+        Self { point, pointer, offset, glyph_offset, mods, clicks, task: None }
     }
+
+    #[doc(hidden)] pub fn with_task(mut self, line: Option<usize>) -> Self {
+        self.task = line;
+        self
+    }
+
+    /// The line of the [`Block::Task`](crate::Block::Task) whose box was pressed, to turn it with
+    /// [`TextEdit::toggle_task`](crate::TextEdit::toggle_task).
+    pub fn task(&self) -> Option<usize> { self.task }
 
     /// Press position in window points (suitable for anchoring a popover or context menu).
     pub fn point(&self) -> PointerPress { self.point }

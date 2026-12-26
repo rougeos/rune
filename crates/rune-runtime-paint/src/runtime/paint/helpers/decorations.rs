@@ -34,6 +34,17 @@ use super::{
     core::str::from_utf8(&buf[i..]).unwrap_or("0")
 }
 
+/// A task's box in shares of its side: its corners, and the check, a stroke with round ends.
+#[doc(hidden)] pub const TASK_RADIUS: f32 = 4.0 / 14.0;
+const TASK_CHECK: [[f32; 2]; 3] = [[0.214, 0.5], [0.393, 0.679], [0.786, 0.286]];
+const TASK_CHECK_WIDTH: f32 = 0.107;
+
+/// [`crate::edit::Block::task_box`] on whole pixels, but in a text that is changing its scale (`tk`).
+#[doc(hidden)] pub fn task_box(x: f32, baseline: f32, size: f32, s: f32, tk: f32) -> [f32; 3] {
+    let at = crate::edit::Block::task_box(x, baseline, size, s * tk);
+    if tk == 1.0 { at.map(f32::round) } else { at }
+}
+
 /// Paragraph block backgrounds, quote bars and list markers under a rich text's glyphs.
 #[doc(hidden)] pub fn emit_block_decorations(
     instances: &mut Vec<Instance>,
@@ -144,7 +155,7 @@ use super::{
 
         if first_line_of_para {
             match blk {
-                Block::Bullet(lvl) => {
+                Block::Bullet(lvl) | Block::Task { level: lvl, .. } => {
                     let l = (lvl.min(MAX_LIST_LEVEL)) as usize;
                     for c in &mut list_counts[l + 1..] {
                         *c = 0;
@@ -194,7 +205,7 @@ use super::{
                 code_run = Some((top, bot, 1, nums));
             }
             Block::Quote => quote_run = Some((top, bot)),
-            Block::Bullet(_) => {
+            Block::Bullet(_) | Block::Task { .. } => {
                 let indent = (blk.indent_pt(spec.style.size) * s).round();
                 markers.push((indent, baseline, blk, 0));
             }
@@ -291,6 +302,24 @@ use super::{
                     let radius = if lvl >= 2 { 1.0 * s * tk } else { d * 0.5 };
                     let c = if lvl == 1 { premul(marker_color.alpha(marker_color.a * 0.65), o, srgb) } else { mc };
                     instances.push(rect_inst([cx + glide[0], cy + glide[1], d, d], c, radius, clip, fade));
+                }
+                Block::Task { done, .. } => {
+                    let style = spec.rich_style().task;
+                    let [x, y, side] = task_box(origin[0] + indent_px * tk, baseline_y, spec.style.size, s, tk);
+                    let at = [x + glide[0], y + glide[1]];
+                    let (fill, edge) = if done { (style.done, style.done) } else { (style.fill, style.edge) };
+                    instances.push(Instance {
+                        border: premul(edge, o, srgb),
+                        params: [(s * tk).max(1.0), crate::render::KIND_RECT, 0.0, 1.0],
+                        ..rect_inst([at[0], at[1], side, side], premul(fill, o, srgb), side * TASK_RADIUS, clip, fade)
+                    });
+                    if done {
+                        let points = TASK_CHECK.map(|[cx, cy]| [at[0] + cx * side, at[1] + cy * side]);
+                        crate::runtime::paint::shape::push_stroke_segments(
+                            instances, &points, false, TASK_CHECK_WIDTH * side * 0.5, true, false, &|p| p,
+                            premul(style.check, o, srgb), clip, fade,
+                        );
+                    }
                 }
                 Block::Numbered(_) => {
                     let mut label_buf = [0u8; 12];

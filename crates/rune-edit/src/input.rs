@@ -356,7 +356,7 @@ impl TextEdit {
                     let is_soft = self.soft_breaks.binary_search(&(line_idx as u32)).is_ok();
                     if !line && !word && a == line_range.start && !is_soft && blk != Block::Paragraph {
                         match blk {
-                            Block::Bullet(lvl) | Block::Numbered(lvl) => {
+                            Block::Bullet(lvl) | Block::Numbered(lvl) | Block::Task { level: lvl, .. } => {
                                 self.set_block(if lvl > 0 { blk.with_level(lvl - 1) } else { Block::Paragraph });
                             }
                             Block::Quote | Block::Code if a == 0 || line_range.is_empty() => self.set_block(Block::Paragraph),
@@ -579,7 +579,17 @@ impl TextEdit {
         }
         let empty = a == b && line_range.is_empty();
         match blk {
-            Block::Code | Block::Bullet(_) | Block::Numbered(_) | Block::Quote => {
+            // An empty nested item goes up a level, as Backspace at its start does.
+            Block::Bullet(_) | Block::Numbered(_) | Block::Task { .. } if empty && blk.list_level() > Some(0) => {
+                self.set_block(blk.with_level(blk.list_level().map_or(0, |l| l - 1)));
+            }
+            // The new line is to be done: the one after the caret, or the one above a whole item.
+            Block::Task { done: true, .. } if a == line_range.start && !empty => self.undo_group(|e| {
+                e.insert_newline(blk, false);
+                e.toggle_task(line_idx);
+            }),
+            Block::Task { level, .. } if !empty => self.insert_newline(Block::Task { level, done: false }, false),
+            Block::Code | Block::Bullet(_) | Block::Numbered(_) | Block::Task { .. } | Block::Quote => {
                 let next_is_code = self.blocks.get(line_idx + 1) == Block::Code;
                 if empty && !continues_on_empty_line(blk, next_is_code) {
                     self.set_block(Block::Paragraph);

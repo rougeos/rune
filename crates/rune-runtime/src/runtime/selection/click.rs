@@ -481,6 +481,31 @@ impl RuntimeCore {
         unit_at(&inp.edit, ha, Unit::Char) != unit_at(&inp.edit, hb, Unit::Char)
     }
 
+    /// The line of the task in text field `i` whose box is at window point `(x, y)`: anywhere on
+    /// its first line from 3 points before the box to the text.
+    #[doc(hidden)] pub fn input_task_at(&self, i: usize, x: f32, y: f32) -> Option<usize> {
+        let n = self.tree.node(i);
+        n.input.as_ref()?.on_input_press.as_ref()?;
+        let (spec, laid) = (n.text_spec()?, n.text_layout()?);
+        if !spec.cold.blocks.iter().any(|b| matches!(b, crate::edit::Block::Task { .. })) {
+            return None;
+        }
+        let (s, size) = (self.env.scale, spec.style.size);
+        let [tx, ty] = self.input_text_point(i, x, y)?.map(|v| v * s);
+        let (mut line, mut is_first) = (0, true);
+        for l in laid.view().block_lines(spec.style.line_px() * s) {
+            if (l.top..l.bottom).contains(&ty) {
+                let block = spec.cold.blocks.get(line).copied().filter(|b| is_first && matches!(b, crate::edit::Block::Task { .. }))?;
+                let text = block.indent_pt(size) * s;
+                let [left, ..] = crate::edit::Block::task_box(text, 0.0, size, s);
+                return (left - 3.0 * s..text).contains(&tx).then_some(line);
+            }
+            is_first = l.last;
+            line += usize::from(l.last);
+        }
+        None
+    }
+
     /// Whether text field node `i` shows `Cursor::Pointer` at window point `(x, y)` (over an
     /// `on_link` link or an `on_pill_press` pill chip when not dragging a selection).
     #[doc(hidden)] pub fn input_pointer_cursor(&self, i: usize, x: f32, y: f32) -> bool {
@@ -626,7 +651,7 @@ impl RuntimeCore {
                 (Some(h.caret), glyph)
             } else { (None, None) }
         } else { (None, None) };
-        crate::InputPress::new(crate::PointerPress { x, y }, pointer, offset, glyph_offset, mods, clicks)
+        crate::InputPress::new(crate::PointerPress { x, y }, pointer, offset, glyph_offset, mods, clicks).with_task(self.input_task_at(i, x, y))
     }
 
     #[doc(hidden)] pub fn focus_input_impl(&mut self, app: &mut dyn AppDriver, path: String, x: f32, y: f32, one: &mut Tx) -> bool {
