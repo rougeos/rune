@@ -1,0 +1,1 @@
+- Fixed on Linux Wayland: a button or a key sent to a window right after one sent to a popup could be handled first, the two arriving in separate queues. It now waits until the popups have handled theirs, where an input hold is set (`set_input_hold`).

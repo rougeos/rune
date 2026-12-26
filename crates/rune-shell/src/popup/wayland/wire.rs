@@ -349,6 +349,41 @@ fn has_surface_renderer() -> bool {
     invoke_wakers(wakers);
 }
 
+/// Whether an open popup was sent a button or a key that it has not handled yet. What is already
+/// read into the popups' queue is sorted to its hosts first (the socket is not read), and the
+/// hosts it is for are woken. Input read with a window's later input is therefore seen, both
+/// coming over one connection. With no popup open this looks at nothing further.
+///
+/// Where the two were on different connections, or on different seats, no order holds between
+/// them, and this changes nothing that did.
+#[doc(hidden)] pub fn has_unhandled_input() -> bool {
+    if !has_any_controller() {
+        return false;
+    }
+    let open: Vec<usize> = CONTROLLERS
+        .try_with(|cell| {
+            let Ok(map) = cell.try_borrow() else {
+                return Vec::new();
+            };
+            map.iter()
+                .filter(|(_, slot)| matches!(slot, DisplaySlot::Live(c) if !c.popups.is_empty()))
+                .map(|(ptr, _)| *ptr)
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut waiting = false;
+    for ptr in open {
+        drain_pending_and_wake(ptr);
+        waiting |= try_with_live_controller(ptr, |c| {
+            c.state.events_by_host.values().flatten().any(|event| {
+                matches!(event, WirePopupEvent::PointerButton { .. } | WirePopupEvent::KeyboardKey(_))
+            })
+        })
+        .unwrap_or(false);
+    }
+    waiting
+}
+
 /// Opens a Wayland `xdg_popup` with a real Rune-owned [`surface::PopupSurface`] attached before
 /// `get_popup`, `xdg_popup.grab`, and initial `wl_surface.commit()`.
 #[allow(unsafe_code, clippy::too_many_arguments)]

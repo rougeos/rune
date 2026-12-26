@@ -183,6 +183,8 @@ impl DisplayPopups {
             return;
         }
         let ptr = self.display_ptr;
+        // A window's button or key waits for one a popup was sent before it.
+        crate::input::hold::set_popup_input_probe(super::has_unhandled_input);
         self.watch = Some(watch_display_queue(
             move || {
                 CONTROLLERS

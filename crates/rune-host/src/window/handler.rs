@@ -430,8 +430,10 @@ impl ApplicationHandler<WakeEvent> for Windows {
     }
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         // Discrete input that must wait for the app's answer to earlier input (`input::hold`), or
-        // for the handlers of earlier input that the window has queued and not yet run.
-        let queued = self.hosts.iter().flatten().find(|h| h.owns(id)).and_then(|h| h.as_inspect_host_ref()).is_some_and(|h| h.app.rt().has_input_waiting());
+        // for the handlers of earlier input that the window has queued and not yet run, or for
+        // input a popup was sent before this and has not handled.
+        let queued = self.hosts.iter().flatten().find(|h| h.owns(id)).and_then(|h| h.as_inspect_host_ref()).is_some_and(|h| h.app.rt().has_input_waiting())
+            || crate::input::hold::behind_popup_input(&event);
         let Some(event) = crate::input::hold::take(id, event, queued) else { return };
         self.guard(event_loop, |this| {
             let _handling = crate::quit::handling();
