@@ -62,6 +62,7 @@ const SUB: u32 = 16;
 #[doc(hidden)] pub fn block_id(id: NodeId, k: usize) -> AkId { AkId((id.0 << SUB) | (BLOCK_BASE + k as u64).min(ICON_BASE - 1)) }
 /// A named inline icon (`InlineIcon::label`), by its pill's index.
 #[doc(hidden)] pub fn icon_id(id: NodeId, k: usize) -> AkId { AkId((id.0 << SUB) | (ICON_BASE + k as u64).min((1 << SUB) - 1)) }
+#[doc(hidden)] pub fn sub_block(sub: u64) -> Option<usize> { (BLOCK_BASE..ICON_BASE).contains(&sub).then(|| (sub - BLOCK_BASE) as usize) }
 #[doc(hidden)] pub fn sub_link(sub: u64) -> Option<usize> { (LINK_BASE..BLOCK_BASE).contains(&sub).then(|| (sub - LINK_BASE) as usize) }
 
 /// Whether `id` is a top-level sent node (an element slot, `ROOT`, `TOOLTIP`, or `ANNOUNCER`)

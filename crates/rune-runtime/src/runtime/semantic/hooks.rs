@@ -190,6 +190,8 @@ impl QueuedActionFence {
     /// Set scroll offset on one or both axes (`set_x`/`set_y` select which axes update so a
     /// single-axis request leaves the sibling axis at its live runtime offset).
     ScrollTo { x: f64, y: f64, set_x: bool, set_y: bool },
+    /// Press the box of a text field's task, by its line.
+    Task(usize),
     /// Delegate an unhandled element action to the nearest ancestor `El::on_a11y_action`.
     Delegate(Box<DelegateAct>),
     /// Delegate a text action to the element's own `El::on_a11y_text_action`.
@@ -214,6 +216,7 @@ impl fmt::Debug for A11yAct {
             Self::ScrollIntoView => f.write_str("ScrollIntoView"),
             Self::Scroll { x, y, pages } => f.debug_struct("Scroll").field("x", x).field("y", y).field("pages", pages).finish(),
             Self::ScrollTo { x, y, set_x, set_y } => f.debug_struct("ScrollTo").field("x", &set_x.then_some(*x)).field("y", &set_y.then_some(*y)).finish(),
+            Self::Task(line) => f.debug_tuple("Task").field(line).finish(),
             Self::Delegate(d) => f.debug_struct("Delegate").field("target_key", &d.target_key).field("action", &d.action).finish(),
             Self::DelegateText(d) => match &d.payload {
                 DelegateTextPayload::SetTextSelection { anchor, focus } => f.debug_struct("SetTextSelection").field("anchor", anchor).field("focus", focus).finish(),

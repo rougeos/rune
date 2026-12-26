@@ -5,10 +5,11 @@
 
 #![cfg_attr(not(feature = "text-edit"), allow(dead_code, unused_imports))]
 
-use rune_a11y::{Node as AkNode, NodeId as AkId, Rect as AkRect, Role, TextDirection, TextPosition, TextSelection};
+use rune_a11y::{Action as Ak, Node as AkNode, NodeId as AkId, Rect as AkRect, Role, TextDirection, TextPosition, TextSelection, Toggled};
 use std::borrow::Cow;
 
-use super::tree::{LINK_BASE, Walk, block_id, element_id, icon_id, line_id, lines_box_id, round};
+use super::tree::{BLOCK_BASE, ICON_BASE, LINK_BASE, Walk, block_id, element_id, icon_id, line_id, lines_box_id, round};
+use crate::edit::Block;
 use crate::el::{Extract, TextSpec};
 use crate::a11y_ext::SemanticViewA11yExt;
 use crate::runtime::semantic::SemanticView;
@@ -100,6 +101,25 @@ use lang::for_each_run;
 const FIELD_SELECTION: bool = cfg!(any(target_os = "windows", target_os = "macos", target_os = "linux", target_os = "android"));
 
 
+/// Whether a text's headings and tasks are nodes of their own, round their lines' runs.
+#[doc(hidden)] pub fn has_block_nodes(spec: &TextSpec) -> bool {
+    spec.cold.blocks.iter().any(|b| b.is_heading() || matches!(b, Block::Task { .. }))
+}
+
+/// Whether paragraph `para` goes on with the heading before it, after a soft break.
+fn continues_heading(spec: &TextSpec, para: usize) -> bool {
+    let level = |p: usize| spec.cold.blocks.get(p).and_then(|b| b.heading_level());
+    para > 0 && level(para).is_some() && level(para) == level(para - 1) && spec.cold.soft_breaks.binary_search(&(para as u32)).is_ok()
+}
+
+/// The line of the task whose node is the text's `k`th block node ([`block_id`]).
+#[doc(hidden)] pub fn task_line(spec: &TextSpec, k: usize) -> Option<usize> {
+    let (line, block) = spec.cold.blocks.iter().enumerate()
+        .filter(|&(p, b)| matches!(b, Block::Task { .. }) || b.is_heading() && !continues_heading(spec, p))
+        .nth(k)?;
+    matches!(block, Block::Task { .. }).then_some(line)
+}
+
 /// Whether element `i` emits `Role::TextRun` children (and associated line-split wrappers).
 ///
 /// Non-secure editable inputs always emit runs (unless routed through [`uses_long_field`]).
@@ -146,7 +166,7 @@ const FIELD_SELECTION: bool = cfg!(any(target_os = "windows", target_os = "macos
     let runs = emits_text_runs(view, i);
     let long_field = uses_long_field(view, i);
     let found = (!long_field && runs).then(|| node_lines_local(view, i)).flatten();
-    let has_heading = spec.cold.blocks.iter().any(|b| b.is_heading());
+    let has_heading = has_block_nodes(spec);
     let mut deferred_links: Option<(Vec<Option<(AkId, AkNode)>>, Vec<bool>)> = None;
     let db = view.drawn_box(i);
     let box_base = [round(f64::from(db[0]) + w.shift[0]), round(f64::from(db[1]) + w.shift[1])];
@@ -243,11 +263,12 @@ const FIELD_SELECTION: bool = cfg!(any(target_os = "windows", target_os = "macos
         } else {
             struct OpenHeading {
                 para: usize,
-                level: u8,
+                block: Block,
                 bounds: AkRect,
                 label: String,
                 runs: Vec<(AkId, AkNode)>,
             }
+            let turns = view.allowed(i) && !view.node_disabled(i) && n.input.as_deref().is_some_and(|inp| inp.on_input_press.is_some());
             let flush_heading = |open: &mut Option<OpenHeading>,
                                  heading_idx: &mut usize,
                                  parent: &mut AkNode,
@@ -255,8 +276,14 @@ const FIELD_SELECTION: bool = cfg!(any(target_os = "windows", target_os = "macos
                 let Some(h) = open.take() else { return };
                 let hid = block_id(n.id, *heading_idx);
                 *heading_idx += 1;
-                let mut hnode = AkNode::new(Role::Heading);
-                hnode.set_level(usize::from(h.level.saturating_sub(1)));
+                let mut hnode = AkNode::new(if h.block.is_heading() { Role::Heading } else { Role::CheckBox });
+                match h.block {
+                    Block::Task { done, .. } => {
+                        hnode.set_toggled(if done { Toggled::True } else { Toggled::False });
+                        if turns { hnode.add_action(Ak::Click); }
+                    }
+                    block => hnode.set_level(usize::from(block.heading_level().unwrap_or(1).saturating_sub(1))),
+                }
                 let trimmed = h.label.trim_end_matches(['\n', '\r']);
                 if !trimmed.is_empty() {
                     hnode.set_label(trimmed);
@@ -287,17 +314,17 @@ const FIELD_SELECTION: bool = cfg!(any(target_os = "windows", target_os = "macos
                     }
                     byte_at += 1;
                 }
-                let blk = spec.cold.blocks.get(para_idx).copied().unwrap_or(crate::edit::Block::Paragraph);
-                if let Some(level) = blk.heading_level() {
-                    let is_soft = spec.cold.soft_breaks.binary_search(&(para_idx as u32)).is_ok();
+                let blk = spec.cold.blocks.get(para_idx).copied().unwrap_or(Block::Paragraph);
+                // Past the ids of blocks, a task is its text alone.
+                if blk.is_heading() || matches!(blk, Block::Task { .. }) && heading_idx + 1 < (ICON_BASE - BLOCK_BASE) as usize {
                     let continues = open.as_ref().is_some_and(|h| {
-                        h.para == para_idx || (is_soft && h.para + 1 == para_idx && h.level == level)
+                        h.para == para_idx || (h.para + 1 == para_idx && continues_heading(spec, para_idx))
                     });
                     if !continues {
                         flush_heading(&mut open, &mut heading_idx, &mut out[me].1, &mut extras);
                         open = Some(OpenHeading {
                             para: para_idx,
-                            level,
+                            block: blk,
                             bounds,
                             label: run_text.to_owned(),
                             runs: vec![(id, run)],
@@ -619,7 +646,7 @@ fn node_text_origin_with(view: SemanticView<'_>, i: usize, spec: &TextSpec, layo
             if lang::has_span_lang(&spec.cold.span_styles) {
                 lines = lang::split_lines_for_lang(Some(&content), lines, &spec.cold.span_styles, LINK_BASE as usize - 2, true);
             }
-            if !spec.redacted && !spec.cold.blocks.iter().any(|b| b.is_heading()) {
+            if !spec.redacted && !has_block_nodes(spec) {
                 let wrappable = lang::flatten_wrappable_links(spec);
                 if !wrappable.is_empty() {
                     lines = lang::split_lines_for_link_ranges(Some(&content), lines, &wrappable, LINK_BASE as usize - 2, true);
