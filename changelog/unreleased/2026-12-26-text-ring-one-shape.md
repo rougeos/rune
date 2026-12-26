@@ -1,0 +1,1 @@
+- **A range that wraps can have one ring around its lines.** `El::ring_one_shape()` draws the ring of a link and of `El::span_ring` as one outline around the line boxes that meet, with round outer and inner corners, instead of a ring a line. Off by default.

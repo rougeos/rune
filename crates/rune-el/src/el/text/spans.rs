@@ -225,6 +225,20 @@ impl El {
         }
         self
     }
+    /// Draws the ring of a range that wraps as one outline around its line boxes, in place of one
+    /// ring a line: where the boxes of two neighboring lines meet, the stretch of edge they share
+    /// is left out, and every corner is round, the outer and the inner ones. It is for the rings of
+    /// links (hover, press and keyboard focus) and of [`El::span_ring`].
+    ///
+    /// Two boxes that overlap sideways by no more than two ring widths stay two rings: the
+    /// outline's two sides would meet in the neck between them, which reads as a fault. So do
+    /// boxes with a gap between their lines.
+    pub fn ring_one_shape(mut self) -> Self {
+        if let Some(t) = &mut self.text {
+            t.cold.ring_one_shape = true;
+        }
+        self
+    }
     /// The corner radius in points of this text's rounded [`Span::bg`] backgrounds (4 by
     /// default), as a stylesheet's `border-radius` on one kind of span: a diff's changed words
     /// at 3, say, while inline code keeps 4.

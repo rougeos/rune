@@ -52,6 +52,8 @@ use super::{LineFill, TextShadow, TextSpec, TextStroke};
     /// Preserves [`El::drag_selection`](crate::El::drag_selection)`(false)` when a read-only
     /// selectable `text_input` is demoted to a selectable [`TextSpec`] leaf.
     #[doc(hidden)] pub no_drag_selection: bool,
+    /// See [`El::ring_one_shape`](crate::El::ring_one_shape).
+    #[doc(hidden)] pub ring_one_shape: bool,
     /// Resolved non-secure content language stamped during flatten (`El::lang`).
     #[doc(hidden)] pub lang: Option<crate::text::Language>,
     /// Pending authored bidi isolates (`El::isolate`), boxed out-of-line so `TextCold` stays
@@ -202,6 +204,7 @@ impl Empty for TextCold {
         secure_revealed: false,
         secure_concealed: false,
         no_drag_selection: false,
+        ring_one_shape: false,
         lang: None,
         isolates: None,
     };
