@@ -1,0 +1,1 @@
+- **The CPU painter draws small layer blurs.** `El::blur` and an entrance's or exit's blur went through the backdrop pyramid, whose narrowest blur is 1.58 device pixels, so any smaller blur was drawn that wide and an entrance snapped from blurred to sharp at its end. A smaller blur now mixes the sharp layer with that first step by its share of the variance.

@@ -17,7 +17,7 @@ pub(super) use keep::Window;
 
 use super::raster::{Exec, f16_bits_to_f32x4, f32x4_to_f16_bits};
 pub(super) use rune_paint::{Plan as Record, plan_region as plan};
-use rune_paint::{Instance, level_scissor, shader_consts};
+use rune_paint::{Instance, SIGMAS, level_scissor, shader_consts};
 
 /// Exact 0-ULP lookup table mapping an 8-bit channel (`0..=255`) to `b as f32 / 255.0`.
 pub(super) const BYTE_TO_UNORM: [f32; 256] = {
@@ -739,7 +739,14 @@ impl BlurScratch {
 /// A layer's own blur (`El::blur`) with the backdrop blur's pyramid: `px`, premultiplied B, G,
 /// R, A bytes of a `w` by `h` buffer whose edges lie past the blur's reach of what it holds,
 /// blurred by `sigma` device pixels in place.
+///
+/// The pyramid's first blur is `SIGMAS[0]` wide, and `levels` raises a smaller one to it. A smaller
+/// one is `px` itself mixed with that first blur by the share of the variance, as `levels` mixes two
+/// neighboring steps: a layer whose blur goes to nothing grows sharp without a jump.
 pub(crate) fn blur_buffer(px: &mut [u8], w: u32, h: u32, sigma: f32, exec: &dyn Exec) {
+    let share = (sigma * sigma / (SIGMAS[0] * SIGMAS[0])).min(1.0);
+    // Less than half a step of a byte at the most: no pixel would change.
+    if share * 255.0 < 0.5 { return; }
     let mut whole: Instance = bytemuck::Zeroable::zeroed();
     whole.rect = [0.0, 0.0, w as f32, h as f32];
     whole.params[0] = sigma;
@@ -757,7 +764,13 @@ pub(crate) fn blur_buffer(px: &mut [u8], w: u32, h: u32, sigma: f32, exec: &dyn 
     let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
     for (y, row) in px.chunks_exact_mut(w as usize * 4).enumerate() {
         for (x, p) in row.chunks_exact_mut(4).enumerate() {
-            let c = b.up.sample([(x as f32 + 0.5 - b.place[0]) / b.place[2], (y as f32 + 0.5 - b.place[1]) / b.place[3]]);
+            let mut c = b.up.sample([(x as f32 + 0.5 - b.place[0]) / b.place[2], (y as f32 + 0.5 - b.place[1]) / b.place[3]]);
+            if share < 1.0 {
+                for (c, sharp) in c.iter_mut().zip([p[2], p[1], p[0], p[3]]) {
+                    let sharp = sharp as f32 / 255.0;
+                    *c = sharp + (*c - sharp) * share;
+                }
+            }
             p.copy_from_slice(&[q(c[2]), q(c[1]), q(c[0]), q(c[3])]);
         }
     }
