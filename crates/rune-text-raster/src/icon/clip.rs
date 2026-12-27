@@ -33,6 +33,8 @@ const MAX_CLIP_PATHS: usize = 64;
 const MAX_CLIP_SHAPES: usize = 64;
 /// Maximum nested `clip-path` reference depth (e.g. `<clipPath clip-path="url(#...)">`).
 const MAX_CLIP_DEPTH: usize = 8;
+/// Maximum total `<clipPath>` definition and child-shape evaluations per icon render.
+const MAX_CLIP_OPS: usize = 512;
 /// Maximum tags scanned when collecting `<clipPath>` definitions or computing a group bbox.
 const MAX_SCAN_ELEMENTS: usize = 1024;
 /// Maximum element nesting depth tracked during scans.
@@ -67,6 +69,8 @@ struct ClipPathDef<'a> {
 pub struct ClipDefs<'a> {
     // Capped at `MAX_CLIP_PATHS` (64) per icon, bounding worst-case collisions.
     defs: FxHashMap<&'a str, ClipPathDef<'a>>,
+    /// Evaluations so far in the render these definitions were parsed for.
+    ops: std::cell::Cell<usize>,
 }
 
 /// Yields the next XML element start, self-closing, or end tag from `rest` (starting with `<`
@@ -260,7 +264,7 @@ impl<'a> ClipDefs<'a> {
     /// Zero allocations when `body` does not contain `clipPath`.
     pub fn parse(body: &'a str) -> Self {
         if !body.contains("clipPath") {
-            return Self { defs: FxHashMap::default() };
+            return Self { defs: FxHashMap::default(), ops: Default::default() };
         }
         let mut defs: FxHashMap<&'a str, ClipPathDef<'a>> = FxHashMap::default();
         let mut rule_stack: SmallVec<Fill, 16> = SmallVec::new();
@@ -351,7 +355,7 @@ impl<'a> ClipDefs<'a> {
             defs.entry(id).or_insert(def);
         }
 
-        Self { defs }
+        Self { defs, ops: Default::default() }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -393,6 +397,16 @@ impl<'a> ClipDefs<'a> {
         self.resolve_shape_mask(id, ctm, origin, px, || group_bbox(after_group))
     }
 
+    #[inline]
+    fn charge_op(&self) -> bool {
+        let ops = self.ops.get();
+        if ops >= MAX_CLIP_OPS {
+            return false;
+        }
+        self.ops.set(ops + 1);
+        true
+    }
+
     fn rasterize_def(
         &self,
         id: &str,
@@ -407,9 +421,12 @@ impl<'a> ClipDefs<'a> {
         if visiting.len() >= MAX_CLIP_DEPTH || visiting.contains(&addr) {
             return None;
         }
+        let len = (px as usize).saturating_mul(px as usize);
+        if !self.charge_op() {
+            return Some(vec![0u8; len]);
+        }
         visiting.push(addr);
 
-        let len = (px as usize).saturating_mul(px as usize);
         let clip_ctm = def.transform.map_or(element_ctm, |t| then(t, element_ctm));
         let shape_base_ctm = match def.units {
             ClipUnits::UserSpaceOnUse => clip_ctm,
@@ -426,6 +443,10 @@ impl<'a> ClipDefs<'a> {
         if !def.shapes.is_empty() && ctm_is_safe(shape_base_ctm) {
             let mut scratch = vec![0u8; len];
             for cs in &def.shapes {
+                if !self.charge_op() {
+                    visiting.pop();
+                    return Some(vec![0u8; len]);
+                }
                 if is_degenerate_shape(cs.el) {
                     continue;
                 }

@@ -70,10 +70,11 @@ pub fn rasterize_rgba(
         clips: vec![Clip { cover: vec![1.0; (w * h) as usize], bounds: [0, 0, w as usize, h as usize], full: true }],
         scratch: Scratch::new(),
         layers: vec![(vec![[0.0; 4]; (w * h) as usize], CompositeMode::SrcOver)],
-        pushed: 0,
-        is_over: false,
+        live_bytes: (w * h) as usize * std::mem::size_of::<[f32; 4]>(),
+        pixels_used: (w * h) as usize,
+        aborted: false,
     };
-    if !colr.paint(gid, &coords, &mut painter).ok()? || painter.is_over {
+    if !colr.paint(gid, &coords, &mut painter).ok()? || painter.aborted {
         return None;
     }
     // The layers hold premultiplied colour, and `Pixels` takes straight alpha.
@@ -81,9 +82,12 @@ pub fn rasterize_rgba(
     Some((rgba, Placement { left, top, width: w, height: h }))
 }
 
-/// The layers a glyph may hold at once, above its own, and ask for in all: an emoji holds a few.
-const MAX_LAYERS_HELD: usize = 16;
-const MAX_LAYERS_A_GLYPH: u32 = 256;
+/// Maximum simultaneous live layers (including the root layer) for one COLR glyph.
+const MAX_COLR_LAYERS: usize = 16;
+/// Maximum simultaneous live layer and clip buffer bytes for one COLR glyph (64 MiB).
+const MAX_COLR_LIVE_BYTES: usize = 64 << 20;
+/// Maximum cumulative layer and clip pixels allocated or cleared for one COLR glyph (16M px).
+const MAX_COLR_PIXEL_BUDGET: usize = 16 << 20;
 
 /// Palette 0 raw BGRA bytes, read where a paint asks for a colour: Segoe UI Emoji's has thousands
 /// of entries and a glyph uses a handful.
@@ -135,10 +139,12 @@ struct Painter<'a, 'c> {
     clips: Vec<Clip>,
     /// Premultiplied RGBA layers, each with the mode it merges down with.
     layers: Vec<(Vec<[f32; 4]>, CompositeMode)>,
-    /// The layers asked for so far.
-    pushed: u32,
-    /// The glyph asked for more layers than it may: it is not drawn, and nothing more is painted.
-    is_over: bool,
+    /// Live bytes held by `layers` and `clips`.
+    live_bytes: usize,
+    /// Cumulative layer and clip pixels charged against `MAX_COLR_PIXEL_BUDGET`.
+    pixels_used: usize,
+    /// Set once a depth, memory, or pixel budget is exceeded so remaining paint ops are skipped.
+    aborted: bool,
     /// Analytic mask rasterizer scratch buffers, kept across a glyph's masks.
     scratch: Scratch,
 }
@@ -245,6 +251,34 @@ impl Painter<'_, '_> {
             }
         }
         Clip { cover, bounds: [x0, y0, x1, y1], full: false }
+    }
+
+    fn charge_pixels(&mut self, px: usize) -> bool {
+        let next = self.pixels_used.saturating_add(px);
+        if next > MAX_COLR_PIXEL_BUDGET {
+            self.aborted = true;
+            return false;
+        }
+        self.pixels_used = next;
+        true
+    }
+
+    fn reserve_live_bytes(&mut self, bytes: usize) -> bool {
+        if self.live_bytes.saturating_add(bytes) > MAX_COLR_LIVE_BYTES {
+            self.aborted = true;
+            return false;
+        }
+        self.live_bytes += bytes;
+        true
+    }
+
+    fn push_clip(&mut self, path: &[Command]) {
+        let clip = self.mask(path);
+        let px = clip.cover.len();
+        if !self.charge_pixels(px) || !self.reserve_live_bytes(px * std::mem::size_of::<f32>()) {
+            return;
+        }
+        self.clips.push(clip);
     }
 }
 
@@ -398,21 +432,23 @@ fn composite(mode: CompositeMode, src: [f32; 4], dst: [f32; 4]) -> [f32; 4] {
 
 impl ColorPainter for Painter<'_, '_> {
     fn push_transform(&mut self, transform: Transform) {
+        if self.aborted { return; }
         let t = concat(&self.transform(), &transform);
         self.transforms.push(t);
     }
 
     fn pop_transform(&mut self) {
-        if self.transforms.len() > 1 { self.transforms.pop(); }
+        if !self.aborted && self.transforms.len() > 1 { self.transforms.pop(); }
     }
 
     fn push_clip_glyph(&mut self, glyph_id: GlyphId) {
+        if self.aborted { return; }
         let path = self.glyph_path(glyph_id);
-        let clip = self.mask(&path);
-        self.clips.push(clip);
+        self.push_clip(&path);
     }
 
     fn push_clip_box(&mut self, b: ClipBox) {
+        if self.aborted { return; }
         let t = self.transform();
         let corners = [(b.x_min, b.y_min), (b.x_max, b.y_min), (b.x_max, b.y_max), (b.x_min, b.y_max)];
         let mut path: Vec<Command> = corners.iter().enumerate().map(|(i, &(x, y))| {
@@ -420,16 +456,19 @@ impl ColorPainter for Painter<'_, '_> {
             if i == 0 { Command::MoveTo(Vector::new(x, y)) } else { Command::LineTo(Vector::new(x, y)) }
         }).collect();
         path.push(Command::Close);
-        let clip = self.mask(&path);
-        self.clips.push(clip);
+        self.push_clip(&path);
     }
 
     fn pop_clip(&mut self) {
-        if self.clips.len() > 1 { self.clips.pop(); }
+        if !self.aborted && self.clips.len() > 1
+            && let Some(clip) = self.clips.pop()
+        {
+            self.live_bytes = self.live_bytes.saturating_sub(clip.cover.len() * std::mem::size_of::<f32>());
+        }
     }
 
     fn fill(&mut self, brush: Brush<'_>) {
-        if self.is_over { return; }
+        if self.aborted { return; }
         let Some(inv) = invert(&self.transform()) else { return };
         let w = self.w as usize;
         let (Some(clip), Some((layer, _))) = (self.clips.last(), self.layers.last_mut()) else { return };
@@ -438,7 +477,7 @@ impl ColorPainter for Painter<'_, '_> {
 
     /// Most of an emoji's paints: a glyph's shape filled, its mask used once and not kept as a clip.
     fn fill_glyph(&mut self, glyph_id: GlyphId, brush_transform: Option<Transform>, brush: Brush<'_>) {
-        if self.is_over { return; }
+        if self.aborted { return; }
         let path = self.glyph_path(glyph_id);
         let clip = self.mask(&path);
         let t = brush_transform.map_or(self.transform(), |b| concat(&self.transform(), &b));
@@ -449,19 +488,37 @@ impl ColorPainter for Painter<'_, '_> {
     }
 
     fn push_layer(&mut self, composite_mode: CompositeMode) {
-        // A layer is the whole glyph's size, up to 16 MiB.
-        self.pushed = self.pushed.saturating_add(1);
-        self.is_over |= self.layers.len() > MAX_LAYERS_HELD || self.pushed > MAX_LAYERS_A_GLYPH;
-        if self.is_over { return; }
-        self.layers.push((vec![[0.0; 4]; (self.w * self.h) as usize], composite_mode));
+        if self.aborted { return; }
+        let len = (self.w as usize) * (self.h as usize);
+        if self.layers.len() >= MAX_COLR_LAYERS || !self.charge_pixels(len) {
+            self.aborted = true;
+            return;
+        }
+        let bytes = len * std::mem::size_of::<[f32; 4]>();
+        if !self.reserve_live_bytes(bytes) { return; }
+        let mut fresh = Vec::new();
+        if fresh.try_reserve_exact(len).is_err() {
+            self.live_bytes = self.live_bytes.saturating_sub(bytes);
+            self.aborted = true;
+            return;
+        }
+        fresh.resize(len, [0.0; 4]);
+        self.layers.push((fresh, composite_mode));
     }
 
     fn pop_layer(&mut self) {
-        if self.is_over || self.layers.len() < 2 { return; }
+        if self.aborted || self.layers.len() < 2 { return; }
         let Some((top, mode)) = self.layers.pop() else { return };
-        let Some((under, _)) = self.layers.last_mut() else { return };
-        for (d, s) in under.iter_mut().zip(&top) {
-            *d = composite(mode, *s, *d);
+        self.live_bytes = self.live_bytes.saturating_sub(top.len() * std::mem::size_of::<[f32; 4]>());
+        let (w, h) = (self.w as usize, self.h as usize);
+        let [x0, y0, x1, y1] = self.clips.last().map_or([0, 0, w, h], |c| c.bounds);
+        if let Some((under, _)) = self.layers.last_mut() {
+            for y in y0..y1 {
+                let row = y * w;
+                for (d, s) in under[row + x0..row + x1].iter_mut().zip(&top[row + x0..row + x1]) {
+                    *d = composite(mode, *s, *d);
+                }
+            }
         }
     }
 }
