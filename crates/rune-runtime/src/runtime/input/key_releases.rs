@@ -710,6 +710,16 @@ impl RuntimeCore {
                     .or(on_pressing_change)
             })
             .flatten();
+        // A release too soon to be seen leaves the look, and the observer's `false`, for later.
+        let pressing_cb = match target {
+            Some(i) if self.linger_press(i, self.pointer.space_armed_at) => {
+                if let Some((f, _)) = pressing_cb {
+                    self.defer_space_end(i, f);
+                }
+                None
+            }
+            _ => pressing_cb,
+        };
         let saved = pressing_cb.map(|(f, node_local)| {
             tx.with_physical_key(None, |tx| f(app.states(), false, tx));
             if node_local {

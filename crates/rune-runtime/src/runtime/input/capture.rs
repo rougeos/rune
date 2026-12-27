@@ -12,7 +12,7 @@ use rune_motion::NodeId;
 #[doc(hidden)] pub use stamp::InteractionStamp;
 #[doc(hidden)] pub mod press;
 mod pressing;
-#[doc(hidden)] pub use press::{FirstClick, Held, Hit, HitEvent, Press};
+#[doc(hidden)] pub use press::{FirstClick, Held, Hit, HitEvent, Press, PressLinger};
 
 use crate::PointerButton;
 #[cfg(any(test, feature = "test-helpers"))]
@@ -172,6 +172,10 @@ impl GestureOwners {
     pressing_pending: Vec<(u64, u32)>,
     /// `on_drag` handlers of cancelled drags, kept so the queued cancelled `Up` still reaches them.
     drag_gone: Vec<(String, crate::el::DragFn)>,
+    /// Elements still drawn pressed after a press shorter than their `El::press_hold`.
+    #[doc(hidden)] pub press_lingers: Vec<PressLinger>,
+    /// When the Space now held was armed, for an element that presses on its release.
+    #[doc(hidden)] pub space_armed_at: f64,
     /// The presses counted into `Drag::clicks` and `Tx::press_clicks`.
     #[doc(hidden)] pub press_clicks: crate::runtime::press_run::ClickRuns,
     /// The held press's drag repeat (`Tx::drag_repeat_after`).
@@ -232,6 +236,7 @@ impl PointerState {
         self.text_hover.rest();
         shrink_vec(&mut self.pressing_gone, 8);
         shrink_vec(&mut self.pressing_pending, 8);
+        shrink_vec(&mut self.press_lingers, 8);
         shrink_vec(&mut self.other_buttons_down, 8);
         self.hover_hold.rest();
     }
@@ -268,6 +273,8 @@ impl PointerState {
             pressing_gone: Vec::new(),
             pressing_bounds: None,
             pressing_pending: Vec::new(),
+            press_lingers: Vec::new(),
+            space_armed_at: 0.0,
             drag_gone: Vec::new(),
             hover_delays: Default::default(),
             hover_paused: false,
@@ -707,6 +714,7 @@ impl PointerState {
         self.pressing_gone.clear();
         self.pressing_bounds = None;
         self.pressing_pending.clear();
+        self.press_lingers.clear();
         self.end_press_repeat();
         self.secondary = Secondary::Up;
         self.clear_buttons_down();

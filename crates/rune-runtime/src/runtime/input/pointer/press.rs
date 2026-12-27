@@ -617,6 +617,15 @@ impl RuntimeCore {
             None
         };
         let Some(held) = self.pointer.press.release(first) else { return false };
+        // A click, even one over before a frame, is seen (`El::press_hold`).
+        if held.inside()
+            && held.button == crate::PointerButton::Primary
+            && held.modified_press.is_none()
+            && !(held.moved && held.drag_handler.is_some())
+            && let Some(i) = self.live_index(&held.path)
+        {
+            self.linger_press(i, held.down_at);
+        }
         self.sync_pressing_observer(false);
         let (inside, double) = (held.inside(), held.hit.second());
         let capture::Held { path, drag: d, button, at, down_at, moved, left, link, pressed_on_down, drag_handler, modified_press, activation, vel, .. } = *held;

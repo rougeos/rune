@@ -422,6 +422,11 @@ impl Node {
             && self.has_a11y_text_action()
     }
 
+    #[inline]
+    #[doc(hidden)] pub fn press_hold(&self) -> Option<f32> {
+        self.press_visual_extra().and_then(crate::el::data::PressVisualExtra::press_hold)
+    }
+
     /// Whether its text is a secret: marked secure, redacted, or a secure field.
     #[inline]
     #[doc(hidden)] pub fn is_secure(&self) -> bool {

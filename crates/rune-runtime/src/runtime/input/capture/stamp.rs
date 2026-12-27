@@ -186,6 +186,9 @@ impl crate::runtime::RuntimeCore {
             false.hash(&mut hh);
         }
         self.kbd.armed_space.node().map(|id| id.0).hash(&mut hh);
+        for linger in &self.pointer.press_lingers {
+            linger.node.0.hash(&mut hh);
+        }
         self.pointer
             .hover_hold
             .active_alone

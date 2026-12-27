@@ -6,6 +6,13 @@ use super::{PointerState, PressingGone};
 use crate::runtime::types::NodePath;
 
 impl PointerState {
+    /// When the next element drawn pressed past its press (`El::press_hold`) goes to rest.
+    #[inline]
+    #[doc(hidden)]
+    pub fn press_linger_deadline(&self) -> Option<f64> {
+        self.press_lingers.iter().map(|l| l.until).min_by(f64::total_cmp)
+    }
+
     #[inline]
     #[doc(hidden)]
     pub fn next_pressing_id(&mut self) -> u64 {

@@ -77,6 +77,7 @@ impl RuntimeCore {
             self.fire_touch_hold(app);
         }
         self.fire_mouse_long_press();
+        self.fire_press_lingers();
         self.fire_keymap_timeout();
         self.fire_paste_timeout();
         let (wake, spell_marked) =

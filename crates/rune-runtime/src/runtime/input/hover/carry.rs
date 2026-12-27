@@ -256,18 +256,13 @@ impl RuntimeCore {
     }
 
     fn carried_press_down(&self, i: usize) -> bool {
-        if self.subtree_exiting(i)
-            || !self.allowed(i)
-            || (self.tree.has_disabled && self.node_disabled(i))
-        {
+        if self.subtree_exiting(i) || (self.tree.has_disabled && self.node_disabled(i)) {
             return false;
         }
         let target = if self.tree.node(i).is_group_press()
             && let Some(g) = self.press_group_above(i)
         {
-            if self.subtree_exiting(g)
-                || !self.allowed(g)
-                || (self.tree.has_disabled && self.node_disabled(g))
+            if self.subtree_exiting(g) || (self.tree.has_disabled && self.node_disabled(g))
             {
                 return false;
             }
@@ -276,6 +271,12 @@ impl RuntimeCore {
             i
         };
         let n = self.tree.node(target);
+        if self.pointer.press_lingers.iter().any(|l| l.node == n.id) {
+            return true;
+        }
+        if !self.allowed(i) || !self.allowed(target) {
+            return false;
+        }
         let path = n.path.as_str();
         let captured = self.pointer.captured_path() == Some(path);
         let capture_inside = if !captured {

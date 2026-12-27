@@ -126,6 +126,7 @@ impl RuntimeCore {
                 .pointer
                 .mouse_long_press_deadline()
                 .is_some_and(|d| d <= self.clock);
+        let due_linger = self.pointer.press_linger_deadline().is_some_and(|d| d <= self.clock);
         let due_arena = self
             .pointer
             .gesture_arena_deadline()
@@ -139,6 +140,7 @@ impl RuntimeCore {
             polled
                 || due.any()
                 || due_touch
+                || due_linger
                 || due_arena
                 || due_help
                 || due_repeat
@@ -152,6 +154,7 @@ impl RuntimeCore {
         let any_input_timer = due_repeat
             || due_arena
             || due_touch
+            || due_linger
             || due_keymap
             || due_paste
             || self.pointer.hover_delays.waiting()

@@ -1,0 +1,1 @@
+- **Added `El::press_hold(seconds)`, a shortest time for a pressed look.** A click, a tap, Space or Return over sooner than `seconds` is still drawn pressed until that long after it began; the runtime wakes once to draw the element at rest. `on_press` runs when it did before, and `on_pressing_change(false)` waits with the look. Nothing changes for an element that does not ask.

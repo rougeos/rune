@@ -3,6 +3,80 @@
 use super::*;
 
 impl RuntimeCore {
+    /// Draws node `i` pressed until its `El::press_hold` has passed since `from`, however soon
+    /// its press ends. False when it asks for none, or that time is over.
+    #[doc(hidden)] pub fn linger_press(&mut self, i: usize, from: f64) -> bool {
+        let Some(seconds) = self.tree.node(i).press_hold() else { return false };
+        let until = from + f64::from(seconds);
+        if until <= self.now_clock() || !self.allowed(i) || self.node_disabled(i) {
+            return false;
+        }
+        let node = self.tree.node(i).id;
+        match self.pointer.press_lingers.iter_mut().find(|l| l.node == node) {
+            Some(linger) => linger.until = until,
+            None => self.pointer.press_lingers.push(capture::PressLinger { node, until, observer: None }),
+        }
+        self.pointer.hover_dirty = true;
+        true
+    }
+
+    /// A press made by a key, over as soon as it is made.
+    #[doc(hidden)] pub fn linger_key_press(&mut self, i: usize) {
+        if self.linger_press(i, self.now_clock()) {
+            self.begin_key_pressing(i);
+            self.end_key_pressing();
+        }
+    }
+
+    /// Puts to rest the elements whose time is over, telling their observers.
+    #[doc(hidden)] pub fn fire_press_lingers(&mut self) {
+        let clock = self.clock;
+        while let Some(k) = self.pointer.press_lingers.iter().position(|l| l.until <= clock) {
+            let linger = self.pointer.press_lingers.remove(k);
+            if let Some((path, id)) = linger.observer {
+                self.queue_pressing_end(path, id);
+            }
+            self.pointer.hover_dirty = true;
+        }
+    }
+
+    fn queue_pressing_end(&mut self, path: types::NodePath, id: u64) {
+        self.pointer.note_pressing_queued(id);
+        self.frame.queue.push_press(Action::PressingChange(path, false, id), None);
+    }
+
+    fn press_linger_at(&mut self, path: &str) -> Option<&mut capture::PressLinger> {
+        let node = self.tree.node(self.node_index(path)?).id;
+        self.pointer.press_lingers.iter_mut().find(|l| l.node == node)
+    }
+
+    /// Before a new press on `path`: the `false` an earlier one still waits with goes first.
+    fn flush_press_linger(&mut self, path: &str) {
+        if let Some((path, id)) = self.press_linger_at(path).and_then(|l| l.observer.take()) {
+            self.queue_pressing_end(path, id);
+        }
+    }
+
+    /// Whether observer `id`'s `false` now waits for its element to stop looking pressed.
+    fn defer_pressing_end(&mut self, path: &types::NodePath, id: u64) -> bool {
+        match self.press_linger_at(path.as_str()) {
+            Some(linger) if linger.observer.is_none() => {
+                linger.observer = Some((path.clone(), id));
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The same for the observer of a Space that presses on its release, which holds no id.
+    #[doc(hidden)] pub fn defer_space_end(&mut self, i: usize, handler: crate::el::WindowFocusFn) {
+        let path = self.tree.node(i).path.clone();
+        let id = self.pointer.next_pressing_id();
+        if self.defer_pressing_end(&path, id) {
+            self.pointer.push_pressing_gone(capture::PressingGone { id, path, handler, delivered: true });
+        }
+    }
+
     #[inline]
     fn share_pressing_path(&self, path: &str) -> types::NodePath {
         self.tree
@@ -42,6 +116,7 @@ impl RuntimeCore {
             return;
         };
         let adopted = self.disarm_space_for_pointer(Some((node_id, link)));
+        self.flush_press_linger(node_path.as_str());
         let id = self.pointer.next_pressing_id();
         self.pointer.pressing_observer = Some(Box::new(capture::PressingObserver {
             id,
@@ -72,6 +147,9 @@ impl RuntimeCore {
             handler,
             delivered,
         });
+        if self.defer_pressing_end(&path, id) {
+            return;
+        }
         let queued = self.frame.queue.len();
         let activation = (!observed).then_some(activation).flatten();
         self.pointer.note_pressing_queued(id);
@@ -102,6 +180,7 @@ impl RuntimeCore {
             return;
         };
         let path = self.tree.node(i).path.clone();
+        self.flush_press_linger(path.as_str());
         let id = self.pointer.next_pressing_id();
         self.pointer.key_pressing = Some(Box::new(capture::PressingObserver {
             id,
@@ -120,8 +199,9 @@ impl RuntimeCore {
         let Some(old) = self.pointer.key_pressing.take() else { return };
         let capture::PressingObserver { id, path, handler, delivered, .. } = *old;
         self.pointer.push_pressing_gone(capture::PressingGone { id, path: path.clone(), handler, delivered });
-        self.pointer.note_pressing_queued(id);
-        self.frame.queue.push_press(Action::PressingChange(path, false, id), None);
+        if !self.defer_pressing_end(&path, id) {
+            self.queue_pressing_end(path, id);
+        }
     }
 
     /// Follows a held press whose path shifted across an unkeyed ancestor's sibling change,
@@ -192,6 +272,11 @@ impl RuntimeCore {
     /// Clears transient pointer state when leaving a stage or recovering from a panic, queuing
     /// `false` for any `El::on_pressing_change` observer that already delivered `true`.
     #[doc(hidden)] pub fn clear_pointer_for_stage(&mut self) {
+        for linger in std::mem::take(&mut self.pointer.press_lingers) {
+            if let Some((path, id)) = linger.observer {
+                self.queue_pressing_end(path, id);
+            }
+        }
         let mut pending_false: Vec<capture::PressingGone> = self.pointer
             .take_all_pressing_gone()
             .into_iter()

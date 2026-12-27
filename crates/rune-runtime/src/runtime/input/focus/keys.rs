@@ -201,6 +201,7 @@ impl RuntimeCore {
         if tx.key_repeat { tx.local_only = true; return true; }
         let f = self.tree.node(i).handlers.on_press.clone().unwrap();
         log_event!(self, "default {}", self.tree.node(i).path);
+        self.linger_key_press(i);
         f(app.states(), tx);
         if self.is_node_local_only(i) { tx.local_only = true; }
         true
@@ -645,7 +646,12 @@ impl RuntimeCore {
                 && let Some(f) = self.tree.node(i).handlers.on_press.clone()
             {
                 // Space held shows as a press until the key comes up (`begin_key_pressing`).
-                if space { self.begin_key_pressing(i); }
+                if space {
+                    self.begin_key_pressing(i);
+                    self.linger_press(i, self.now_clock());
+                } else {
+                    self.linger_key_press(i);
+                }
                 tx.with_physical_key(physical_key, |tx| f(app.states(), tx));
                 if self.is_node_local_only(i) { tx.local_only = true; }
                 return Handled;
