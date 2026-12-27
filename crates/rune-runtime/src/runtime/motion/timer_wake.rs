@@ -735,12 +735,14 @@ impl RuntimeCore {
     }
 
     /// Whether an input timer that only a frame fires is due (`fire_frame_input_timers_cold`): a
-    /// finger's or the pointer's hold, a finger's delayed pressed look, a gesture arena's, a key
+    /// finger's or the pointer's hold, a finger's delayed pressed look,
+    /// the end of a press kept drawn, a gesture arena's, a key
     /// sequence's or a paste's timeout. A poll alone leaves it due and not fired.
     #[doc(hidden)] pub fn input_timer_due(&self) -> bool {
         [
             self.pointer.touch_hold_deadline(),
             self.pointer.touch_press_delay_deadline(),
+            self.pointer.press_linger_deadline(),
             self.pointer.mouse_long_press_deadline(),
             self.pointer.gesture_arena_deadline(),
             self.kbd.keymap.pending_deadline(),

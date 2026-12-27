@@ -17,7 +17,7 @@ use super::El;
     #[doc(hidden)] pub directional_wrap: bool,
 }
 
-/// Additive press-group, inset-scale, and reduced-motion-snap metadata stored inside
+/// Additive press-group, inset-scale, reduced-motion-snap and press-hold metadata stored inside
 /// `ElRare::data` so `VisualRare` stays struct-literal compatible.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[doc(hidden)] pub struct PressVisualExtra {
@@ -26,12 +26,19 @@ use super::El;
     #[doc(hidden)] pub press_snap_reduced: bool,
     /// `[dx.to_bits(), dy.to_bits()]` when `El::press_scale_inset` is active.
     #[doc(hidden)] pub press_inset_bits: Option<[u32; 2]>,
+    /// `seconds.to_bits()` of `El::press_hold`.
+    #[doc(hidden)] pub press_hold_bits: Option<u32>,
 }
 
 impl PressVisualExtra {
     #[inline]
     #[doc(hidden)] pub fn press_inset(self) -> Option<[f32; 2]> {
         self.press_inset_bits.map(|[x, y]| [f32::from_bits(x), f32::from_bits(y)])
+    }
+
+    #[inline]
+    #[doc(hidden)] pub fn press_hold(self) -> Option<f32> {
+        self.press_hold_bits.map(f32::from_bits)
     }
 }
 

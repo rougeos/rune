@@ -159,13 +159,13 @@ impl RuntimeCore {
     }
 
     fn press_down_node(&self, i: usize, captured: Option<&str>) -> bool {
-        if !self.allowed(i) || (self.tree.has_disabled && self.node_disabled(i)) {
+        if self.tree.has_disabled && self.node_disabled(i) {
             return false;
         }
         let target = if self.tree.node(i).is_group_press()
             && let Some(g) = self.press_group_above(i)
         {
-            if !self.allowed(g) || (self.tree.has_disabled && self.node_disabled(g)) {
+            if self.tree.has_disabled && self.node_disabled(g) {
                 return false;
             }
             g
@@ -173,6 +173,13 @@ impl RuntimeCore {
             i
         };
         let n = self.tree.node(target);
+        // Before asking what a modal allows: the click that opened one is still shown.
+        if self.pointer.press_lingers.iter().any(|l| l.node == n.id) {
+            return true;
+        }
+        if !self.allowed(i) || !self.allowed(target) {
+            return false;
+        }
         if self.kbd.armed_space.node() == Some(n.id) {
             return true;
         }

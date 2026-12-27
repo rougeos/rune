@@ -274,6 +274,17 @@ impl El {
         self.group_press().press_scale_inset(inset_x, inset_y)
     }
 
+    /// The shortest time this element looks pressed: a click or a key press over sooner is still
+    /// drawn pressed until `seconds` have passed since it began, and then goes to rest. Its
+    /// `on_press` runs when it always did; `on_pressing_change(false)` waits with the look. A
+    /// press that lasts longer ends at its release, and one that is cancelled, or let go outside
+    /// the element, ends at once. Zero asks for nothing.
+    pub fn press_hold(mut self, seconds: f32) -> Self {
+        let bits = (seconds.is_finite() && seconds > 0.0).then(|| seconds.to_bits());
+        self.update_press_visual_extra(|p| p.press_hold_bits = bits);
+        self
+    }
+
     /// Under Reduce Motion, snap [`Self::press_scale`] / [`Self::press_scale_xy`] /
     /// [`Self::press_scale_inset`] directly to the pressed target while held (and back to `1.0` on
     /// release) instead of keeping it at `1.0`. Defaults to `false`.

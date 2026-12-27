@@ -55,6 +55,15 @@ impl Hit {
     #[doc(hidden)] pub touch: bool,
 }
 
+/// An element that goes on looking pressed after its press ended, until `until` (`El::press_hold`).
+#[derive(Debug)]
+#[doc(hidden)] pub struct PressLinger {
+    #[doc(hidden)] pub node: rune_motion::NodeId,
+    #[doc(hidden)] pub until: f64,
+    /// The `on_pressing_change` observer, path and id, whose `false` waits for `until`.
+    #[doc(hidden)] pub observer: Option<(crate::runtime::types::NodePath, u64)>,
+}
+
 /// A press the pointer holds on element `path`.
 #[derive(Clone)]
 #[doc(hidden)] pub struct Held {

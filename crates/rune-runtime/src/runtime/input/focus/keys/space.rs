@@ -210,6 +210,7 @@ impl RuntimeCore {
             .and_then(|h| h.on_pressing_change.clone())
             .map(|f| (f, self.is_node_local_only(i)));
         let delivered = pressing_cb.is_some();
+        self.pointer.space_armed_at = self.now_clock();
         self.kbd.armed_space = ArmedSpace::Held {
             key,
             node,
