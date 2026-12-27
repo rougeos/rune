@@ -10,6 +10,7 @@ pub mod colr;
 pub mod coretext_match;
 pub mod effects;
 mod icons;
+mod lanczos;
 pub mod macos;
 pub mod state;
 #[doc(hidden)]
