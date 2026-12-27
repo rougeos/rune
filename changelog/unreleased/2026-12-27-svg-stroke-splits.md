@@ -1,0 +1,1 @@
+- **A stroke's curves are split a bounded number of times.** The room grows with the path, far past what shapes on a surface take; a stroke that needs more is not drawn.
