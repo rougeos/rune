@@ -605,6 +605,7 @@ fn block_json(b: Block) -> Value {
         Block::Rule => json!("r"),
         Block::Bullet(l) => json!(["b", l]),
         Block::Numbered(l) => json!(["n", l]),
+        Block::NumberedFrom { level, number } => json!(["n", level, number]),
         Block::Task { level, done } => json!([if done { "x" } else { "t" }, level]),
         Block::Heading(l) => json!(["h", l]),
     }
@@ -673,7 +674,10 @@ fn meta_from(v: HistNode<'_>) -> Option<(WipeGuard<Meta>, Option<usize>)> {
             (Some("c"), ..) => Some(Block::Code),
             (Some("r"), ..) => Some(Block::Rule),
             (_, Some("b"), Some(l)) => Some(Block::Bullet(list(l))),
-            (_, Some("n"), Some(l)) => Some(Block::Numbered(list(l))),
+            (_, Some("n"), Some(l)) => Some(match b.index(2).and_then(HistNode::as_u64) {
+                Some(n) => Block::NumberedFrom { level: list(l), number: u32::try_from(n).unwrap_or(u32::MAX) },
+                None => Block::Numbered(list(l)),
+            }),
             (_, Some("t"), Some(l)) => Some(Block::Task { level: list(l), done: false }),
             (_, Some("x"), Some(l)) => Some(Block::Task { level: list(l), done: true }),
             (_, Some("h"), Some(l)) => Some(Block::Heading(

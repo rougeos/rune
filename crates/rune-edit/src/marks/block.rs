@@ -81,7 +81,9 @@ impl TextEdit {
     fn commit_block_change(&mut self, first: usize, last: usize, block: Block, f: impl FnMut(Block) -> Block) {
         self.break_history_group();
         let before = self.snapshot();
+        let was = self.blocks.snapshot_sparse();
         self.blocks.update_range(first, last, f);
+        self.blocks.renumber(&was, first, last, last + 1);
         if block == Block::Code {
             self.typing = Typing::Inherited;
         }
@@ -159,6 +161,7 @@ impl TextEdit {
             }
             None => cur,
         });
+        self.sync_invariants();
         self.record_change(before, EditKind::Other);
         true
     }

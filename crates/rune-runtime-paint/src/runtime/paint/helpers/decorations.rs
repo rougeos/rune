@@ -166,13 +166,13 @@ const TASK_CHECK_WIDTH: f32 = 0.107;
                         markers.push((indent, baseline, blk, 0));
                     }
                 }
-                Block::Numbered(lvl) => {
+                Block::Numbered(lvl) | Block::NumberedFrom { level: lvl, .. } => {
                     let l = (lvl.min(MAX_LIST_LEVEL)) as usize;
                     for c in &mut list_counts[l + 1..] {
                         *c = 0;
                     }
                     if !is_soft {
-                        list_counts[l] += 1;
+                        list_counts[l] = blk.list_number(list_counts[l]);
                         let indent = (blk.indent_pt(spec.style.size) * s).round();
                         markers.push((indent, baseline, blk, list_counts[l]));
                     }
@@ -209,9 +209,9 @@ const TASK_CHECK_WIDTH: f32 = 0.107;
                 let indent = (blk.indent_pt(spec.style.size) * s).round();
                 markers.push((indent, baseline, blk, 0));
             }
-            Block::Numbered(_) => {
+            Block::Numbered(_) | Block::NumberedFrom { .. } => {
                 let indent = (blk.indent_pt(spec.style.size) * s).round();
-                markers.push((indent, baseline, blk, 1));
+                markers.push((indent, baseline, blk, blk.list_number(0)));
             }
             Block::Rule => {
                 let rule_h = if tk == 1.0 { (1.0 * s).round().max(1.0) } else { (1.0 * s * tk).max(1.0 * tk) };
@@ -321,7 +321,7 @@ const TASK_CHECK_WIDTH: f32 = 0.107;
                         );
                     }
                 }
-                Block::Numbered(_) => {
+                Block::Numbered(_) | Block::NumberedFrom { .. } => {
                     let mut label_buf = [0u8; 12];
                     let label = fmt_u32_label(&mut label_buf, num, true);
                     let ml = text_sys.layout_rich(label, &[], spec.style, s, None);

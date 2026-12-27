@@ -17,8 +17,12 @@ pub enum Block {
     Paragraph,
     /// Bullet list item (`•`, `◦`, `▪`) at nesting level `0..=MAX_LIST_LEVEL`.
     Bullet(u8),
-    /// Numbered list item (`1.`, `2.`, …) at nesting level `0..=MAX_LIST_LEVEL`.
+    /// Numbered list item at nesting level `0..=MAX_LIST_LEVEL`: its number goes on from the item
+    /// above it, or is 1.
     Numbered(u8),
+    /// Numbered list item with a number of its own, which the [`Block::Numbered`] items under it
+    /// go on from.
+    NumberedFrom { level: u8, number: u32 },
     /// Task list item (a box, checked when `done`) at nesting level `0..=MAX_LIST_LEVEL`.
     Task { level: u8, done: bool },
     /// Indented quote paragraph with a vertical left bar.
@@ -33,12 +37,33 @@ pub enum Block {
 
 impl Block {
     pub fn is_list(self) -> bool {
-        matches!(self, Block::Bullet(_) | Block::Numbered(_) | Block::Task { .. })
+        self.list_level().is_some()
+    }
+
+    /// Whether this is a list item that shows a number.
+    pub fn is_numbered(self) -> bool {
+        matches!(self, Block::Numbered(_) | Block::NumberedFrom { .. })
+    }
+
+    /// The number a numbered item shows, `above` being that of the item above it in its list, or 0.
+    pub fn list_number(self, above: u32) -> u32 {
+        match self {
+            Block::NumberedFrom { number, .. } => number,
+            _ => above.saturating_add(1),
+        }
+    }
+
+    /// The block of a new line under this one: a number goes on.
+    pub fn next_item(self) -> Self {
+        match self {
+            Block::NumberedFrom { level, .. } => Block::Numbered(level),
+            other => other,
+        }
     }
 
     pub fn list_level(self) -> Option<u8> {
         match self {
-            Block::Bullet(l) | Block::Numbered(l) | Block::Task { level: l, .. } => Some(l),
+            Block::Bullet(l) | Block::Numbered(l) | Block::NumberedFrom { level: l, .. } | Block::Task { level: l, .. } => Some(l),
             _ => None,
         }
     }
@@ -64,6 +89,7 @@ impl Block {
         match self {
             Block::Bullet(_) => Block::Bullet(l),
             Block::Numbered(_) => Block::Numbered(l),
+            Block::NumberedFrom { number, .. } => Block::NumberedFrom { level: l, number },
             Block::Task { done, .. } => Block::Task { level: l, done },
             other => other,
         }
@@ -74,6 +100,7 @@ impl Block {
         match self {
             Block::Bullet(l) => Block::Bullet(l.min(MAX_LIST_LEVEL)),
             Block::Numbered(l) => Block::Numbered(l.min(MAX_LIST_LEVEL)),
+            Block::NumberedFrom { level, number } => Block::NumberedFrom { level: level.min(MAX_LIST_LEVEL), number },
             Block::Task { level, done } => Block::Task { level: level.min(MAX_LIST_LEVEL), done },
             Block::Heading(l) => Block::Heading(l.clamp(1, MAX_HEADING_LEVEL)),
             other => other,
@@ -86,7 +113,7 @@ impl Block {
         match (self, other) {
             (Block::Paragraph, Block::Paragraph)
             | (Block::Bullet(_), Block::Bullet(_))
-            | (Block::Numbered(_), Block::Numbered(_))
+            | (Block::Numbered(_) | Block::NumberedFrom { .. }, Block::Numbered(_) | Block::NumberedFrom { .. })
             | (Block::Task { .. }, Block::Task { .. })
             | (Block::Quote, Block::Quote)
             | (Block::Code, Block::Code)
@@ -104,7 +131,7 @@ impl Block {
         1 << match self {
             Block::Paragraph => 0,
             Block::Bullet(_) => 1,
-            Block::Numbered(_) => 2,
+            Block::Numbered(_) | Block::NumberedFrom { .. } => 2,
             Block::Quote => 3,
             Block::Code => 4,
             Block::Heading(l) => 5 + (l.clamp(1, MAX_HEADING_LEVEL) - 1),
@@ -136,7 +163,9 @@ impl Block {
         let unit = (font_size * 1.45).round().max(18.0);
         match self {
             Block::Paragraph | Block::Heading(_) | Block::Rule => 0.0,
-            Block::Bullet(l) | Block::Numbered(l) | Block::Task { level: l, .. } => unit * (l.min(MAX_LIST_LEVEL) as f32 + 1.0),
+            Block::Bullet(l) | Block::Numbered(l) | Block::NumberedFrom { level: l, .. } | Block::Task { level: l, .. } => {
+                unit * (l.min(MAX_LIST_LEVEL) as f32 + 1.0)
+            }
             Block::Quote => (font_size * 1.1).round().max(14.0),
             Block::Code => (font_size * 0.75).round().max(10.0),
         }
