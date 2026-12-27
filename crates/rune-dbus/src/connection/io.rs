@@ -7,9 +7,10 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use rune_core::time::Instant;
 
 use super::{
-    Connection, FrameReadState, MAX_METHOD_CALL_BATCH, MAX_SUBSCRIPTION_QUEUE, ReaderState,
-    SubscriptionEntry,
+    Connection, DBUS_DEST, DBUS_IFACE, FrameReadState, MAX_METHOD_CALL_BATCH, MAX_SUBSCRIPTION_QUEUE,
+    ReaderState, SubscriptionEntry,
 };
+use crate::match_rule::MatchRule;
 use crate::encode::wipe_bytes;
 use crate::error::{Error, Result};
 use crate::message::{Message, MessageType};
@@ -160,6 +161,12 @@ impl Connection {
                 MessageType::MethodCall => method_calls.push(msg),
                 MessageType::MethodReturn | MessageType::Error => {
                     if let Some(rs) = msg.header.reply_serial {
+                        if msg.header.sender.as_deref() == Some(DBUS_DEST)
+                            && let Some(name) = reader.owner_asks.remove(&rs)
+                            && let Some(held) = reader.owners.get_mut(&name)
+                        {
+                            held.0 = (msg.header.msg_type == MessageType::MethodReturn).then(|| msg.decode_body::<String>().ok()).flatten();
+                        }
                         if wait_serial == Some(rs) && matched_reply.is_none() {
                             matched_reply = Some(msg);
                             break;
@@ -169,7 +176,12 @@ impl Connection {
                         }
                     }
                 }
-                MessageType::Signal => route_signal(&mut reader.subscriptions, &raw, msg),
+                MessageType::Signal => {
+                    note_owner(&mut reader.owners, &msg);
+                    let ReaderState { subscriptions, owners, .. } = &mut *reader;
+                    let is_bus = self.inner.unique_name.is_some();
+                    route_signal(subscriptions, owners, is_bus, &raw, msg);
+                }
             }
         }
         drop(reader);
@@ -271,10 +283,32 @@ fn ingest_fds(
     Ok(())
 }
 
-fn route_signal(subs: &mut HashMap<u64, SubscriptionEntry>, raw: &[u8], msg: Message) {
+/// Takes up a change of a followed name's owner, as the bus tells it.
+fn note_owner(owners: &mut HashMap<String, (Option<String>, usize)>, msg: &Message) {
+    if msg.header.sender.as_deref() != Some(DBUS_DEST)
+        || msg.header.interface.as_deref() != Some(DBUS_IFACE)
+        || msg.header.member.as_deref() != Some("NameOwnerChanged")
+    {
+        return;
+    }
+    if let Ok((name, _, owner)) = msg.decode_body::<(String, String, String)>()
+        && let Some(held) = owners.get_mut(&name)
+    {
+        held.0 = Some(owner).filter(|owner| !owner.is_empty());
+    }
+}
+
+/// Whether `msg` comes from who `rule` names. The sender a rule names is checked here too.
+fn is_from(rule: &MatchRule, owners: &HashMap<String, (Option<String>, usize)>, msg: &Message) -> bool {
+    let Some(name) = rule.sender.as_deref().filter(|name| !name.starts_with(':')) else { return true };
+    let expected = if name == DBUS_DEST { Some(DBUS_DEST) } else { owners.get(name).and_then(|held| held.0.as_deref()) };
+    expected.is_some() && msg.header.sender.as_deref() == expected
+}
+
+fn route_signal(subs: &mut HashMap<u64, SubscriptionEntry>, owners: &HashMap<String, (Option<String>, usize)>, is_bus: bool, raw: &[u8], msg: Message) {
     let mut matching_ids = Vec::new();
     for (&id, entry) in subs.iter() {
-        if entry.rule.matches(&msg) {
+        if entry.rule.matches(&msg) && (!is_bus || is_from(&entry.rule, owners, &msg)) {
             matching_ids.push(id);
         }
     }

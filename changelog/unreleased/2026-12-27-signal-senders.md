@@ -1,0 +1,1 @@
+- **A signal subscription that names a well-known sender takes that owner's signals.** The connection follows who owns the name; while nobody does, the rule passes nothing.

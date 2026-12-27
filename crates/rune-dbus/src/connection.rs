@@ -55,6 +55,11 @@ struct ReaderState {
     pending_replies: HashMap<u32, Message>,
     subscriptions: HashMap<u64, SubscriptionEntry>,
     next_sub_id: u64,
+    /// The unique name behind each well-known name a rule names as its sender, and how many rules.
+    owners: HashMap<String, (Option<String>, usize)>,
+    /// The `GetNameOwner` calls not answered yet: the answer is taken up where it is read, in its
+    /// place among the changes.
+    owner_asks: HashMap<u32, String>,
 }
 
 impl ReaderState {
@@ -66,6 +71,8 @@ impl ReaderState {
             pending_replies: HashMap::new(),
             subscriptions: HashMap::new(),
             next_sub_id: 1,
+            owners: HashMap::new(),
+            owner_asks: HashMap::new(),
         }
     }
 }
@@ -298,12 +305,27 @@ impl Connection {
         cancel_fd: Option<BorrowedFd<'_>>,
         zeroize_buffers: bool,
     ) -> Result<Message> {
+        self.call_numbered(self.next_serial(), destination, path, interface, member, args, timeout, cancel_fd, zeroize_buffers)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn call_numbered<Args: EncodeBody>(
+        &self,
+        serial: u32,
+        destination: Option<&str>,
+        path: &str,
+        interface: Option<&str>,
+        member: &str,
+        args: &Args,
+        timeout: Duration,
+        cancel_fd: Option<BorrowedFd<'_>>,
+        zeroize_buffers: bool,
+    ) -> Result<Message> {
         let encoded = if zeroize_buffers {
             EncodedBody::encode_sensitive(args)?
         } else {
             EncodedBody::encode(args)?
         };
-        let serial = self.next_serial();
         let msg = Message::method_call_encoded(
             serial,
             destination,
@@ -495,6 +517,7 @@ impl Connection {
     /// Subscribes to signals matching `rule`, calling `AddMatch` on bus daemon connections.
     pub fn subscribe(&self, rule: MatchRule, timeout: Duration) -> Result<SubscriptionId> {
         let rule_str = rule.to_rule_string();
+        let name = self.followed(&rule);
         let id = {
             let mut reader = self.inner.reader.lock().unwrap();
             let id = reader.next_sub_id;
@@ -515,13 +538,52 @@ impl Connection {
             self.inner.reader.lock().unwrap().subscriptions.remove(&id);
             return Err(err);
         }
+        if let Some(name) = name
+            && let Err(err) = self.follow(&name, timeout)
+        {
+            self.unsubscribe(SubscriptionId(id));
+            return Err(err);
+        }
         Ok(SubscriptionId(id))
+    }
+
+    /// The well-known name `rule` takes signals from, on a bus. The bus itself sends as its own.
+    fn followed(&self, rule: &MatchRule) -> Option<String> {
+        self.inner.unique_name.as_ref()?;
+        rule.sender.clone().filter(|name| !name.starts_with(':') && name != DBUS_DEST)
+    }
+
+    /// Learns who owns `name`, and hears of every change. Until the answer, and while nobody owns
+    /// it, a rule that names it passes nothing.
+    fn follow(&self, name: &str, timeout: Duration) -> Result<()> {
+        self.inner.reader.lock().unwrap().owners.entry(name.to_string()).or_default().1 += 1;
+        self.call::<_, ()>(Some(DBUS_DEST), DBUS_PATH, Some(DBUS_IFACE), "AddMatch", &(owner_rule(name),), timeout)?;
+        let serial = self.next_serial();
+        self.inner.reader.lock().unwrap().owner_asks.insert(serial, name.to_string());
+        let answer = self.call_numbered(serial, Some(DBUS_DEST), DBUS_PATH, Some(DBUS_IFACE), "GetNameOwner", &(name,), timeout, None, false);
+        self.inner.reader.lock().unwrap().owner_asks.remove(&serial);
+        match answer {
+            Ok(_) => Ok(()),
+            Err(err) if err.error_name() == Some("org.freedesktop.DBus.Error.NameHasNoOwner") => Ok(()),
+            Err(err) => Err(err),
+        }
     }
 
     /// Removes a signal subscription and sends best-effort `RemoveMatch` on bus connections.
     pub fn unsubscribe(&self, id: SubscriptionId) {
         let removed = self.inner.reader.lock().unwrap().subscriptions.remove(&id.0);
         if let Some(entry) = removed && self.inner.unique_name.is_some() {
+            if let Some(name) = self.followed(&entry.rule) {
+                let mut reader = self.inner.reader.lock().unwrap();
+                if let Some(held) = reader.owners.get_mut(&name) {
+                    held.1 = held.1.saturating_sub(1);
+                    if held.1 == 0 {
+                        reader.owners.remove(&name);
+                    }
+                    drop(reader);
+                    drop(self.call_noreply(Some(DBUS_DEST), DBUS_PATH, Some(DBUS_IFACE), "RemoveMatch", &(owner_rule(&name),)));
+                }
+            }
             drop(self.call_noreply(
                 Some(DBUS_DEST),
                 DBUS_PATH,
@@ -621,4 +683,8 @@ impl Connection {
     fn take_reply(&self, serial: u32) -> Option<Message> {
         self.inner.reader.lock().unwrap().pending_replies.remove(&serial)
     }
+}
+
+fn owner_rule(name: &str) -> String {
+    MatchRule::signal().sender(DBUS_DEST).path(DBUS_PATH).interface(DBUS_IFACE).member("NameOwnerChanged").arg(0, name).to_rule_string()
 }
