@@ -195,6 +195,9 @@ impl RuntimeCore {
             let expected: Vec<usize> = self.tree.iter_present_slot_nodes().filter_map(|(i, n)| has_input(n).then_some(i)).collect();
             assert_eq!(new_inputs, expected, "collect_new_inputs diverged from full scan");
         }
+        if app.borrows_lent_state() {
+            self.focus_flags_from_runtime(&new_inputs);
+        }
         // A `Tx::focus_when_shown` still owed stands until the user's own input or another ask,
         // whatever focus did meanwhile (a closing palette leaves it nowhere, then on the prompt).
         let owed = self.kbd.focus_owed.take().map(|(scope, key, ring, reveal)| (scope, key, ring, if reveal { crate::el::FocusAsk::WhenShownReveal } else { crate::el::FocusAsk::WhenShown }));
@@ -401,6 +404,28 @@ impl RuntimeCore {
         old_scratch.reset(undo);
         self.commit.apply_scratch.old_tree = old_scratch;
         changed
+    }
+
+    /// A popup's element is applied again as it was built, so a field's `focused` flag in it says
+    /// where focus was then: left in, it takes focus back from where it has moved, or drops it.
+    /// The runtime's own focus is written over it before the sync reads any.
+    #[cold] #[inline(never)]
+    fn focus_flags_from_runtime(&mut self, new_inputs: &[usize]) {
+        for &j in new_inputs {
+            let n = self.tree.node_mut(j);
+            let focused = self.kbd.focus.is(n.path.as_str());
+            if let Some(input) = n.cold.get_mut_if_some().and_then(|c| c.rare.get_mut_if_some()).and_then(|r| r.input.as_deref_mut())
+                && input.edit.focused != focused
+            {
+                input.edit.focused = focused;
+            }
+        }
+        for (path, input) in &mut self.commit.virtual_inputs {
+            let focused = self.kbd.focus.is(path.as_str());
+            if input.edit.focused != focused {
+                input.edit.focused = focused;
+            }
+        }
     }
 
     #[inline]
