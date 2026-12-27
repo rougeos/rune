@@ -77,6 +77,10 @@ impl TextEdit {
         if self.title_line && self.blocks.get(0) != Block::Paragraph {
             self.blocks.set(0, Block::Paragraph);
         }
+        // A soft line of an item has its block and no number.
+        if self.soft_breaks.is_empty() {
+            self.blocks.settle_numbers();
+        }
         if !self.soft_breaks.is_empty() {
             let valid = |&idx: &u32| {
                 let i = idx as usize;

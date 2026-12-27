@@ -92,10 +92,31 @@ impl BlockStore {
         added: usize,
         next_blk: Block,
     ) {
+        // An empty first item that goes gives its number to the item that takes its line.
+        let merged = match (self.runs.get(line_a), merged) {
+            (own @ Block::NumberedFrom { level, .. }, Block::Numbered(l)) if l == level => own,
+            _ => merged,
+        };
+        let was = self.snapshot_sparse();
         let changed = self
             .runs
             .splice_lines(line_a, line_b, merged, added, next_blk);
         if changed || added != line_b - line_a {
+            self.invalidate_cache();
+        }
+        self.renumber(&was, line_a, line_b, line_a + added + 1);
+    }
+
+    /// [`SparseBlocks::renumber`].
+    pub(crate) fn renumber(&mut self, was: &SparseBlocks, first: usize, last: usize, next: usize) {
+        if self.runs.renumber(was, first, last, next) {
+            self.invalidate_cache();
+        }
+    }
+
+    /// [`SparseBlocks::settle_numbers`].
+    pub(crate) fn settle_numbers(&mut self) {
+        if self.runs.settle_numbers() {
             self.invalidate_cache();
         }
     }

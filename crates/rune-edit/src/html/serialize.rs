@@ -368,13 +368,13 @@ pub(crate) fn serialize_html_with(
                     }
                     out.push_str("</code></pre>");
                 }
-                Block::Bullet(_) | Block::Numbered(_) | Block::Task { .. } => {
+                Block::Bullet(_) | Block::Numbered(_) | Block::NumberedFrom { .. } | Block::Task { .. } => {
                     open_lists.clear();
                     while idx < paras.len() && paras[idx].1.is_list() {
                         let blk = paras[idx].1;
                         let (kind, level) = match blk {
                             Block::Bullet(l) | Block::Task { level: l, .. } => (ListKind::Bullet, l as usize),
-                            Block::Numbered(l) => (ListKind::Numbered, l as usize),
+                            Block::Numbered(l) | Block::NumberedFrom { level: l, .. } => (ListKind::Numbered, l as usize),
                             _ => unreachable!(),
                         };
                         let target_depth = level + 1;

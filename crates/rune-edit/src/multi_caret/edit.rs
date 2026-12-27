@@ -168,7 +168,7 @@ fn shift_byte(x: usize, op_idx: usize, ops: &[AppliedOp<'_>]) -> usize {
 
 #[inline]
 fn next_line_block_for(merged: Block, override_blk: Option<Block>) -> Block {
-    override_blk.unwrap_or(if merged == Block::Code { Block::Code } else { Block::Paragraph })
+    override_blk.map(Block::next_item).unwrap_or(if merged == Block::Code { Block::Code } else { Block::Paragraph })
 }
 
 fn advance_ops(ops: &[AppliedOp<'_>], oi: &mut usize, start: usize) {

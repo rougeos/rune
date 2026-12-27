@@ -9,7 +9,7 @@
 mod shared;
 mod store;
 
-use crate::Block;
+use crate::{Block, MAX_LIST_LEVEL};
 
 pub(crate) use shared::SharedSlice;
 pub(crate) use store::{BlockStore, single_paragraph_slice};
@@ -294,6 +294,86 @@ impl SparseBlocks {
             }
         }
         self.0.replace_if_changed(out)
+    }
+
+    /// Whether a numbered item on `line` goes on from one above it, past the items nested between.
+    fn goes_on(&self, line: usize) -> bool {
+        let level = self.get(line).list_level();
+        let above = (0..line).rev().map(|l| self.get(l)).find(|b| b.list_level() <= level);
+        above.is_some_and(|b| b.is_numbered() && b.list_level() == level)
+    }
+
+    /// The numbers of the lists under an edit that made lines `first..=last` of `was` into the
+    /// lines from `first` to `next`. A list keeps the number it starts with
+    /// ([`Block::NumberedFrom`]) when its first item goes; one that now follows a numbered item
+    /// goes on from it.
+    pub(crate) fn renumber(&mut self, was: &Self, first: usize, last: usize, next: usize) -> bool {
+        let has_own = |blocks: &Self| blocks.any(|b| matches!(b, Block::NumberedFrom { .. }));
+        if !has_own(was) && !has_own(self) {
+            return false;
+        }
+        // What each level's list started with, where the edit left none of its items.
+        let mut starts = [None; MAX_LIST_LEVEL as usize + 1];
+        if !(first..next).any(|l| self.get(l).is_numbered()) {
+            for line in first..=last {
+                let block = was.get(line);
+                let level = block.list_level().map(usize::from);
+                starts[level.map_or(0, |l| l + 1)..].fill(None);
+                if let Some(l) = level {
+                    starts[l] = match block {
+                        Block::NumberedFrom { number, .. } => Some(number),
+                        Block::Numbered(_) => starts[l],
+                        _ => None,
+                    };
+                }
+            }
+        }
+        let (mut is_changed, mut nested) = (false, MAX_LIST_LEVEL + 1);
+        for line in next.. {
+            let block = self.get(line);
+            let Some(level) = block.list_level() else { break };
+            if level >= nested {
+                continue;
+            }
+            nested = level;
+            let own = starts[usize::from(level)].map(|number| Block::NumberedFrom { level, number });
+            let block = match block {
+                Block::Numbered(_) => own.unwrap_or(block),
+                Block::NumberedFrom { .. } if self.goes_on(line) && !was.goes_on(line - next + last + 1) => Block::Numbered(level),
+                _ => block,
+            };
+            is_changed |= self.set(line, block);
+            if level == 0 {
+                break;
+            }
+        }
+        is_changed
+    }
+
+    /// Takes an item's own number away where it is the one that the item has without it.
+    pub(crate) fn settle_numbers(&mut self) -> bool {
+        let mut settled = Vec::new();
+        let (mut counts, mut end) = ([0; MAX_LIST_LEVEL as usize + 1], 0);
+        for r in self.runs() {
+            if r.start > end || !r.block.is_list() {
+                counts.fill(0);
+            }
+            end = r.end;
+            let Some(level) = r.block.list_level() else { continue };
+            let l = usize::from(level);
+            counts[l + 1..].fill(0);
+            counts[l] = match r.block {
+                Block::Numbered(_) => (r.end - r.start).saturating_add(counts[l]),
+                Block::NumberedFrom { number, .. } => {
+                    if number == r.block.next_item().list_number(counts[l]) {
+                        settled.push((r.start as usize, Block::Numbered(level)));
+                    }
+                    number
+                }
+                _ => 0,
+            };
+        }
+        settled.into_iter().fold(false, |is_changed, (line, block)| self.set(line, block) | is_changed)
     }
 
     /// Overwrite `dst_start..dst_start + (src_end - src_start)` with `src[src_start..src_end]`.
