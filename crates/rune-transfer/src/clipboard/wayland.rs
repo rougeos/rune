@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use rune_core::zeroize::Zeroizing;
+use rune_core::zeroize::{Zeroize, Zeroizing};
 
 pub(in crate::clipboard) mod protocol;
 mod wire;
@@ -35,8 +35,8 @@ pub enum WaylandClipboardCmd {
     },
     /// The selection's formats.
     Formats { reply: mpsc::Sender<Vec<String>> },
-    /// The selection in `mime`, read on a worker thread.
-    Read { mime: String, max_bytes: usize, reply: mpsc::Sender<Option<Vec<u8>>> },
+    /// The selection in `mime`, read on a worker thread. Wiped if nobody waits for it any more.
+    Read { mime: String, max_bytes: usize, reply: mpsc::Sender<Option<Zeroizing<Vec<u8>>>> },
     /// Gives up the selection (a secret's time ran out).
     Clear { reply: mpsc::Sender<Result<(), String>> },
 }
@@ -291,19 +291,21 @@ impl DataControlBoard {
     }
 
     fn read_kind(&self, kind: SelectionKind, mime: &str) -> Option<Vec<u8>> {
+        let taken = |mut bytes: Zeroizing<Vec<u8>>| std::mem::take(&mut *bytes);
         if self.worker.is_none() {
             // The window's device reads the clipboard; Rune reads the primary selection natively.
             // Copy `mime` only when a clipboard read is actually sent: primary reads return `None`.
             return (kind == SelectionKind::Clipboard)
                 .then(|| Self::ask(|reply| ClipboardCmd::Read { mime: mime.to_owned(), max_bytes: MAX_FORMAT_BYTES, reply }))
                 .flatten()
-                .flatten();
+                .flatten()
+                .map(taken);
         }
         let (reply, rx) = mpsc::channel();
         if !self.send(Cmd::ReadFormat { kind, mime: mime.to_owned(), max_bytes: MAX_FORMAT_BYTES, reply }) {
             return None;
         }
-        rx.recv_timeout(READ_TIMEOUT).ok().flatten()
+        rx.recv_timeout(READ_TIMEOUT).ok().flatten().map(taken)
     }
 }
 
@@ -333,9 +335,13 @@ impl Backend for DataControlBoard {
     }
 
     fn text(&mut self) -> Option<Zeroizing<String>> {
-        self.read_format(MIME_TEXT_UTF8)
-            .and_then(|b| String::from_utf8(b).ok())
-            .map(Zeroizing::new)
+        match String::from_utf8(self.read_format(MIME_TEXT_UTF8)?) {
+            Ok(text) => Some(Zeroizing::new(text)),
+            Err(e) => {
+                e.into_bytes().zeroize();
+                None
+            }
+        }
     }
 
     fn content(&mut self, all: bool) -> Option<ClipboardContent> {

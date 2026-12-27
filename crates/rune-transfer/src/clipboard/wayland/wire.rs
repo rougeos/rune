@@ -13,6 +13,7 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use rune_core::fx::FxHashMap;
+use rune_core::zeroize::Zeroizing;
 use rune_wayland::globals::{GlobalList, registry_queue_init};
 use rune_wayland::protocol::wl_seat::WlSeat;
 use rune_wayland::{Connection, EventQueue, Proxy, QueueHandle};
@@ -490,7 +491,7 @@ pub(super) enum Cmd {
         kind: SelectionKind,
         mime: String,
         max_bytes: usize,
-        reply: mpsc::Sender<Option<Vec<u8>>>,
+        reply: mpsc::Sender<Option<Zeroizing<Vec<u8>>>>,
     },
     Clear {
         reply: mpsc::Sender<Result<(), String>>,
@@ -604,7 +605,7 @@ pub(super) fn run_loop(
                 } => {
                     let bytes =
                         read_offer_bytes(&conn, &mut queue, &mut state, kind, &mime, max_bytes);
-                    reply.send(bytes).ok();
+                    reply.send(bytes.map(Zeroizing::new)).ok();
                 }
                 Cmd::Clear { reply } => {
                     state.clear();

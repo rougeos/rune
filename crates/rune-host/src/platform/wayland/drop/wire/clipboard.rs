@@ -18,6 +18,7 @@ use std::time::Duration;
 #[cfg(any(test, feature = "test-hooks"))]
 use raw_window_handle::RawDisplayHandle;
 use rune_core::fx::{FxHashMap, FxHashSet};
+use rune_core::zeroize::Zeroizing;
 use rune_wayland::backend::{Backend, WaylandError};
 use rune_wayland::globals::{GlobalListContents, registry_queue_init};
 use rune_wayland::protocol::wl_data_offer::WlDataOffer;
@@ -487,11 +488,11 @@ impl QueueState {
         }
     }
 
-    fn read_clipboard(&mut self, mime: &str, max_bytes: usize, reply: mpsc::Sender<Option<Vec<u8>>>) {
+    fn read_clipboard(&mut self, mime: &str, max_bytes: usize, reply: mpsc::Sender<Option<Zeroizing<Vec<u8>>>>) {
         if let Some(owned) = self.own_selection() {
             let (offer, mime) = (owned.offer.clone(), mime.to_owned());
             let resolve = move || {
-                reply.send(offer.resolve(&mime).filter(|bytes| bytes.len() <= max_bytes)).ok();
+                reply.send(offer.resolve(&mime).filter(|bytes| bytes.len() <= max_bytes).map(Zeroizing::new)).ok();
             };
             if let Some(worker) = ClipboardWorker::spawn("rune-wayland-clip-read", Box::new(|| {}), resolve) {
                 self.clipboard_workers.push(worker);
@@ -512,7 +513,7 @@ impl QueueState {
         let worker_cancel = cancel.clone();
         let read = move || {
             let bytes = match read_fd_bounded(read_fd, &worker_cancel, max_bytes, CLIPBOARD_READ_TIMEOUT) {
-                Some(ReadOutcome::Bytes(bytes)) => Some(bytes),
+                Some(ReadOutcome::Bytes(bytes)) => Some(Zeroizing::new(bytes)),
                 _ => None,
             };
             reply.send(bytes).ok();
