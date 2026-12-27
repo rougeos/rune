@@ -1,0 +1,1 @@
+- **A Wayland clipboard read that nobody takes is wiped.** An answer that comes after its asker has stopped waiting, and text that is not UTF-8, were freed as they were. Both are now overwritten first, as the text a paste delivers already was.

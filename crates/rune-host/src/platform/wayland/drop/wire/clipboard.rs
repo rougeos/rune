@@ -18,6 +18,7 @@ use std::time::Duration;
 #[cfg(any(test, feature = "test-hooks"))]
 use raw_window_handle::RawDisplayHandle;
 use rune_core::fx::{FxHashMap, FxHashSet};
+use rune_core::zeroize::Zeroizing;
 use rune_wayland::backend::{Backend, WaylandError};
 use rune_wayland::globals::{GlobalListContents, registry_queue_init};
 use rune_wayland::protocol::wl_data_offer::WlDataOffer;
@@ -783,8 +784,11 @@ impl Controller {
             ClipboardCmd::Formats { reply } => {
                 reply.send(self.state.clipboard_formats()).ok();
             }
-            ClipboardCmd::Read { mime, max_bytes, reply } => self.state.read_clipboard_with(&mime, ClipboardReadOptions::new().max_bytes(max_bytes), move |r| { reply.send(r.ok()).ok(); }),
-            ClipboardCmd::ReadWith { mime, options, reply } => self.state.read_clipboard_with(&mime, options, move |r| { reply.send(r).ok(); }),
+            ClipboardCmd::Read { mime, max_bytes, reply } => self.state.read_clipboard_with(&mime, ClipboardReadOptions::new().max_bytes(max_bytes), move |r| { reply.send(r.ok().map(Zeroizing::new)).ok(); }),
+            ClipboardCmd::ReadWith { mime, options, reply } => self.state.read_clipboard_with(&mime, options, move |r| {
+                // Nobody waits any more: the bytes are wiped, not only freed.
+                if let Err(mpsc::SendError(Ok(bytes))) = reply.send(r) { drop(Zeroizing::new(bytes)); }
+            }),
             ClipboardCmd::Clear { reply } => {
                 self.state.drop_clipboard(true);
                 reply.send(Ok(())).ok();

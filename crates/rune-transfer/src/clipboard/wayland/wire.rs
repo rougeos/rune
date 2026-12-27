@@ -643,7 +643,10 @@ pub(super) fn run_loop(
                 } => {
                     let res =
                         read_offer_bytes(&conn, &mut queue, &mut state, kind, &mime, &options);
-                    reply.send(res).ok();
+                    // Nobody waits any more: the bytes are wiped, not only freed.
+                    if let Err(mpsc::SendError(Ok(bytes))) = reply.send(res) {
+                        drop(rune_core::zeroize::Zeroizing::new(bytes));
+                    }
                 }
                 Cmd::Clear { reply } => {
                     state.clear();
