@@ -139,6 +139,10 @@ impl OverlayCore {
         let _input = (!matches!(input, Input::Focus(_) | Input::EnteredKeys(_) | Input::ClearEnteredKeys(_) | Input::PointerTelemetry(_))
             && !(matches!(input, Input::Ime(_)) && !self.options.keys.takes_keys()))
             .then(crate::input::time::arrived_now);
+        // A press lands on the view as it is, not as it was last drawn.
+        if matches!(input, Input::Button(true) | Input::Secondary(true) | Input::ExtraButton(_, true)) {
+            self.draw_before_press(app);
+        }
         match input {
             Input::PointerTelemetry(telemetry) => {
                 self.layer_pointer_telemetry = telemetry;

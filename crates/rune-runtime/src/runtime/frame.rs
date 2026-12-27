@@ -110,6 +110,12 @@ impl RuntimeCore {
             || self.commit.retained.has_pending_live()
     }
 
+    /// Whether what was built and laid out is not the view as it is now: what a press is judged
+    /// against is behind.
+    #[doc(hidden)] pub fn view_behind(&self) -> bool {
+        self.commit.commits > 0 && (self.needs_commit() || self.commit.relayout || self.mounts_pending())
+    }
+
     /// Whether uncommitted app-state changes may make the retained `RowSource` stale.
     #[inline]
     #[doc(hidden)] pub fn prefix_hydration_state_untrusted(&self) -> bool {

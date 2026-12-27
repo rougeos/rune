@@ -136,6 +136,15 @@ fn kind(ev: &WindowEvent) -> Option<HoldInput> {
     }
 }
 
+/// A button or a finger going down: what it lands on is decided now.
+pub(crate) fn is_press(ev: &WindowEvent) -> bool {
+    match ev {
+        WindowEvent::MouseInput { state, .. } => *state == winit::event::ElementState::Pressed,
+        WindowEvent::Touch(t) => t.phase == TouchPhase::Started,
+        _ => false,
+    }
+}
+
 /// Input, which keeps its order behind a held input (the pointer's movement behind a held pointer
 /// input only, `is_pointer_motion`); the rest never waits.
 fn is_input(ev: &WindowEvent) -> bool {
