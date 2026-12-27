@@ -1,0 +1,1 @@
+- **A clipboard or drop read from a pipe leaves no copy of what it read.** The Wayland reader's buffer, and each smaller allocation its result grew out of, are wiped, also when the read is cancelled, times out, fails or is too large. A password pasted into a secure field no longer stays in the reader's memory.

@@ -9,6 +9,8 @@
 use std::time::Duration;
 
 use rune_core::time::Instant;
+use rune_core::wipe::wipe_bytes;
+use rune_core::zeroize::Zeroizing;
 
 /// Converts a non-zero remaining duration into a positive millisecond timeout for `poll(2)`,
 /// rounding sub-millisecond remainders up to 1 ms and clamping to `i32::MAX`.
@@ -60,9 +62,23 @@ pub trait Driver {
     fn read(&mut self, buf: &mut [u8]) -> Read;
 }
 
+/// Makes room in `out` for `more` bytes. `Vec`'s own growth may move the bytes and free the old
+/// allocation as it is; here the old one is wiped first.
+fn reserve_wiped(out: &mut Vec<u8>, more: usize) {
+    if out.capacity() - out.len() >= more {
+        return;
+    }
+    let mut grown = Vec::with_capacity((out.len() + more).max(out.capacity() * 2));
+    grown.extend_from_slice(out);
+    wipe_bytes(&mut std::mem::replace(out, grown));
+}
+
 /// Reads up to `max_bytes` from `driver` within `timeout`. Returns `None` when cancelled,
 /// `Some(ReadOutcome::TooLarge)` as soon as the peer sends byte `max_bytes + 1`, and
 /// `Some(ReadOutcome::TimedOut)` when `timeout` elapses before EOF.
+///
+/// What is read may be a password, so the copies made on the way are wiped however the read ends:
+/// only the returned bytes are left.
 pub fn read_bounded<D: Driver>(
     driver: &mut D,
     max_bytes: usize,
@@ -73,8 +89,8 @@ pub fn read_bounded<D: Driver>(
     }
     let start = driver.now();
     let deadline = start.checked_add(timeout);
-    let mut out = Vec::new();
-    let mut chunk = [0u8; 4096];
+    let mut out = Zeroizing::new(Vec::new());
+    let mut chunk = Zeroizing::new([0u8; 4096]);
     loop {
         if driver.cancelled() {
             return None;
@@ -109,7 +125,7 @@ pub fn read_bounded<D: Driver>(
                 let budget = max_bytes - out.len();
                 let cap = budget.saturating_add(1).min(chunk.len());
                 match driver.read(&mut chunk[..cap]) {
-                    Read::Bytes(0) | Read::Eof => return Some(ReadOutcome::Bytes(out)),
+                    Read::Bytes(0) | Read::Eof => return Some(ReadOutcome::Bytes(std::mem::take(&mut *out))),
                     Read::Bytes(n) => {
                         if n > cap {
                             return Some(ReadOutcome::Error);
@@ -117,6 +133,7 @@ pub fn read_bounded<D: Driver>(
                         if n > budget {
                             return Some(ReadOutcome::TooLarge);
                         }
+                        reserve_wiped(&mut out, n);
                         out.extend_from_slice(&chunk[..n]);
                     }
                     Read::WouldBlock => break,
