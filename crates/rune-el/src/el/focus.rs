@@ -163,6 +163,7 @@ impl crate::cold::Empty for FocusSpec {
         preserve_on_press: crate::runtime::selectable::OnPress {
             focus: false,
             selection: false,
+            activating: false,
         },
         ring: None,
         ring_radius: None,
@@ -469,6 +470,13 @@ impl El {
         /// button, a toolbar. The press still reaches `on_press` and the other handlers, and a
         /// scroll still cancels it as usual. Focusable descendants still take focus normally.
         [focus_bool(preserve_on_press.focus)] preserve_focus_on_press(enabled: bool);
+        /// A mouse press that activates the window ([`PressActivation::Activating`](crate::PressActivation))
+        /// does nothing on this element or inside it: the focus, the caret and the selection stay
+        /// as they are, and no `on_press`, drag or long press follows, nor a pressed look. The
+        /// press counts as the first of a run of quick presses, and a link under it still acts.
+        /// Touches and keys are unchanged. For what a person should not do by bringing a window
+        /// forward: moving a caret, or running a destructive action.
+        [focus_bool(preserve_on_press.activating)] waits_on_activating_press(enabled: bool);
         /// On a [`El::focus_group`] (or an individual roving item): arrow keys, Home, End and
         /// type-select also press the item they focus, so selection follows focus (a source list),
         /// and app-driven [`El::focus_selected`] changes move focus in that group. Radio and tab

@@ -7,7 +7,12 @@ impl RuntimeCore {
         std::iter::successors(Some(i), |&p| self.tree.node(p).parent())
             .take_while(|&p| self.allowed(p))
             .map(|p| self.tree.node(p).focus.preserve_on_press)
-            .fold(OnPress::default(), |a, b| OnPress { focus: a.focus || b.focus, selection: a.selection || b.selection })
+            .fold(OnPress::default(), |a, b| OnPress { focus: a.focus || b.focus, selection: a.selection || b.selection, activating: a.activating || b.activating })
+    }
+
+    /// An activating press does nothing on node `i` (`El::waits_on_activating_press`).
+    #[doc(hidden)] pub fn press_waits(&self, i: usize) -> bool {
+        self.on_press_keeps(i).activating
     }
 
     /// A press on node `i` keeps the text selection (and so the focus too).

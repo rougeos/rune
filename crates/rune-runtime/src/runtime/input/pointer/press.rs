@@ -229,6 +229,27 @@ impl RuntimeCore {
             }
             return false;
         }
+        // A press that activates the window, where it waits (`El::waits_on_activating_press`).
+        if activation == Some(crate::PressActivation::Activating)
+            && let Some(i) = modified_target.or(target)
+            && self.press_waits(i)
+            && self.link_at(i, x, y).is_none()
+        {
+            let _ = self.disarm_space_for_pointer(None);
+            self.host.titlebar.other_press();
+            // The first of a run all the same: the next press is its second.
+            self.pointer.press.take_first();
+            let now = self.input_clock();
+            let path = self.tree.node(i).path.clone();
+            self.pointer.press_click(&path, crate::PointerButton::Primary, now, (x, y), self.double_click_interval, touch);
+            if prev_pos.is_some_and(|p| p != (x, y)) {
+                self.refresh_hover(x, y);
+            }
+            if can_catch_scroll_drag {
+                self.interrupt_scroll_coast(None);
+            }
+            return true;
+        }
         if let Some(mi) = modified_target {
             let _ = self.disarm_space_for_pointer(None);
             self.pointer.press.take_first();
@@ -286,7 +307,13 @@ impl RuntimeCore {
         }
         self.playground_pointer_down(app, x);
         if !touch {
-            self.press_selection_for(target, x, y, false);
+            // A text that waits inside a control that acts: the control has the press, the text
+            // stays unselected.
+            let waits = activation == Some(crate::PressActivation::Activating)
+                && self.selectable_at(x, y).is_some_and(|s| self.press_waits(s) && self.link_at(s, x, y).is_none());
+            if !waits {
+                self.press_selection_for(target, x, y, false);
+            }
             // Inside a draggable row, dragging drags the row; clicks still select words and lines.
             if target.is_some_and(|t| !self.node_disabled(t) && (self.tree.node(t).handlers.on_drag.is_some() || self.tree.node(t).handlers.drag_out.is_some() || self.tree.node(t).handlers.app_drag.is_some())) {
                 self.select_step(selectable::phase::Event::Release);

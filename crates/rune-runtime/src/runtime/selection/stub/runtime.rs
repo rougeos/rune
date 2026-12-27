@@ -78,7 +78,13 @@ impl RuntimeCore {
             .fold(OnPress::default(), |a, b| OnPress {
                 focus: a.focus || b.focus,
                 selection: a.selection || b.selection,
+                activating: a.activating || b.activating,
             })
+    }
+
+    #[inline]
+    #[doc(hidden)] pub fn press_waits(&self, i: usize) -> bool {
+        self.on_press_keeps(i).activating
     }
 
     #[inline]
