@@ -454,42 +454,15 @@ impl WindowFrame<'_> {
         );
         // Re-check after recording: `settle_with_policy` hashes instances before reading live
         // `SurfaceDraw::stamp`, so a frame pushed in between would otherwise be recorded as shown.
+        // Also where an earlier frame was already seen to be newer: the record is of the later one.
         #[cfg(feature = "native-surface")]
-        if !surfaces_advanced
-            && Presented::surface_revisions_advanced(
-                self.host.app.rt(),
-                &self.state.pre_prepare_surface_revs,
-            )
-        {
+        if Presented::surface_revisions_advanced(
+            self.host.app.rt(),
+            &self.state.pre_prepare_surface_revs,
+        ) {
             surfaces_advanced = true;
             Presented::invalidate(&mut l.presented);
             self.host.idle = false;
-        }
-        let gesture_active = self.gesture_keeps_pacing_active(submitted);
-        if !self.state.hidden {
-            let ambient = self.is_ambient_only_draw(
-                info,
-                exec_path,
-                window_moving,
-                surfaces_advanced,
-                trace_frames,
-                gesture_active,
-            );
-            #[cfg(target_os = "macos")]
-            if !ambient {
-                rest::note_active_frame_at(now);
-            }
-            let low = rest::low_memory();
-            let event = if ambient {
-                RestEvent::AmbientDrew { now, low }
-            } else {
-                RestEvent::Drew { now, low }
-            };
-            let effects = rest::step_with_delay(&mut self.host.rest, event, self.host.rest_after);
-            debug_assert!(
-                effects.is_empty(),
-                "post-draw rest event must not emit effects"
-            );
         }
         #[cfg(target_os = "macos")]
         {
