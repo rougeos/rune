@@ -223,7 +223,10 @@ pub fn emit_shaped_run(
 
     let run_idx = builder.runs.len() as u32;
     let (coords_start, coords_len) = builder.push_coords(run_idx, normalized_coords);
-    let scale = style.font_size / units_per_em;
+    // An emoji may be larger than its text; the run's metrics stay the text's (`metrics_index`).
+    let emoji_point = if is_emoji { style.emoji_point } else { 0.0 };
+    let (font_size, down) = crate::layout::emoji_size::emoji_in_text(style.font_size, emoji_point);
+    let scale = font_size / units_per_em;
     let cluster_start = builder.clusters.len() as u32;
     let glyph_start = builder.glyphs.len() as u32;
 
@@ -239,6 +242,7 @@ pub fn emit_shaped_run(
         style,
         run_style_idx,
         scale,
+        down,
         bidi_level.is_rtl(),
         glyph_infos,
         glyph_positions,
@@ -261,7 +265,7 @@ pub fn emit_shaped_run(
         glyph_end: builder.glyphs.len() as u32,
         face_id,
         span_id: style.span_id,
-        font_size: style.font_size,
+        font_size,
         advance: run_advance,
         mono_shift_px: style.mono_shift_px,
         metrics_index,
@@ -290,6 +294,7 @@ fn emit_shaped_slice(
     style: &SpanInput<'_>,
     run_style_idx: u32,
     scale: f32,
+    down: f32,
     is_rtl: bool,
     glyph_infos: &[GlyphInfo],
     glyph_positions: &[GlyphPosition],
@@ -351,7 +356,7 @@ fn emit_shaped_slice(
                 (lg_start, lg_end)
             };
             let g0_x = (glyph_positions[vis_start].x_offset as f32) * scale;
-            let g0_y = -(glyph_positions[vis_start].y_offset as f32) * scale;
+            let g0_y = -(glyph_positions[vis_start].y_offset as f32) * scale + down;
             if tg_len == 1 && g0_x == 0.0 && g0_y == 0.0 {
                 builder.has_notdef |= glyph_infos[vis_start].glyph_id == 0;
                 inline_glyph = Some(glyph_infos[vis_start].glyph_id);
@@ -363,7 +368,7 @@ fn emit_shaped_slice(
                     builder.glyphs.push(Glyph {
                         id: gi.glyph_id,
                         x: (gp.x_offset as f32) * scale,
-                        y: -(gp.y_offset as f32) * scale,
+                        y: -(gp.y_offset as f32) * scale + down,
                         advance: (gp.x_advance as f32) * scale,
                     });
                 }
@@ -724,6 +729,7 @@ pub fn emit_segmented_ascii_run(
             style,
             run_style_idx,
             scale,
+            0.0,
             false,
             &glyph_infos[glyph_cursor..g_end],
             &glyph_positions[glyph_cursor..g_end],

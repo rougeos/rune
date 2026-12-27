@@ -33,6 +33,8 @@ pub struct SpanInput<'a> {
     pub letter_spacing: f32,
     pub word_spacing: f32,
     pub mono_shift_px: f32,
+    /// Device px in a point where emoji are sized by their text (`layout::emoji_size`), else 0.
+    pub emoji_point: f32,
     pub synth_bold: bool,
     pub locale: Option<Language>,
     pub features: &'a [Feature],
@@ -57,6 +59,7 @@ impl<'a> SpanInput<'a> {
             letter_spacing: 0.0,
             word_spacing: 0.0,
             mono_shift_px: 0.0,
+            emoji_point: 0.0,
             synth_bold: false,
             locale: None,
             features: &[],
@@ -79,6 +82,7 @@ impl<'a> SpanInput<'a> {
             && self.letter_spacing.to_bits() == other.letter_spacing.to_bits()
             && self.word_spacing.to_bits() == other.word_spacing.to_bits()
             && self.mono_shift_px.to_bits() == other.mono_shift_px.to_bits()
+            && self.emoji_point.to_bits() == other.emoji_point.to_bits()
             && self.synth_bold == other.synth_bold
             && self.features == other.features
             && self.variations == other.variations
@@ -728,10 +732,12 @@ fn first_available_font_metrics(
     for (run_idx, run) in builder.runs.iter().enumerate() {
         let face = &builder.faces[run.face_id as usize];
         let run_si = builder.run_style_indices.get(run_idx).copied().unwrap_or(0);
+        // A run's metrics are at its style's size: its glyphs' own differs for a larger emoji.
+        let metrics_size = flattened.styles.get(run_si as usize).map_or(run.font_size, |s| s.font_size);
         if face.blob.id() == matched_blob_id
             && face.index == matched_index
             && face.synthesis == matched.synthesis
-            && run.font_size.to_bits() == target_size_bits
+            && metrics_size.to_bits() == target_size_bits
             && (run_si == style_idx
                 || flattened
                     .styles

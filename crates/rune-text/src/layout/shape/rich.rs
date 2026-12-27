@@ -370,11 +370,15 @@ fn populate_span_arena(
         }
     }
     for range in pass.bold { arena.push(range.clone(), Prop::SynthBold(true)); }
+    let emoji_point = if crate::layout::emoji_size::emoji_by_text_size() { scale } else { 0.0 };
     for (range, stack) in &ctx.scratch.routed {
         let fi = arena.intern_families(resolve_family_stack_split(
             fonts, aliases, &ctx.scratch.stacks[*stack], ctx.scratch.stack_primary_lens[*stack],
         ));
         arena.push(range.clone(), Prop::Families(fi));
+        if *stack == ROUTE_EMOJI_SANS_STACK && !ctx.mono_style {
+            arena.push(range.clone(), Prop::EmojiPoint(emoji_point));
+        }
     }
     for (range, stack) in ctx.extra_emoji_routed {
         let extra = &ctx.extra_emoji_stacks[*stack];
@@ -382,6 +386,9 @@ fn populate_span_arena(
             fonts, aliases, &extra.families, extra.primary_len,
         ));
         arena.push(range.clone(), Prop::Families(fi));
+        if !extra.is_mono {
+            arena.push(range.clone(), Prop::EmojiPoint(emoji_point));
+        }
     }
     for (range, stack) in ctx.pua_routed {
         let fi = arena.intern_families(resolve_family_stack(fonts, aliases, &ctx.pua_stacks[*stack]));

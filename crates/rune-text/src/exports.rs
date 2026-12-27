@@ -202,6 +202,9 @@ pub use crate::layout::decorations::{
     snap_range_to_clusters, wrapped_edge_pads,
 };
 #[doc(hidden)]
+pub use crate::layout::emoji_size::emoji_by_text_size;
+pub use crate::layout::emoji_size::set_emoji_by_text_size;
+#[doc(hidden)]
 pub use crate::layout::hash::byte_ordered;
 #[doc(hidden)]
 pub use crate::layout::hash::directed;

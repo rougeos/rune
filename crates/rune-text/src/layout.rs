@@ -8,6 +8,7 @@ pub(crate) use rune_text_types::case;
 pub(crate) mod columns;
 pub(crate) mod cursor;
 pub(crate) mod decorations;
+pub(crate) mod emoji_size;
 pub(crate) mod hash;
 pub(crate) mod id;
 pub(crate) mod indent;
