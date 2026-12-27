@@ -318,13 +318,13 @@ impl PaintBuildSnapshotTextDecoCoreExt for RuntimeCore {
                                     markers.push((indent, baseline, line_idx, blk, 0));
                                 }
                             }
-                            Block::Numbered(lvl) => {
+                            Block::Numbered(lvl) | Block::NumberedFrom { level: lvl, .. } => {
                                 let l = (lvl.min(MAX_LIST_LEVEL)) as usize;
                                 for c in &mut list_counts[l + 1..] {
                                     *c = 0;
                                 }
                                 if !is_soft {
-                                    list_counts[l] += 1;
+                                    list_counts[l] = blk.list_number(list_counts[l]);
                                     let indent = (blk.indent_pt(spec_style.size) * s).round();
                                     markers.push((indent, baseline, line_idx, blk, list_counts[l]));
                                 }
@@ -357,9 +357,9 @@ impl PaintBuildSnapshotTextDecoCoreExt for RuntimeCore {
                             let indent = (blk.indent_pt(spec_style.size) * s).round();
                             markers.push((indent, baseline, 0, blk, 0));
                         }
-                        Block::Numbered(_) => {
+                        Block::Numbered(_) | Block::NumberedFrom { .. } => {
                             let indent = (blk.indent_pt(spec_style.size) * s).round();
-                            markers.push((indent, baseline, 0, blk, 1));
+                            markers.push((indent, baseline, 0, blk, blk.list_number(0)));
                         }
                         Block::Rule => emit_rule(rec, top, bot),
                         Block::Paragraph | Block::Heading(_) => {}
@@ -489,7 +489,7 @@ impl PaintBuildSnapshotTextDecoCoreExt for RuntimeCore {
                                     text_bytes: None, decoration_style: None, composition_target: false,
                                 }));
                             }
-                            Block::Numbered(_) => {
+                            Block::Numbered(_) | Block::NumberedFrom { .. } => {
                                 let mut label_buf = [0u8; 12];
                                 let label = helpers::fmt_u32_label(&mut label_buf, num, true);
                                 emit_marker_run(
