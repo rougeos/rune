@@ -288,6 +288,7 @@ pub(crate) struct OwnedDefaultSpan {
     pub(crate) line_height: LineHeight,
     pub(crate) vertical_align: VerticalAlign,
     pub(crate) letter_spacing: f32,
+    pub(crate) emoji_point: f32,
     pub(crate) synth_bold: bool,
     pub(crate) locale: Option<Language>,
     pub(crate) features: Box<[Feature]>,
@@ -311,6 +312,7 @@ impl OwnedDefaultSpan {
             line_height: span.line_height,
             vertical_align: span.vertical_align,
             letter_spacing: span.letter_spacing,
+            emoji_point: span.emoji_point,
             synth_bold: span.synth_bold,
             locale: span.locale,
             features: if span.features.is_empty() { Box::default() } else { Box::from(span.features) },
@@ -328,6 +330,7 @@ impl OwnedDefaultSpan {
         s.line_height = self.line_height;
         s.vertical_align = self.vertical_align;
         s.letter_spacing = self.letter_spacing;
+        s.emoji_point = self.emoji_point;
         s.synth_bold = self.synth_bold;
         s.locale = self.locale;
         s.features = &self.features;

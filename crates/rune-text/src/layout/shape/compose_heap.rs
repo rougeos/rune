@@ -8,7 +8,7 @@ use crate::engine::{FamilyStack, SpanInput};
 
 use super::{Prop, SpanArena, SpanSink};
 
-const PROP_KINDS: usize = 16;
+const PROP_KINDS: usize = 17;
 
 #[inline]
 fn prop_kind(prop: &Prop) -> usize {
@@ -29,6 +29,7 @@ fn prop_kind(prop: &Prop) -> usize {
         Prop::Variations(_) => 13,
         Prop::TextWrap(_) => 14,
         Prop::Width(_) => 15,
+        Prop::EmojiPoint(_) => 16,
     }
 }
 
@@ -44,7 +45,7 @@ impl SpanArena {
     ) {
         let mut heaps: [BinaryHeap<(usize, usize)>; PROP_KINDS] =
             std::array::from_fn(|_| BinaryHeap::new());
-        let mut active_mask = 0u16;
+        let mut active_mask = 0u32;
         let mut ev_cursor = 0usize;
         for w in cuts.windows(2) {
             let (a, b) = (w[0], w[1]);
@@ -57,7 +58,7 @@ impl SpanArena {
                 if e > a {
                     let kind = prop_kind(&self.props[idx].1);
                     heaps[kind].push((idx, e));
-                    active_mask |= 1u16 << kind;
+                    active_mask |= 1u32 << kind;
                 }
             }
             if active_mask == 0 {
@@ -81,7 +82,7 @@ impl SpanArena {
                     });
                     self.apply_prop(idx, slot, &mut fam);
                 } else {
-                    active_mask &= !(1u16 << kind);
+                    active_mask &= !(1u32 << kind);
                 }
             }
             if let Some(cur) = cur {
