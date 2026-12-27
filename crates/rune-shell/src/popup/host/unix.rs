@@ -213,6 +213,10 @@ impl PopupBackend for UnixDesktopBackend {
         self.active.as_ref().wayland_surface(id)
     }
 
+    fn release_grab(&mut self, id: PopupId) -> bool {
+        self.active.as_mut().release_grab(id)
+    }
+
     fn destroy(&mut self, id: PopupId) {
         self.active.as_mut().destroy(id);
     }

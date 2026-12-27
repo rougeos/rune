@@ -479,6 +479,18 @@ impl DisplayPopups {
         })
     }
 
+    /// `key` stays open and holds no grab: its entry leaves `grab_stack`, the seat its staged
+    /// configure names goes too (so that its destroy routes nothing), and the parent surface's
+    /// keys go to the grab that is left, or to the parent.
+    #[doc(hidden)] pub fn release_grab(&mut self, key: WirePopupKey) -> (bool, Vec<Rc<dyn Fn()>>) {
+        let staged = self.state.staged.get_mut(&key).and_then(|s| s.grab_seat.take());
+        let Some(seat) = self.state.remove_grab_entry(key).or(staged) else {
+            return (false, Vec::new());
+        };
+        self.state.reconcile_seat_grab_routing(seat);
+        (true, self.state.take_wakers_to_fire())
+    }
+
     fn destroy_single_popup(&mut self, key: WirePopupKey, dead: bool) {
         self.creation_order.retain(|k| *k != key);
         let staged_grab_seat = self.state.staged.remove(&key).and_then(|s| s.grab_seat);

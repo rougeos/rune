@@ -55,6 +55,8 @@ pub enum PopupEvent {
     RepositionRejected,
     /// Parent window or popup output changed HiDPI scale factor.
     ScaleChanged { scale_factor: f32 },
+    /// The popup gave up its grab and stays open (`PopupHost::release_grab`).
+    GrabReleased,
     /// Popup's native surface gained or lost keyboard focus.
     KeyboardFocusChanged { focused: bool },
     /// Dismissal requested with the count of currently live direct child popups.
@@ -537,6 +539,17 @@ pub fn step(state: &mut PopupState, event: PopupEvent) -> PopupEffects {
                 | PopupState::Dismissing { .. }
                 | PopupState::Dismissed { .. } => Effects::none(),
             }
+        }
+
+        PopupEvent::GrabReleased => {
+            if let PopupState::PendingConfigure { grab_attached, .. }
+            | PopupState::PendingCommit { grab_attached, .. }
+            | PopupState::Mapped { grab_attached, .. }
+            | PopupState::Repositioning { grab_attached, .. } = state
+            {
+                *grab_attached = false;
+            }
+            Effects::none()
         }
 
         PopupEvent::KeyboardFocusChanged { focused } => {

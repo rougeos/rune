@@ -625,6 +625,15 @@ fn has_surface_renderer() -> bool {
     invoke_wakers(wakers);
 }
 
+/// Takes popup `key` out of the display's grab stack and routes the keyboard again, for a popup
+/// whose compositor has ended its grab while its surface stays. Returns whether it held one.
+#[doc(hidden)] pub fn release_grab(display_ptr: usize, key: WirePopupKey) -> bool {
+    let (released, wakers) =
+        try_with_live_controller(display_ptr, |c| c.release_grab(key)).unwrap_or_default();
+    invoke_wakers(wakers);
+    released
+}
+
 /// Destroys every popup opened from the surface `surface_id`, with its descendants, and tells their
 /// hosts as if the compositor had dismissed them. For a parent that is about to be destroyed.
 #[doc(hidden)] pub fn parent_surface_going(display_ptr: usize, surface_id: u32) {

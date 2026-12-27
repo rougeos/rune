@@ -681,6 +681,27 @@ impl PopupHost {
         );
     }
 
+    /// Ends the grab of `id` and of the popups it is nested in, which stay open, for a popup
+    /// whose compositor has ended the grab and goes on showing it. Keys given to the parent
+    /// surface are the parent's from here on, a popup opened next may grab, and destroying
+    /// these later takes no newer popup with it. Does nothing where there is no grab, and
+    /// only on Wayland.
+    pub fn release_grab(&mut self, id: PopupId) {
+        let mut next = Some(id);
+        while let Some(id) = next {
+            let Some(entry) = self.entries.get(&id).filter(|e| e.state.is_open()) else {
+                return;
+            };
+            next = match entry.parent {
+                PopupParent::Popup(parent) => Some(parent),
+                _ => None,
+            };
+            if entry.state.grab_attached() && self.backend.as_mut().release_grab(id) {
+                let _ = self.step_state_only(id, PopupEvent::GrabReleased);
+            }
+        }
+    }
+
     /// Dismisses all nested descendants of `ancestor` topmost-first while keeping `ancestor` open.
     pub fn dismiss_descendants(&mut self, ancestor: PopupId, reason: PopupDismissReason) {
         for child in self.direct_live_children_reverse(ancestor) {

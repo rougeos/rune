@@ -346,6 +346,11 @@ impl PopupBackend for WaylandBackend {
         Some((ptr as *mut std::ffi::c_void, surface))
     }
 
+    fn release_grab(&mut self, id: PopupId) -> bool {
+        self.display_ptr
+            .is_some_and(|ptr| crate::popup::wayland::wire::release_grab(ptr, self.key(id)))
+    }
+
     fn destroy(&mut self, id: PopupId) {
         if let Some(ptr) = self.display_ptr {
             crate::popup::wayland::wire::destroy_popup(ptr, self.key(id));
