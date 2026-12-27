@@ -1,0 +1,1 @@
+- **A native surface's frame that arrives as the window finishes drawing is drawn.** It was counted as shown, and stayed off the screen until the surface's next frame.

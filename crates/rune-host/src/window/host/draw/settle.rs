@@ -470,6 +470,11 @@ impl WindowFrame<'_> {
             &mut l.presented, self.host.app.rt(), &l.config, surface, moving, next_tick,
             rests && !surfaces_advanced, self.host.app.compositor_draws_own(), record_moving,
         );
+        // A frame pushed while that hashed the window's instances was recorded as shown.
+        #[cfg(feature = "native-surface")]
+        if Presented::surface_revisions_advanced(self.host.app.rt(), &self.state.pre_prepare_surface_revs) {
+            Presented::invalidate(&mut l.presented);
+        }
         let gesture_active = self.gesture_keeps_pacing_active(submitted);
         if !self.state.hidden {
             let ambient = self.is_ambient_only_draw(
