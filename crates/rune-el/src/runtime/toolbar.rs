@@ -12,6 +12,9 @@ use crate::El;
     #[doc(hidden)] pub focus: bool,
     /// The text selection and the focus ([`El::keeps_text_selection`]).
     #[doc(hidden)] pub selection: bool,
+    /// Not an exception to what a press changes but to when it counts
+    /// ([`El::waits_on_activating_press`]).
+    #[doc(hidden)] pub activating: bool,
 }
 
 impl El {
