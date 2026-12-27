@@ -1,0 +1,1 @@
+- **A font that arrives while a window is covered asks for one frame.** The window commits nothing while it is covered, so it asked again at every turn of the loop.

@@ -195,7 +195,8 @@ impl RuntimeCore {
                 self.commit.dirty = true;
             }
             self.commit.relayout = true;
-            return true;
+            let epoch = self.text.text_epoch();
+            return std::mem::replace(&mut self.commit.asked_text_epoch, epoch) != epoch;
         }
         false
     }
