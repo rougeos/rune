@@ -427,12 +427,13 @@ impl RuntimeCore {
     /// What the paste target hears: every form, images too, for a field with
     /// `on_input_paste` or a root `on_paste_content` handler; text, HTML and RTF for a rich
     /// [`TextEdit`](crate::TextEdit); only the clipboard's text for anything else (including a
-    /// plain field or a plain `on_paste`).
+    /// plain field or a plain `on_paste`), and for a secure field whatever hook it has: a password
+    /// is not read in more forms than the one it is pasted from.
     #[doc(hidden)] pub fn paste_forms(&self, target: Option<&str>) -> crate::clipboard::Forms {
         use crate::clipboard::Forms;
         match target {
             Some(path) => match self.input_at(path) {
-                Some(input) if input.paste.is_some() => Forms::All,
+                Some(input) if input.paste.is_some() && !input.edit.is_secure() => Forms::All,
                 Some(input) if input.edit.is_rich() && !input.edit.is_secure() => Forms::Rich,
                 _ => Forms::Text,
             },

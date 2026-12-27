@@ -347,7 +347,8 @@ impl El {
         /// Handle a paste into this focused text field before the editor, with every form the
         /// clipboard held ([`ClipboardContent`](crate::ClipboardContent): plain text, and sanitised
         /// HTML and RTF when the source offered them). Return true when the app took it; false lets
-        /// the editor paste the plain text as usual. Without it a field pastes plain text only.
+        /// the editor paste the plain text as usual. Without it a field pastes plain text only. A
+        /// secure field's hook hears the plain text alone.
         ///
         /// ```
         /// # use rune::{TextEdit, TextStyle, text_input};

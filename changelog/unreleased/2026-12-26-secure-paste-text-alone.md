@@ -1,0 +1,1 @@
+- **A paste into a secure field reads the clipboard's text alone, also with an `on_input_paste` hook.** The hook made the paste read every form the clipboard offers, so a password copied from a web page was read a second time, as HTML, though the field takes only its text.
