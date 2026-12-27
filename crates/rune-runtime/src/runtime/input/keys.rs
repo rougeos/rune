@@ -267,7 +267,7 @@ impl RuntimeCore {
         }
         one.physical_key = None;
         let read_only = self.focused_input_read_only();
-        let key_platform = self.kbd.key_platform;
+        let key_platform = self.kbd.key_platform();
         let ext_mod = one.key_modifier_state.hyper() || one.key_modifier_state.xkb_meta();
         // Inside a list item or code block, Tab (and Shift+Tab in nested lists) edits unless
         // the field opts out via `El::indent_with_tab(false)`.
@@ -347,7 +347,7 @@ impl RuntimeCore {
         app_first: bool,
     ) -> input::KeyOutcome {
         use input::KeyOutcome::{Handled, Ignored, Local, Scrolled};
-        let key_platform = self.kbd.key_platform;
+        let key_platform = self.kbd.key_platform();
         let ext_mod = one.key_modifier_state.hyper() || one.key_modifier_state.xkb_meta();
         if !app_first && !app.playground_typing() && app.has_on_key() && Tx::took(app.on_key(ev, one), one) {
             if self.has_secure_focus() { log_event!(self, "key [redacted]"); } else { log_event!(self, "key {:?}", ev.key); }

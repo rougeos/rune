@@ -151,7 +151,7 @@ impl RuntimeCore {
                     let layout = self.focused_layout();
                     let ro = self.focused_input_read_only();
                     let mut tx = self.transaction(app);
-                    let key_platform = self.kbd.key_platform;
+                    let key_platform = self.kbd.key_platform();
                     let ok = self.with_focused(
                         app,
                         crate::InputCause::Other,

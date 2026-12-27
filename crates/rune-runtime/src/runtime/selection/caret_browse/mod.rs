@@ -450,7 +450,7 @@ impl RuntimeCore {
             return false;
         }
         let Some(host) = self.caret_browsing_focused_host() else { return false };
-        let key_platform = self.kbd.key_platform;
+        let key_platform = self.kbd.key_platform();
         if !one.key_repeat && matches!(ev.edit_command_on(key_platform), Some('a' | 'c')) && self.selection_key(app, ev, one) {
             one.live_only();
             return true;
@@ -474,7 +474,7 @@ impl RuntimeCore {
         if self.focused_input().is_some() {
             return false;
         }
-        let Some((mov, true)) = crate::edit::classify_caret_key_on(ev, self.kbd.key_platform, false) else {
+        let Some((mov, true)) = crate::edit::classify_caret_key_on(ev, self.kbd.key_platform(), false) else {
             return false;
         };
         if !self.has_nonempty_selection() && !self.edit.selectable.phase.keyboard_extended() {

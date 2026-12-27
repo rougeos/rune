@@ -127,7 +127,7 @@ impl RuntimeCore {
         tx: &mut Tx,
         input_out: &mut bool,
     ) -> Result<(ActionResult, TextActionKind), Action> {
-        let key_platform = self.kbd.key_platform;
+        let key_platform = self.kbd.key_platform();
         if pending.is_empty()
             || app.playground().is_some()
             || self.tracing()

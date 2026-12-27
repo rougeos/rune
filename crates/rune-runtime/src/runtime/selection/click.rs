@@ -721,7 +721,7 @@ impl RuntimeCore {
                     .input
                     .as_deref()
                     .map_or(crate::MultiCaretClick::Off, |inp| inp.multi_caret_click);
-                let platform = self.kbd.key_platform;
+                let platform = self.kbd.key_platform();
                 let trailing_space = self.trailing_space_on_double_click_for(i);
                 self.set_focus(app, Some(path), false);
                 if touch

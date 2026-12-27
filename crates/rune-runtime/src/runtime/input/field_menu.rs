@@ -484,7 +484,7 @@ impl RuntimeCore {
         if self.kbd.focus.path() != Some(&*menu_path) && self.live(&menu_path).is_some() {
             self.set_focus(app, Some(menu_path.as_ref().to_owned()), false);
         }
-        let key_platform = self.kbd.key_platform;
+        let key_platform = self.kbd.key_platform();
         match picked {
             "cut" => {
                 self.copy_or_cut_focused(app, true, one);

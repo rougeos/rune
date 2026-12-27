@@ -291,7 +291,7 @@ impl RuntimeCore {
         {
             let layer_scope = self.active_layer_scope();
             let chain = self.take_keymap_chain(layer_scope, scope);
-            let key_platform = Some(self.kbd.key_platform);
+            let key_platform = Some(self.kbd.key_platform());
             let strokes: Vec<StrokeRef<'_>> = keys[..n]
                 .iter()
                 .map(|k| StrokeRef {
@@ -572,7 +572,7 @@ impl RuntimeCore {
             };
             let chain = self.take_keymap_chain(layer_scope, pending_scope);
             let pending_snapshot: Vec<BufferedKey> = self.kbd.keymap.machine.pending_keys().to_vec();
-            let key_platform = Some(self.kbd.key_platform);
+            let key_platform = Some(self.kbd.key_platform());
             let mut strokes: Vec<StrokeRef<'_>> = Vec::with_capacity(pending_snapshot.len() + 1);
             for k in &pending_snapshot {
                 strokes.push(StrokeRef {

@@ -594,8 +594,9 @@ impl ArmedSpace {
     /// `App::media_keys`: deliver hardware media transport keys (`Key::Media`). Off by default.
     #[doc(hidden)] pub media_keys: bool,
     /// Active [`KeyPlatform`](crate::KeyPlatform) for chords, keymaps, and built-in editing
-    /// shortcuts (`Runtime::set_key_platform`, defaulting to `KeyPlatform::current()`).
-    #[doc(hidden)] pub key_platform: crate::KeyPlatform,
+    /// shortcuts, where this runtime was given one (`Runtime::set_key_platform`); else
+    /// `KeyPlatform::current()`, which may change while it runs.
+    #[doc(hidden)] pub key_platform_set: Option<crate::KeyPlatform>,
     /// This commit's focus is a `Tx::return_focus` hand-back, which a modal opening in it
     /// doesn't take as where focus was.
     focus_returned: bool,
@@ -618,6 +619,12 @@ impl ArmedSpace {
 }
 
 impl KeyboardState {
+    /// The keys this runtime reads chords by now.
+    #[inline]
+    #[doc(hidden)] pub fn key_platform(&self) -> crate::KeyPlatform {
+        self.key_platform_set.unwrap_or_else(crate::KeyPlatform::current)
+    }
+
     // Single-caller constructor for `RuntimeCore::new`; inlined so it stays in its caller's
     // codegen unit instead of shifting partitioning and dropping inlining in the paint walk.
     #[inline]
@@ -646,7 +653,7 @@ impl KeyboardState {
             full_keyboard_access: true,
             tab_visits_controls: false,
             media_keys: false,
-            key_platform: crate::KeyPlatform::current(),
+            key_platform_set: None,
             modal_focus: crate::runtime::modal_focus::ModalFocus::Closed,
             focus_before_commit: None,
             focus_request: None,

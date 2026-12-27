@@ -654,7 +654,7 @@ impl RuntimeCore {
         if tx.key_modifier_state.hyper() || tx.key_modifier_state.xkb_meta() {
             return false;
         }
-        let key_platform = self.kbd.key_platform;
+        let key_platform = self.kbd.key_platform();
         let Some(c @ ('c' | 'a')) = ev.edit_command_on(key_platform) else { return false };
         if crate::edit::held(ev.mods, key_platform) != crate::edit::PRIMARY || self.focused_input().is_some() || (c == 'c' && self.edit.selectable.phase.selection().is_none()) { return false; }
         if c == 'c' && self.is_host_selection() {

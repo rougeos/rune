@@ -250,7 +250,7 @@ impl RuntimeCore {
         if inp.edit.is_secure() || inp.edit.preedit().is_some() {
             return false;
         }
-        multi_caret_click_matches(inp.multi_caret_click, self.kbd.held_mods, self.kbd.key_platform)
+        multi_caret_click_matches(inp.multi_caret_click, self.kbd.held_mods, self.kbd.key_platform())
     }
 }
 

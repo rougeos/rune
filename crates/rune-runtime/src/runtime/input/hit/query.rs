@@ -706,7 +706,7 @@ impl RuntimeCore {
     /// modal boundary, exiting/disallowed node, or disabled control.
     #[doc(hidden)] pub fn modified_press_target(&self, x: f32, y: f32) -> Option<usize> {
         let held_mods = self.kbd.held_mods;
-        let platform = self.kbd.key_platform;
+        let platform = self.kbd.key_platform();
         if crate::edit::held(held_mods, platform) == 0 {
             return None;
         }

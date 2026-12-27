@@ -291,7 +291,7 @@ impl RuntimeCore {
                 let Some(f) = self.tree.node(i)
                     .handlers
                     .get()
-                    .and_then(|h| h.matching_modified_press(mods, self.kbd.key_platform))
+                    .and_then(|h| h.matching_modified_press(mods, self.kbd.key_platform()))
                 else {
                     return false;
                 };

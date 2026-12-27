@@ -17,12 +17,17 @@ static COMMAND_IS_LOGO: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 
 /// Makes the logo key this program's Command key, as on macOS: `Mods::cmd` follows it, Control is
 /// a key of its own, and [`KeyPlatform::current`] is `Mac`. For a desktop that is not macOS and
-/// has Command. Call it before the first window or runtime is made; it cannot be taken back.
-pub fn set_command_is_logo() {
-    COMMAND_IS_LOGO.store(true, std::sync::atomic::Ordering::Relaxed);
+/// has Command. `false` puts Control back.
+///
+/// It may be called while the program runs: keys are read by the new rule from then on, and every
+/// runtime without a [`KeyPlatform`] of its own follows. Draw again after it, for the shortcuts
+/// already written on the screen. A `Mods` made before the call keeps its `cmd` until the next
+/// key event or change of the modifiers.
+pub fn set_command_is_logo(is: bool) {
+    COMMAND_IS_LOGO.store(is, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Whether [`set_command_is_logo`] was called.
+/// Whether the logo key is Command, as [`set_command_is_logo`] last said.
 #[doc(hidden)]
 pub fn command_is_logo() -> bool {
     COMMAND_IS_LOGO.load(std::sync::atomic::Ordering::Relaxed)

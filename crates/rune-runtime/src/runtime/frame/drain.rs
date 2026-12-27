@@ -220,7 +220,7 @@ impl RuntimeCore {
             let ext = queued
                 .mods_snapshot
                 .map_or(self.kbd.key_modifier_state, |s| s.key_modifier_state);
-            if self.edit.paste_queue.should_buffer(&queued.action, self.kbd.key_platform, ext) {
+            if self.edit.paste_queue.should_buffer(&queued.action, self.kbd.key_platform(), ext) {
                 self.buffer_paste_queued_cold(queued, &mut pending_actions);
                 continue;
             }

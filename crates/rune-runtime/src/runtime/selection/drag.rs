@@ -23,7 +23,7 @@ impl RuntimeCore {
     /// Windows and Linux).
     #[inline]
     #[doc(hidden)] pub fn text_drag_copy_modifier(&self) -> bool {
-        if self.kbd.key_platform == crate::KeyPlatform::Mac {
+        if self.kbd.key_platform() == crate::KeyPlatform::Mac {
             self.kbd.held_mods.alt
         } else {
             self.kbd.held_mods.ctrl

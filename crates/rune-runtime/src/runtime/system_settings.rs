@@ -686,18 +686,17 @@ impl RuntimeCore {
     /// [`Keymap::platform`](crate::Keymap::platform) override. Defaults to
     /// [`KeyPlatform::current()`](crate::KeyPlatform::current).
     pub fn set_key_platform(&mut self, platform: crate::KeyPlatform) {
-        if self.kbd.key_platform != platform {
-            self.kbd.key_platform = platform;
-            if self.kbd.keymap.reads_context() {
-                self.commit.dirty = true;
-            }
+        let changes = self.kbd.key_platform() != platform;
+        self.kbd.key_platform_set = Some(platform);
+        if changes && self.kbd.keymap.reads_context() {
+            self.commit.dirty = true;
         }
     }
 
     /// The [`KeyPlatform`](crate::KeyPlatform) currently active for this runtime (defaults to
     /// [`KeyPlatform::current()`](crate::KeyPlatform::current)).
     #[inline]
-    pub fn key_platform(&self) -> crate::KeyPlatform { self.kbd.key_platform }
+    pub fn key_platform(&self) -> crate::KeyPlatform { self.kbd.key_platform() }
 
     /// Platform caret blink timing (on/off seconds), or `None` when OS disables blinking.
     #[inline]

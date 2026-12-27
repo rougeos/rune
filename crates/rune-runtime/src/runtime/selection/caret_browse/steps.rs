@@ -123,7 +123,7 @@ impl RuntimeCore {
             if let Some((landing, dir)) = crate::edit::visual_in(flow_ref, drawn, affinity, arrow, false) {
                 match landing {
                     CaretLanding::At(mut j, mut side) => {
-                        if word && self.kbd.key_platform != crate::KeyPlatform::Mac {
+                        if word && self.kbd.key_platform() != crate::KeyPlatform::Mac {
                             let step = if right { CaretArrow::Right } else { CaretArrow::Left };
                             while crate::edit::space_ahead(flow_ref, j, side, right)
                                 && let Some((CaretLanding::At(k, s), _)) = crate::edit::visual_in(flow_ref, j, side, step, false)
@@ -164,7 +164,7 @@ impl RuntimeCore {
         if forward {
             if focus_byte < content.len() {
                 let next = if word {
-                    crate::edit::next_word_in_on(content, focus_byte, pills, self.kbd.key_platform)
+                    crate::edit::next_word_in_on(content, focus_byte, pills, self.kbd.key_platform())
                 } else {
                     crate::edit::next_char(content, focus_byte)
                 };
@@ -180,11 +180,11 @@ impl RuntimeCore {
             }
             if focus_pos + 1 < texts.len() {
                 let next_node = texts[focus_pos + 1];
-                let next_byte = if word && self.kbd.key_platform == crate::KeyPlatform::Mac
+                let next_byte = if word && self.kbd.key_platform() == crate::KeyPlatform::Mac
                     && let Some(next_spec) = self.tree.node(next_node).text()
                 {
                     let next_pills = pill_ranges(next_spec);
-                    crate::edit::next_word_in_on(next_spec.content_str(), 0, &next_pills, self.kbd.key_platform)
+                    crate::edit::next_word_in_on(next_spec.content_str(), 0, &next_pills, self.kbd.key_platform())
                 } else {
                     0
                 };
@@ -347,7 +347,7 @@ impl RuntimeCore {
         let i = texts[focus_pos];
         let n = self.tree.node(i);
         let content = self.content_of(i);
-        let macos = self.kbd.key_platform == crate::KeyPlatform::Mac;
+        let macos = self.kbd.key_platform() == crate::KeyPlatform::Mac;
         let pills = n.text_spec().map(pill_ranges).unwrap_or_default();
 
         if down {
