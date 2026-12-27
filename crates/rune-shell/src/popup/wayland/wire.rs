@@ -603,6 +603,15 @@ thread_local! {
     invoke_wakers(wakers);
 }
 
+/// Takes popup `key` out of the display's grab stack and routes the keyboard again, for a popup
+/// whose compositor has ended its grab while its surface stays. Returns whether it held one.
+#[doc(hidden)] pub fn release_grab(display_ptr: usize, key: WirePopupKey) -> bool {
+    let (released, wakers) =
+        try_with_live_controller(display_ptr, |c| c.release_grab(key)).unwrap_or_default();
+    invoke_wakers(wakers);
+    released
+}
+
 /// True when `key` currently has an in-flight `wl_surface.frame` callback awaiting
 /// `wl_callback.done` on `display_ptr`.
 #[doc(hidden)] pub fn is_frame_pending(display_ptr: usize, key: WirePopupKey) -> bool {

@@ -372,6 +372,11 @@ const _: () = assert!(std::mem::size_of::<BackendEvent>() <= 56);
     fn wayland_surface(&self, _id: PopupId) -> Option<(*mut std::ffi::c_void, *mut std::ffi::c_void)> {
         None
     }
+    /// Takes `id` out of the popups that hold a grab, and gives the keyboard to whatever holds
+    /// one still, or to the parent; its surface stays. Returns whether it held one.
+    fn release_grab(&mut self, _id: PopupId) -> bool {
+        false
+    }
     fn destroy(&mut self, id: PopupId);
     fn drain_events(&mut self) -> Vec<BackendEvent>;
     fn shutdown(&mut self);
