@@ -263,6 +263,10 @@ impl PathStroker {
             return false;
         }
 
+        if self.splits_left == 0 {
+            return false;
+        }
+        self.splits_left -= 1;
         self.recursion_depth += 1;
         if self.recursion_depth > RECURSIVE_LIMITS[QUAD_RECURSIVE_LIMIT] {
             self.add_degenerate_line(quad_points);
@@ -323,6 +327,10 @@ impl PathStroker {
             return false;
         }
 
+        if self.splits_left == 0 {
+            return false;
+        }
+        self.splits_left -= 1;
         self.recursion_depth += 1;
         if self.recursion_depth > RECURSIVE_LIMITS[CONIC_RECURSIVE_LIMIT] {
             self.add_degenerate_line(quad_points);
@@ -394,6 +402,10 @@ impl PathStroker {
             return false;
         }
 
+        if self.splits_left == 0 {
+            return false;
+        }
+        self.splits_left -= 1;
         self.recursion_depth += 1;
         if self.recursion_depth > RECURSIVE_LIMITS[self.found_tangents as usize] {
             self.add_degenerate_line(quad_points);
