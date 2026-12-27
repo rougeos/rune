@@ -768,3 +768,17 @@ fn path_buf_copy_from_reuses_capacity_and_overwrites_conics() {
     assert_eq!((dst.points.as_ptr(), dst.points.capacity()), p_snap);
     assert_eq!((dst.weights.as_ptr(), dst.weights.capacity()), w_snap);
 }
+
+#[test]
+fn dx_dy_f32_overflow_does_not_poison_scanline() {
+    let cmds = [
+        Command::MoveTo(Point::new(2e38, 0.0)),
+        Command::LineTo(Point::new(-2e38, 0.5)),
+        Command::LineTo(Point::new(-2e38, 8.0)),
+        Command::LineTo(Point::new(2e38, 8.0)),
+        Command::Close,
+    ];
+    let (pixels, _placement) = Mask::new(&cmds).size(8, 8).render();
+    assert!(pixels[32..40].iter().all(|&v| v == 255));
+    assert!(pixels[0..8].iter().all(|&v| v > 0), "row 0 was blanked: {:?}", &pixels[0..8]);
+}
