@@ -1,0 +1,1 @@
+- **Limits on what one font may hold:** 1,024 faces in a collection, 64 variation axes, 65,536 kerning lookups named by its features, and for a color glyph 16 layers at once and 256 in all.

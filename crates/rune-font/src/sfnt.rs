@@ -45,6 +45,9 @@ const fn is_sfnt_version(version: u32) -> bool {
     matches!(version, SFNT_TRUETYPE | SFNT_OPENTYPE | SFNT_TRUE)
 }
 
+/// The faces a `.ttc` may hold.
+const MAX_COLLECTION_FACES: u32 = 1024;
+
 /// Returns the number of font faces stored in a standalone SFNT file or `ttcf` collection.
 pub fn face_count(data: &[u8]) -> Result<u32, FontError> {
     let tag = u32_at(data, 0).ok_or(FontError::UnexpectedEof)?;
@@ -66,6 +69,11 @@ pub fn face_count(data: &[u8]) -> Result<u32, FontError> {
     let count = u32_at(data, 8).ok_or(FontError::UnexpectedEof)?;
     if count == 0 {
         return Err(FontError::InvalidSignature);
+    }
+    // Every face is read and remembered when fonts are scanned; the largest real collections
+    // hold a few hundred.
+    if count > MAX_COLLECTION_FACES {
+        return Err(FontError::UnsupportedFormat);
     }
     let table_bytes = (count as usize)
         .checked_mul(4)

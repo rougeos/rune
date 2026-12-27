@@ -109,6 +109,9 @@ impl NamedInstanceRef<'_> {
     }
 }
 
+/// The variation axes a font may declare.
+const MAX_AXES: u16 = 64;
+
 /// Zero-copy `fvar` (font variations) table reader.
 #[derive(Clone, Copy, Debug)]
 pub struct Fvar<'a> {
@@ -137,6 +140,10 @@ impl<'a> Fvar<'a> {
         let instance_count = u16_at(data, 12).ok_or(err)?;
         let instance_size = u16_at(data, 14).ok_or(err)?;
         if axis_size < 20 {
+            return Err(err);
+        }
+        // Each axis is kept for every face of every scanned font; real fonts have a handful.
+        if axis_count > MAX_AXES {
             return Err(err);
         }
         let min_inst = 4usize

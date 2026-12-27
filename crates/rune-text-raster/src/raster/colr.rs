@@ -70,14 +70,20 @@ pub fn rasterize_rgba(
         clips: vec![Clip { cover: vec![1.0; (w * h) as usize], bounds: [0, 0, w as usize, h as usize], full: true }],
         scratch: Scratch::new(),
         layers: vec![(vec![[0.0; 4]; (w * h) as usize], CompositeMode::SrcOver)],
+        pushed: 0,
+        is_over: false,
     };
-    if !colr.paint(gid, &coords, &mut painter).ok()? {
+    if !colr.paint(gid, &coords, &mut painter).ok()? || painter.is_over {
         return None;
     }
     // The layers hold premultiplied colour, and `Pixels` takes straight alpha.
     let rgba: Vec<u8> = painter.layers.pop()?.0.iter().flat_map(|&p| straight(p).map(|c| (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8)).collect();
     Some((rgba, Placement { left, top, width: w, height: h }))
 }
+
+/// The layers a glyph may hold at once, above its own, and ask for in all: an emoji holds a few.
+const MAX_LAYERS_HELD: usize = 16;
+const MAX_LAYERS_A_GLYPH: u32 = 256;
 
 /// Palette 0 raw BGRA bytes, read where a paint asks for a colour: Segoe UI Emoji's has thousands
 /// of entries and a glyph uses a handful.
@@ -129,6 +135,10 @@ struct Painter<'a, 'c> {
     clips: Vec<Clip>,
     /// Premultiplied RGBA layers, each with the mode it merges down with.
     layers: Vec<(Vec<[f32; 4]>, CompositeMode)>,
+    /// The layers asked for so far.
+    pushed: u32,
+    /// The glyph asked for more layers than it may: it is not drawn, and nothing more is painted.
+    is_over: bool,
     /// Analytic mask rasterizer scratch buffers, kept across a glyph's masks.
     scratch: Scratch,
 }
@@ -419,6 +429,7 @@ impl ColorPainter for Painter<'_, '_> {
     }
 
     fn fill(&mut self, brush: Brush<'_>) {
+        if self.is_over { return; }
         let Some(inv) = invert(&self.transform()) else { return };
         let w = self.w as usize;
         let (Some(clip), Some((layer, _))) = (self.clips.last(), self.layers.last_mut()) else { return };
@@ -427,6 +438,7 @@ impl ColorPainter for Painter<'_, '_> {
 
     /// Most of an emoji's paints: a glyph's shape filled, its mask used once and not kept as a clip.
     fn fill_glyph(&mut self, glyph_id: GlyphId, brush_transform: Option<Transform>, brush: Brush<'_>) {
+        if self.is_over { return; }
         let path = self.glyph_path(glyph_id);
         let clip = self.mask(&path);
         let t = brush_transform.map_or(self.transform(), |b| concat(&self.transform(), &b));
@@ -437,11 +449,15 @@ impl ColorPainter for Painter<'_, '_> {
     }
 
     fn push_layer(&mut self, composite_mode: CompositeMode) {
+        // A layer is the whole glyph's size, up to 16 MiB.
+        self.pushed = self.pushed.saturating_add(1);
+        self.is_over |= self.layers.len() > MAX_LAYERS_HELD || self.pushed > MAX_LAYERS_A_GLYPH;
+        if self.is_over { return; }
         self.layers.push((vec![[0.0; 4]; (self.w * self.h) as usize], composite_mode));
     }
 
     fn pop_layer(&mut self) {
-        if self.layers.len() < 2 { return; }
+        if self.is_over || self.layers.len() < 2 { return; }
         let Some((top, mode)) = self.layers.pop() else { return };
         let Some((under, _)) = self.layers.last_mut() else { return };
         for (d, s) in under.iter_mut().zip(&top) {

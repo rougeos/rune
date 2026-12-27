@@ -14,6 +14,7 @@ const LOOKUP_EXTENSION_POS: u16 = 9;
 pub(crate) const MAX_LEGACY_KERN_SUBTABLES: u32 = 64;
 const MAX_GPOS_KERN_SUBTABLES: usize = 1024;
 const MAX_GPOS_KERN_SKIPPED: usize = 65_536;
+const MAX_GPOS_KERN_LOOKUP_REFS: usize = 65_536;
 
 /// Zero-copy legacy `kern` table reader (OpenType version 0 and Apple AAT version 1, format 0).
 #[derive(Clone, Copy, Debug)]
@@ -418,6 +419,10 @@ fn collect_feature_if_kern(
     };
     let max_entries = feat.len().saturating_sub(4) / 2;
     let take = lc.min(max_entries);
+    // The list is bounded before it is made unique.
+    if out.len().saturating_add(take) > MAX_GPOS_KERN_LOOKUP_REFS {
+        return Err(FontError::InvalidTable(tags::GPOS));
+    }
     try_reserve(out, take)?;
     for i in 0..take {
         if let Some(li) = u16_at(feat, 4 + i * 2) {
