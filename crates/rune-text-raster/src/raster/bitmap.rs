@@ -54,7 +54,11 @@ pub fn rasterize_color_rgba(
     let rgba = if (dst_w, dst_h) == (src_w, src_h) {
         rgba
     } else if dst_w <= src_w && dst_h <= src_h {
-        rune_image::downsample_rgba(src_w, src_h, &rgba, dst_w, dst_h).ok()?
+        match super::lanczos::downscale_rgba(src_w, src_h, &rgba, dst_w, dst_h) {
+            Some(sharp) => sharp,
+            // Strikes over the filter's size limit.
+            None => rune_image::downsample_rgba(src_w, src_h, &rgba, dst_w, dst_h).ok()?,
+        }
     } else {
         bilinear_rgba(src_w, src_h, &rgba, dst_w, dst_h)
     };
