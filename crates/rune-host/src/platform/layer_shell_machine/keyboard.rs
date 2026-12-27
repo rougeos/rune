@@ -106,6 +106,11 @@ impl FocusState {
         None => {
             if !text.is_empty() && !text.chars().any(char::is_control) {
                 crate::Key::Text(text)
+            } else if mods.ctrl {
+                // Control where it is not the primary key (macOS's way): xkb's text is a control
+                // byte, and the key is the keysym's letter, as a window's host reads it.
+                let ch = char::from_u32(utf32).filter(|c| !c.is_control())?;
+                crate::Key::Text(ch.to_string())
             } else {
                 return None;
             }
