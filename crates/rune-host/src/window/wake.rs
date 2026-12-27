@@ -223,6 +223,9 @@ use super::*;
     /// Direct shared access to a native window `Host` for `--inspect-socket` (overlays return `None`).
     #[cfg_attr(not(any(feature = "tooling", feature = "hot", all(debug_assertions, feature = "json"), test, feature = "test-hooks")), allow(dead_code))]
     fn as_inspect_host_ref(&self) -> Option<&Host> { None }
+    /// Takes what is queued and, where the view has changed since it was built, builds and lays it
+    /// out, drawing nothing: the press that follows is judged against it.
+    fn draw_before_press(&mut self, _event_loop: &ActiveEventLoop) {}
     /// Direct mutable access to a live [`OverlayHost`] for `--inspect-socket` (windows return `None`).
     #[cfg(any(feature = "tooling", feature = "hot", all(debug_assertions, feature = "json"), test, feature = "test-hooks"))]
     fn as_inspect_overlay(&mut self) -> Option<&mut crate::overlay::OverlayHost> { None }

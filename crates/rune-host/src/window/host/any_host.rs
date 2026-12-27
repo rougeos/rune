@@ -141,6 +141,7 @@ impl AnyHost for Host {
     fn save_dev_state(&mut self) -> Option<Vec<u8>> { self.in_turn(|h| h.app.save_dev_state()) }
     fn as_inspect_host(&mut self) -> Option<&mut Host> { Some(self) }
     fn as_inspect_host_ref(&self) -> Option<&Host> { Some(self) }
+    fn draw_before_press(&mut self, event_loop: &ActiveEventLoop) { Host::draw_before_press(self, event_loop); }
     fn has_pending_overlays(&self) -> bool {
         crate::overlay::runtime_hooks::has_pending_overlays(&self.shared)
     }

@@ -501,6 +501,10 @@ impl ApplicationHandler<WakeEvent> for Windows {
                 && let Some(host) = owner_slot.and_then(|s| this.hosts.get_mut(s)).and_then(Option::as_mut)
             {
                 let _input = crate::input::time::arrived(&event);
+                // A press lands on the view as it is, not as it was last drawn.
+                if crate::input::hold::is_press(&event) {
+                    host.draw_before_press(event_loop);
+                }
                 host.window_event(event_loop, id, event);
             }
             let post_wake = if !was_app_dragging

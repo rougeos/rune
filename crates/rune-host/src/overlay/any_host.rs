@@ -284,6 +284,12 @@ impl AnyHost for OverlayHost {
         }
     }
 
+    fn draw_before_press(&mut self, _event_loop: &ActiveEventLoop) {
+        if !self.core.shared.is_closed() {
+            self.core.draw_before_press(&mut *self.app);
+        }
+    }
+
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: WakeEvent) {
         let staged = self.staged_requests.take();
         if matches!(event, WakeEvent::App(_)) && staged.is_none() {

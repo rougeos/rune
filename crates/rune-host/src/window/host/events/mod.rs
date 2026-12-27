@@ -107,11 +107,32 @@ impl Host {
         if !self.app.rt().has_input_waiting() {
             return false;
         }
+        self.run_undrawn_step(event_loop, false)
+    }
+
+    /// `AnyHost::draw_before_press` for a window.
+    pub(crate) fn draw_before_press(&mut self, event_loop: &ActiveEventLoop) {
+        if self.poll_gpu_loss() || !self.started || self.life.finished() {
+            return;
+        }
+        self.apply_pending_in_turn(event_loop);
+        if !self.life.finished() && self.app.rt().view_behind() && self.run_undrawn_step(event_loop, true)
+            && let Some(l) = self.win.as_ref()
+        {
+            l.request_redraw();
+        }
+    }
+
+    /// A step that draws nothing, the input's (`layout`: the view's and the layout's), and what a
+    /// drawn frame would have done after it.
+    fn run_undrawn_step(&mut self, event_loop: &ActiveEventLoop, layout: bool) -> bool {
         let now = crate::time::now();
         let compositing = self.app.compositor_animating();
         let can_hold = self.can_hold_frame(compositing, now);
         let _ = self.app.rt_mut().take_hold_frame();
-        if !self.app.immediate_input_step(true, &mut self.clock, now, compositing) {
+        if layout {
+            self.app.layout_undrawn();
+        } else if !self.app.immediate_input_step(true, &mut self.clock, now, compositing) {
             return false;
         }
         let asked_hold = self.app.rt_mut().take_hold_frame();

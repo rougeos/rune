@@ -108,6 +108,10 @@ impl OverlayCore {
         let _input = (!matches!(input, Input::Focus(_))
             && !(matches!(input, Input::Ime(_)) && !self.options.keys.takes_keys()))
             .then(crate::input::time::arrived_now);
+        // A press lands on the view as it is, not as it was last drawn.
+        if matches!(input, Input::Button(true) | Input::Secondary(true) | Input::ExtraButton(_, true)) {
+            self.draw_before_press(app);
+        }
         match input {
             Input::Move(x, y) => {
                 self.native_surface_move(app, x, y);

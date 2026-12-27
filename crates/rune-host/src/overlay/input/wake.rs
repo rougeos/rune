@@ -90,11 +90,34 @@ impl OverlayCore {
         if !app.rt().has_input_waiting() {
             return false;
         }
+        self.run_undrawn_step(app, false)
+    }
+
+    /// `AnyHost::draw_before_press` for a surface.
+    pub(crate) fn draw_before_press(&mut self, app: &mut dyn OverlayApp) {
+        if self.closed || !self.presence.shown() {
+            return;
+        }
+        if app.has_updates() {
+            self.apply_wake(app, false);
+        }
+        if !self.closed && self.presence.shown() && app.rt().view_behind() && self.run_undrawn_step(app, true)
+            && let Some(w) = self.live_window()
+        {
+            w.request_redraw();
+        }
+    }
+
+    /// A step that draws nothing, the input's (`layout`: the view's and the layout's), and what a
+    /// drawn frame would have done after it.
+    fn run_undrawn_step(&mut self, app: &mut dyn OverlayApp, layout: bool) -> bool {
         let now = crate::time::now();
         let compositing = app.compositor_animating();
         let can_hold = self.can_hold_frame(app, now);
         let _ = app.rt_mut().take_hold_frame();
-        if !app.immediate_input_step(true, &mut self.clock, now, compositing) {
+        if layout {
+            app.driver(|rt, drv| { rt.layout_undrawn(drv); });
+        } else if !app.immediate_input_step(true, &mut self.clock, now, compositing) {
             return false;
         }
         let asked_hold = app.rt_mut().take_hold_frame();
