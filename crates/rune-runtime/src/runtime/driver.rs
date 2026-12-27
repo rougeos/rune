@@ -136,6 +136,8 @@ use crate::states::{States, StatesRef};
 /// Full app-state and hook driver for `RuntimeCore`'s frame, input, and commit pipelines.
 #[doc(hidden)] pub trait AppDriver: ViewDriver {
     fn states(&mut self) -> States<'_>;
+    /// [`RuntimeHooks::borrows_lent_state`]: a popup's runtime, whose element is built elsewhere.
+    fn borrows_lent_state(&self) -> bool { false }
     fn has_poll(&self) -> bool;
     fn poll(&mut self, clock: f64, tx: &mut Tx) -> bool;
     fn has_on_key(&self) -> bool;
@@ -413,6 +415,10 @@ impl<S: 'static> AppDriver for AppRefMut<'_, S> {
                 None => States::one(handler_state(self.state)),
             },
         }
+    }
+
+    fn borrows_lent_state(&self) -> bool {
+        self.hooks.borrows_lent_state
     }
 
     fn has_poll(&self) -> bool {
