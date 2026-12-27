@@ -98,7 +98,7 @@ impl RuntimeCore {
             let outer_mods = (
                 std::mem::replace(&mut tx.mods, self.kbd.held_mods),
                 std::mem::replace(&mut tx.key_modifier_state, self.kbd.key_modifier_state),
-                std::mem::replace(&mut tx.key_platform, Some(self.kbd.key_platform)),
+                std::mem::replace(&mut tx.key_platform, Some(self.kbd.key_platform())),
             );
             let ok = self.run_guarded_handler(app, tx, |this, app, out| {
                 if let Some(f) = read.take() {

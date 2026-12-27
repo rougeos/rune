@@ -518,7 +518,7 @@ impl RuntimeCore {
             let outer = (tx.live_only, tx.local_only, tx.commit, tx.asked_motion, tx.motion, tx.follow_edge, tx.color_motion);
             let outer_mods = (tx.mods, tx.key_modifier_state, tx.key_platform);
             (tx.live_only, tx.local_only) = (false, false);
-            (tx.mods, tx.key_modifier_state, tx.key_platform) = (self.kbd.held_mods, self.kbd.key_modifier_state, Some(self.kbd.key_platform));
+            (tx.mods, tx.key_modifier_state, tx.key_platform) = (self.kbd.held_mods, self.kbd.key_modifier_state, Some(self.kbd.key_platform()));
             let mut ran_cb = false;
             let ok = self.run_guarded_handler(app, tx, |this, app, out| {
                 use crate::el::PickRead as P;

@@ -601,7 +601,7 @@ impl RuntimeCore {
         let content = self.content_of(node);
         let pills = self.tree.node(node).text_spec().map(pill_ranges).unwrap_or_default();
         let byte = if forward {
-            if self.kbd.key_platform == crate::KeyPlatform::Mac {
+            if self.kbd.key_platform() == crate::KeyPlatform::Mac {
                 snap_out_of_pill(&pills, super::steps::para_end(content, 0), true)
             } else {
                 0
@@ -722,11 +722,11 @@ impl RuntimeCore {
             Landing::Start => (first, 0, crate::text::Affinity::Downstream),
             Landing::End => (last, self.content_of(last).len(), crate::text::Affinity::Downstream),
             Landing::WordForward => {
-                let byte = if self.kbd.key_platform == crate::KeyPlatform::Mac
+                let byte = if self.kbd.key_platform() == crate::KeyPlatform::Mac
                     && let Some(spec) = self.tree.node(first).text()
                 {
                     let pills = pill_ranges(spec);
-                    crate::edit::next_word_in_on(spec.content_str(), 0, &pills, self.kbd.key_platform)
+                    crate::edit::next_word_in_on(spec.content_str(), 0, &pills, self.kbd.key_platform())
                 } else {
                     0
                 };
