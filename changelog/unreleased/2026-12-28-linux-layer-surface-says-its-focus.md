@@ -1,0 +1,1 @@
+- **Accessibility on Linux: a layer surface says that it has the keyboard.** Its accessibility tree is told of the focus as a window's is, so a screen reader reads what is focused as the surface opens and at each move of the focus.
