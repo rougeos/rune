@@ -33,6 +33,9 @@ use super::windows;
     inner: macos::Adapter,
     #[cfg(target_os = "linux")]
     inner: unix::Adapter,
+    /// What the adapter was last told of its surface (`off_screen`).
+    #[cfg(target_os = "linux")]
+    is_off_screen: bool,
 }
 
 #[cfg(all(feature = "accessibility", any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -121,6 +124,7 @@ impl Adapter {
             throttle: throttle::State::default(),
             last_sync_dur: std::time::Duration::ZERO,
             inner,
+            is_off_screen: false,
         })
     }
 
@@ -238,6 +242,17 @@ impl Adapter {
         #[cfg(target_os = "linux")]
         if !self.worker.submit_urgent(UrgentA11yOp::Bounds { outer, inner }) {
             self.inner.bounds(outer, inner);
+        }
+    }
+
+    /// Whether the surface is on no screen now: its tree stays and answers, and nothing in it is
+    /// told to be showing. Said each turn; only a change is passed on.
+    #[cfg(target_os = "linux")]
+    #[doc(hidden)] pub fn off_screen(&mut self, is_off_screen: bool) {
+        if std::mem::replace(&mut self.is_off_screen, is_off_screen) != is_off_screen
+            && !self.worker.submit_urgent(UrgentA11yOp::OffScreen { is_off_screen })
+        {
+            self.inner.off_screen(is_off_screen);
         }
     }
 

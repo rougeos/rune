@@ -223,6 +223,7 @@ fn activate_adapter(entry: &mut AdapterEntry) {
     let mut state = entry.state.lock().unwrap();
     if let AdapterState::Inactive {
         is_window_focused,
+        is_off_screen,
         root_window_bounds,
         action_handler,
     } = &*state
@@ -238,10 +239,12 @@ fn activate_adapter(entry: &mut AdapterEntry) {
                     *root_window_bounds,
                     Arc::clone(action_handler),
                 );
+                active.context.write_tree().set_host_off_screen(*is_off_screen);
                 AdapterState::Active(active)
             }
             None => AdapterState::Pending {
                 is_window_focused: *is_window_focused,
+                is_off_screen: *is_off_screen,
                 root_window_bounds: *root_window_bounds,
                 action_handler: Arc::clone(action_handler),
             },
@@ -255,11 +258,13 @@ fn deactivate_adapter(entry: &mut AdapterEntry) {
         AdapterState::Inactive { .. } => (),
         AdapterState::Pending {
             is_window_focused,
+            is_off_screen,
             root_window_bounds,
             action_handler,
         } => {
             *state = AdapterState::Inactive {
                 is_window_focused: *is_window_focused,
+                is_off_screen: *is_off_screen,
                 root_window_bounds: *root_window_bounds,
                 action_handler: Arc::clone(action_handler),
             };
@@ -269,6 +274,7 @@ fn deactivate_adapter(entry: &mut AdapterEntry) {
         AdapterState::Active(active) => {
             *state = AdapterState::Inactive {
                 is_window_focused: active.is_window_focused(),
+                is_off_screen: active.is_off_screen(),
                 root_window_bounds: active.root_window_bounds(),
                 action_handler: active.action_handler(),
             };

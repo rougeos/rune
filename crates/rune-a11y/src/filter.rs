@@ -81,10 +81,10 @@ pub(crate) enum VisibleClip {
 
 /// Computes `node`'s visible bounding rectangle clipped against every `clips_children()` ancestor
 /// and the root node's bounds, returning `VisibleClip::Unbounded` when neither `node` nor any
-/// clipping ancestor carries bounds.
+/// clipping ancestor carries bounds. Nothing is visible of a tree whose surface is on no screen.
 #[cfg_attr(not(all(target_os = "windows", feature = "windows")), allow(dead_code))]
 pub(crate) fn visible_clip_rect(node: &NodeRef<'_>) -> VisibleClip {
-    if node.is_hidden() {
+    if node.is_hidden() || node.tree.is_host_off_screen() {
         return VisibleClip::Hidden;
     }
     let mut clip = node.bounding_box();

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use rune_core::fx::{FxHashMap, FxHashSet};
 
-use crate::filter::{FilterResult, common_filter as filter};
+use crate::filter::{FilterResult, VisibleClip, common_filter as filter, visible_clip_rect};
 use crate::model::NodeId;
 use crate::roles::Role;
 use crate::tree::{BridgeChangeHandler, ChangeFlags, NodeRef, TreeView};
@@ -80,6 +80,19 @@ impl<'a> AdapterChangeHandler<'a> {
         }
         if node.is_selected() == Some(true) {
             self.enqueue_selection_changed_if_needed(node);
+        }
+    }
+
+    /// Tells of `node` and of what is in it whether it is showing now, where it is seen at all.
+    pub(super) fn showing_changed(&self, node: &NodeRef<'_>, is_showing: bool) {
+        if filter(node) == FilterResult::Include
+            && !matches!(visible_clip_rect(node), VisibleClip::Hidden)
+        {
+            self.adapter
+                .emit_object_event(node.id(), ObjectEvent::StateChanged(State::Showing, is_showing));
+        }
+        for child in node.filtered_children(&filter) {
+            self.showing_changed(&child, is_showing);
         }
     }
 

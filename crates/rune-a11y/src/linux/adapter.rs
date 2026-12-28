@@ -415,6 +415,19 @@ impl TreeAdapter {
         self.run_update(|t, h| t.update_host_focus(is_focused, h))
     }
 
+    /// Everything that is seen of the tree while its surface is on a screen is told to be showing
+    /// no more, or again. The tree itself stays as it is.
+    fn update_off_screen_deferred(&mut self, is_off_screen: bool) -> Vec<Message> {
+        if self.context.read_tree().is_host_off_screen() == is_off_screen {
+            return Vec::new();
+        }
+        self.run_update(|tree, handler| {
+            tree.set_host_off_screen(false);
+            handler.showing_changed(&tree.root(), !is_off_screen);
+            tree.set_host_off_screen(is_off_screen);
+        })
+    }
+
     pub(super) fn window_created(&self, adapter_index: usize, window: NodeId) {
         self.emit_root_object_event(ObjectEvent::ChildAdded(adapter_index, window));
     }
@@ -457,6 +470,9 @@ impl TreeAdapter {
     pub(crate) fn is_window_focused(&self) -> bool {
         self.context.read_tree().is_host_focused()
     }
+    pub(crate) fn is_off_screen(&self) -> bool {
+        self.context.read_tree().is_host_off_screen()
+    }
     pub(crate) fn root_window_bounds(&self) -> WindowBounds {
         *self.context.read_root_window_bounds()
     }
@@ -495,11 +511,13 @@ impl Drop for TreeAdapter {
 pub(crate) enum AdapterState {
     Inactive {
         is_window_focused: bool,
+        is_off_screen: bool,
         root_window_bounds: WindowBounds,
         action_handler: Arc<dyn ActionDispatch>,
     },
     Pending {
         is_window_focused: bool,
+        is_off_screen: bool,
         root_window_bounds: WindowBounds,
         action_handler: Arc<dyn ActionDispatch>,
     },
@@ -586,6 +604,7 @@ impl Adapter {
         let messages = get_or_init_messages();
         let state = Arc::new(Mutex::new(AdapterState::Inactive {
             is_window_focused: false,
+            is_off_screen: false,
             root_window_bounds: WindowBounds::default(),
             action_handler: Arc::new(ActionHandlerMutex::new(action_handler)),
         }));
@@ -636,6 +655,7 @@ impl Adapter {
             AdapterState::Inactive { .. } => Vec::new(),
             AdapterState::Pending {
                 is_window_focused,
+                is_off_screen,
                 root_window_bounds,
                 action_handler,
             } => {
@@ -643,7 +663,9 @@ impl Adapter {
                 if update.tree.is_none() {
                     return;
                 }
-                let shared = SharedA11yTree::new(A11yTree::new(update, *is_window_focused));
+                let mut tree = A11yTree::new(update, *is_window_focused);
+                tree.set_host_off_screen(*is_off_screen);
+                let shared = SharedA11yTree::new(tree);
                 let (active, queued) = TreeAdapter::from_shared_buffered(
                     self.id,
                     get_or_init_app_context(),
@@ -676,6 +698,7 @@ impl Adapter {
             }
             AdapterState::Pending {
                 is_window_focused,
+                is_off_screen,
                 root_window_bounds,
                 action_handler,
             } => {
@@ -683,6 +706,7 @@ impl Adapter {
                     let mut tree = shared.write();
                     apply_reset(&mut tree);
                     tree.set_host_focused(*is_window_focused);
+                    tree.set_host_off_screen(*is_off_screen);
                 }
                 let (active, queued) = TreeAdapter::from_shared_buffered(
                     self.id,
@@ -758,6 +782,21 @@ impl Adapter {
         self.into_pending(queued)
     }
 
+    /// The surface left the last screen it was on, or is on one again. A tree on no screen is there
+    /// and answers all that is asked of it; nothing in it is `Showing`.
+    pub fn update_off_screen_state_deferred(&mut self, is_now: bool) -> Option<PendingMessages> {
+        let mut state = self.state.lock().unwrap();
+        let queued = match &mut *state {
+            AdapterState::Inactive { is_off_screen, .. } | AdapterState::Pending { is_off_screen, .. } => {
+                *is_off_screen = is_now;
+                Vec::new()
+            }
+            AdapterState::Active(active) => active.update_off_screen_deferred(is_now),
+        };
+        drop(state);
+        self.into_pending(queued)
+    }
+
     pub fn update_window_focus_state(&mut self, is_focused: bool) {
         if let Some(pending) = self.update_window_focus_state_deferred(is_focused) {
             pending.flush();
@@ -772,6 +811,7 @@ impl Adapter {
         let id = next_adapter_id();
         let state = Arc::new(Mutex::new(AdapterState::Pending {
             is_window_focused: false,
+            is_off_screen: false,
             root_window_bounds: WindowBounds::default(),
             action_handler: Arc::new(ActionHandlerMutex::new(action_handler)),
         }));

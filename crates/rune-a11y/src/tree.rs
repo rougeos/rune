@@ -186,6 +186,7 @@ pub struct A11yTree {
     root_id: NodeId,
     focus_id: NodeId,
     is_host_focused: bool,
+    is_host_off_screen: bool,
     tree_info: TreeInfo,
     tree_id: TreeId,
     tx: tx::TxScratch,
@@ -260,6 +261,15 @@ impl<'a> TreeView<'a> {
             Self::Delta {
                 is_host_focused, ..
             } => is_host_focused,
+        }
+    }
+
+    /// Whether the surface that shows this tree is on no screen now.
+    #[inline]
+    pub(crate) fn is_host_off_screen(self) -> bool {
+        match self {
+            Self::Live(t) => t.is_host_off_screen,
+            Self::Delta { live, .. } => live.is_host_off_screen,
         }
     }
 
@@ -359,6 +369,7 @@ impl A11yTree {
             root_id: NodeId(0),
             focus_id: NodeId(0),
             is_host_focused: false,
+            is_host_off_screen: false,
             tree_info: TreeInfo::new(NodeId(0)),
             tree_id: TreeId::ROOT,
             tx: tx::TxScratch::default(),
@@ -422,6 +433,18 @@ impl A11yTree {
     #[inline]
     pub fn set_host_focused(&mut self, is_focused: bool) {
         self.is_host_focused = is_focused;
+    }
+
+    /// Whether the surface that shows this tree is on no screen now: everything in it is there and
+    /// answers, and nothing of it is showing.
+    #[inline]
+    pub fn is_host_off_screen(&self) -> bool {
+        self.is_host_off_screen
+    }
+
+    #[inline]
+    pub fn set_host_off_screen(&mut self, is_off_screen: bool) {
+        self.is_host_off_screen = is_off_screen;
     }
 
     #[inline]
@@ -626,6 +649,7 @@ impl A11yTree {
             root_id: self.root_id,
             focus_id: self.focus_id,
             is_host_focused: self.is_host_focused,
+            is_host_off_screen: self.is_host_off_screen,
             tree_info: self.tree_info,
             tree_id: self.tree_id,
             tx: tx::TxScratch::default(),

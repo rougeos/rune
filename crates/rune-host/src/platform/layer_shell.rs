@@ -138,6 +138,10 @@ impl CloseSyncState {
     #[doc(hidden)] pub close_sync: CloseSyncState,
     /// Which `wl_output` global name this surface belongs to (pinned or following enter/leave).
     #[doc(hidden)] pub output: output_machine::SurfaceOutput,
+    /// Whether the compositor said that the surface left the last screen it was on. Unlike `output`
+    /// it follows a surface made for one output too, and nothing but accessibility reads it: the
+    /// surface keeps its size, its scale and its buffers.
+    #[doc(hidden)] pub presence: output_machine::Presence,
     /// Bounded `(wl_output protocol_id, global_name)` fallback shared with `SharedGlobals` so
     /// `wl_surface.enter` / `leave` still resolves an output a peer surface just released.
     #[doc(hidden)] pub released_outputs: Option<Arc<globals::ReleasedOutputs>>,
@@ -539,6 +543,7 @@ impl Dispatch<WlSurface, ()> for State {
             wl_surface::Event::Enter { output } => {
                 if let Some(name) = state.resolve_output_name(&output) {
                     state.output.enter(name);
+                    state.presence.enter(name);
                     if let Some((sx, sy)) = state.last_pointer_local {
                         let pos = state.surface_origin.map_or((sx, sy), |(ox, oy)| (ox + sx, oy + sy));
                         crate::platform::wayland::pointer::record_pointer_motion(state.display_key, name, pos);
@@ -548,6 +553,7 @@ impl Dispatch<WlSurface, ()> for State {
             wl_surface::Event::Leave { output } => {
                 if let Some(name) = state.resolve_output_name(&output) {
                     state.output.leave(name);
+                    state.presence.leave(name);
                 }
             }
             _ => {}

@@ -97,6 +97,7 @@ impl LayerSurface {
         };
         let state = State {
             output: output_machine::SurfaceOutput::new(output_id),
+            presence: Default::default(),
             released_outputs: Some(globals.released_outputs()),
             surface: Some(surface.clone()),
             want_overlay_pointer,
@@ -561,6 +562,9 @@ impl LayerSurface {
 
     /// True while the surface has not been closed by the compositor or a fatal display error.
     pub fn is_live(&self) -> bool { !self.state.readiness.closed() }
+
+    /// True while the compositor shows the surface on no screen, after it was on one.
+    pub fn is_off_screen(&self) -> bool { self.state.presence.is_off_screen() }
 
     /// Why the surface closed when a fatal display error ended it; `None` for a clean compositor
     /// `zwlr_layer_surface_v1.closed` event.
