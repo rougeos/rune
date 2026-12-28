@@ -252,6 +252,14 @@ pub(crate) fn build_with_scratch(
         {
             built.set_row_index(index);
         }
+        if let Some((row, column)) = virtual_cell_place(view, i, s.role) {
+            if built.row_index().is_none() {
+                built.set_row_index(row);
+            }
+            if built.column_index().is_none() {
+                built.set_column_index(column);
+            }
+        }
         // Set items carry their own size_of_set when levelled (flat trees/treegrids) or when
         // their container is not an ordered set (e.g. articles in a virtual log or region).
         if let Some(size) = item_set_size(
@@ -367,6 +375,21 @@ pub(super) fn virtual_row_index(view: SemanticView<'_>, i: usize) -> Option<usiz
     list.index_of(n.key.as_deref()?)
 }
 
+/// The 0-based row and column of cell `i` that is an item of an
+/// [`El::virtual_grid`](crate::El::virtual_grid): no element stands for a row there.
+pub(super) fn virtual_cell_place(
+    view: SemanticView<'_>,
+    i: usize,
+    role: Role,
+) -> Option<(usize, usize)> {
+    if role != Role::GridCell {
+        return None;
+    }
+    let (list, index) = virtual_row(view, i).filter(|(list, _)| list.grid_cols > 0)?;
+    let row = list.row_of_item(index);
+    Some((row, index - list.first_item_of_row(row)))
+}
+
 /// Container-level fallback `size_of_set` for a virtual list: suppressed when
 /// `El::virtual_row_set_pos` is set so unknown totals do not leak the loaded row count.
 pub(super) fn virtual_container_set_size(
@@ -401,7 +424,7 @@ fn virtual_row(
     let role = node::role_without_text(view, i)?;
     if !matches!(
         role,
-        Role::Article | Role::ListBoxOption | Role::ListItem | Role::Row | Role::TreeItem
+        Role::Article | Role::GridCell | Role::ListBoxOption | Role::ListItem | Role::Row | Role::TreeItem
     ) {
         return row_of(i);
     }

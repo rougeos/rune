@@ -1,0 +1,1 @@
+- **A cell of a virtual grid tells a reader its row and its column.** No element stands for a row in an `El::virtual_grid`, so a `gridcell` there had no place. It now states both, through boxes of the app's own around it.
