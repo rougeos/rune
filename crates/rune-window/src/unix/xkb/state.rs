@@ -16,6 +16,15 @@ use crate::keyboard::{ModifiersState, SmolStr};
 use super::xkbxh;
 use super::{Keycode, Keysym, XkbKeymap, make_string_with, read_utf8_snprintf, xkbh};
 
+/// The keys that print a character on the American layout, a row each: the first one's code, what
+/// the row types, and what it types with Shift.
+const AMERICAN: [(u32, &str, &str); 4] = [
+    (10, "1234567890-=", "!@#$%^&*()_+"),
+    (24, "qwertyuiop[]", "QWERTYUIOP{}"),
+    (38, "asdfghjkl;'`", "ASDFGHJKL:\"~"),
+    (51, "\\zxcvbnm,./", "|ZXCVBNM<>?"),
+];
+
 /// Resolved real-modifier bitmasks for virtual modifiers (`Alt`, `Super`, `Hyper`, `Meta`,
 /// `AltGraph`, `ScrollLock`) computed by forward-probing a fresh `xkb_state`.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -226,14 +235,45 @@ impl XkbState {
         unsafe { (xkbh().xkb_state_key_get_layout)(self.state.as_ptr(), key.raw()) }
     }
 
+    /// The symbol that the American layout has in `key`'s place, while a command is typed (Control
+    /// or Super held, AltGr not) on a layout without Latin letters, where no key would be Ctrl+Q's
+    /// otherwise. `None` for every other press.
+    fn command_sym(&self, key: Keycode) -> Option<Keysym> {
+        let held = self.modifiers;
+        if !(held.control_key() || held.super_key()) || held.alt_graph() {
+            return None;
+        }
+        let codes = |first: u32, row: &str| first..first + row.len() as u32;
+        let (first, plain, shifted) =
+            AMERICAN.into_iter().find(|&(first, row, _)| codes(first, row).contains(&key.raw()))?;
+        let layout = self.key_get_layout(key);
+        let types_latin = |code| {
+            let syms = self.keymap.key_get_syms_by_level(Keycode::new(code), layout, 0);
+            matches!(syms, [sym] if (0x61..=0x7a).contains(&sym.raw()))
+        };
+        // One alone is a stray: the Bengali, Gujarati and Punjabi layouts type a "z".
+        let mut places = AMERICAN.into_iter().flat_map(|(first, row, _)| codes(first, row));
+        if places.by_ref().any(types_latin) && places.any(types_latin) {
+            return None;
+        }
+        let row = if held.shift_key() { shifted } else { plain };
+        Some(Keysym::new(row.as_bytes()[(key.raw() - first) as usize].into()))
+    }
+
     /// Returns the single resolved [`Keysym`] for `key`.
     pub fn key_get_one_sym(&self, key: Keycode) -> Keysym {
+        if let Some(sym) = self.command_sym(key) {
+            return sym;
+        }
         // SAFETY: `self.state` is a valid live `xkb_state`.
         Keysym::new(unsafe { (xkbh().xkb_state_key_get_one_sym)(self.state.as_ptr(), key.raw()) })
     }
 
     /// Returns the UTF-8 string produced by `key` in the current state (empty if none).
     pub fn key_get_utf8(&self, key: Keycode) -> String {
+        if let Some(sym) = self.command_sym(key) {
+            return super::keysym_to_utf8(sym);
+        }
         read_utf8_snprintf(|ptr, len| {
             // SAFETY: `self.state` is live; `read_utf8_snprintf` passes a writable buffer.
             unsafe { (xkbh().xkb_state_key_get_utf8)(self.state.as_ptr(), key.raw(), ptr, len) }
@@ -242,8 +282,7 @@ impl XkbState {
     }
 
     pub(crate) fn get_one_sym_raw(&mut self, keycode: xkb_keycode_t) -> xkb_keysym_t {
-        // SAFETY: `self.state` is a valid live `xkb_state`.
-        unsafe { (xkbh().xkb_state_key_get_one_sym)(self.state.as_ptr(), keycode) }
+        self.key_get_one_sym(Keycode::new(keycode)).raw()
     }
 
     pub(crate) fn get_utf8_raw(
