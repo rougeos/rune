@@ -832,6 +832,34 @@ fn a11y_actions_delegates_explicit_set_keeps_custom_actions_and_expires_stale() 
 }
 
 #[test]
+fn a_list_of_actions_keeps_the_context_menu_it_names() {
+    fn view(_: &u8, _: &mut Cx<u8>) -> El {
+        let menu = |key: &'static str, actions: &[Ak]| {
+            el().key(key).role("button").label("Row").size(60.0, 20.0)
+                .on_press(|_: &mut u8, _| {})
+                .on_secondary_press(|s: &mut u8, _, _| *s += 1)
+                .a11y_actions(actions)
+        };
+        col()
+            .child(menu("kept", &[Ak::ShowContextMenu]))
+            .child(menu("dropped", &[]))
+            .child(el().key("none").role("button").label("Row").size(60.0, 20.0).a11y_actions(&[Ak::ShowContextMenu]))
+    }
+
+    let (mut rt, mirror) = mount_a11y(0, view, (200.0, 200.0));
+    let (_, kept) = mirror.by_key("kept").unwrap();
+    assert!(kept.supports_action(Ak::ShowContextMenu));
+    assert!(!kept.supports_action(Ak::Click));
+    assert!(!mirror.by_key("dropped").unwrap().1.supports_action(Ak::ShowContextMenu));
+    assert!(!mirror.by_key("none").unwrap().1.supports_action(Ak::ShowContextMenu));
+    assert!(rt.accessibility_action("kept", Ak::ShowContextMenu, None));
+    rt.frame(0.0);
+    assert_eq!(rt.state, 1);
+    assert!(!rt.accessibility_action("kept", Ak::Click, None));
+    assert!(!rt.accessibility_action("dropped", Ak::ShowContextMenu, None));
+}
+
+#[test]
 fn cx_a11y_active_inside_memo_and_retained_region_rebuilds_on_toggle() {
     use std::sync::{
         Arc,

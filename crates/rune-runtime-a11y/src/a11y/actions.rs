@@ -21,7 +21,7 @@ use crate::a11y_ext::SemanticViewA11yExt;
 use crate::runtime::semantic::{SemanticHost, SemanticView};
 
 /// Explicit element actions supported by `El::a11y_actions`.
-#[doc(hidden)] pub const EXPLICIT: [Ak; 2] = [Ak::Click, Ak::Focus];
+#[doc(hidden)] pub const EXPLICIT: [Ak; 3] = [Ak::Click, Ak::Focus, Ak::ShowContextMenu];
 
 mod text_delegate;
 pub(crate) use text_delegate::{
@@ -170,7 +170,10 @@ const LINE: f64 = 40.0;
     // `El::a11y_actions` owns every default action; `El::a11y_action` custom actions still run below.
     if sub == 0
         && request.action != Ak::CustomAction
-        && n.a11y.more.as_deref().is_some_and(|m| m.proxy.actions.is_some())
+        && n.a11y.more.as_deref().and_then(|m| m.proxy.actions).is_some_and(|bits| {
+            // A context menu the list keeps is the element's own, run below as without a list.
+            !(request.action == Ak::ShowContextMenu && bits[2])
+        })
     {
         let ok = request.target_tree == rune_a11y::TreeId::ROOT
             && explicit_a11y_allowed(view, i, request.action)

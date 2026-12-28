@@ -17,7 +17,7 @@ use super::*;
     /// `El::a11y_selected`: explicit AccessKit `selected` override without altering focus groups.
     pub selected: Option<bool>,
     /// `El::a11y_actions`: explicit `[Click, Focus]` advertisement replacing default actions.
-    pub actions: Option<[bool; 2]>,
+    pub actions: Option<[bool; 3]>,
     /// `El::a11y_text_actions`: delegated text-action mask on an unbound `text_input`.
     pub text_actions: a11y::A11yTextActions,
     /// `El::a11y_omit_bounds`: omit this node's bounds from AccessKit; children keep theirs.
@@ -63,7 +63,8 @@ impl El {
     /// Override the native accessibility actions advertised on this element. `Action::Click` and
     /// `Action::Focus` delegate to an enclosing [`El::on_a11y_action`] without altering pointer
     /// hit-testing or keyboard focusability. An empty slice leaves no default element actions.
-    /// Other actions in the slice are ignored; custom actions registered via
+    /// `Action::ShowContextMenu` keeps the element's own context menu, run by its
+    /// [`El::on_secondary_press`] or image menu as without this call. Other actions in the slice are ignored; custom actions registered via
     /// [`El::a11y_action`] remain available.
     pub fn a11y_actions(mut self, actions: &[a11y::Action]) -> Self {
         self.cold_mut().a11y.more().proxy.actions =

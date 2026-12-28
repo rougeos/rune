@@ -700,10 +700,14 @@ fn role_with_text(
     // `El::a11y_actions` replaces every default action; `El::a11y_action` custom actions stay.
     if let Some(bits) = more.and_then(|m| m.proxy.actions) {
         if actionable {
-            if w.flags.has(WalkFlags::DELEGATED_A11Y) {
-                for (action, on) in super::actions::EXPLICIT.into_iter().zip(bits) {
-                    if on { node.add_action(action); }
-                }
+            for (action, on) in super::actions::EXPLICIT.into_iter().zip(bits) {
+                // The menu is the element's own; the others are answered around it.
+                let offered = if action == Ak::ShowContextMenu {
+                    handlers.is_some_and(|h| h.on_secondary_press.is_some()) || view.has_image_menu(i)
+                } else {
+                    w.flags.has(WalkFlags::DELEGATED_A11Y)
+                };
+                if on && offered { node.add_action(action); }
             }
             super::actions::push_custom_actions(handlers, &mut node);
             super::actions::push_text_actions(view, i, &mut node);
