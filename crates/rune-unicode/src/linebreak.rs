@@ -2,7 +2,7 @@
 
 use crate::grapheme::{GraphemeBoundaries, grapheme_boundaries};
 use crate::tables::lb::LB_PAIR_TABLE;
-use crate::{GeneralCategory as Gc, LineBreakClass as Lb, lookup};
+use crate::{GeneralCategory as Gc, LineBreakClass as Lb, Script, lookup};
 
 /// CSS Text 3 `line-break` strictness level.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -78,13 +78,20 @@ fn resolve_tok(ch: char, opts: LineBreakOptions) -> Tok {
         }
         other => other,
     };
+    // Korean puts spaces between words and lines break at them: a Hangul letter (syllable, jamo,
+    // compatibility jamo) breaks as a Latin letter does, so it stays with the letters, digits and
+    // ASCII punctuation it touches. Hangul is East Asian, a Latin letter is not (LB19a, LB30).
+    let is_hangul = gc == Gc::OtherLetter && p.script() == Script::Hangul;
+    if is_hangul {
+        lb = Lb::AL;
+    }
     if opts.word_option == LineBreakWordOption::BreakAll && matches!(lb, Lb::AL | Lb::NU) {
         lb = Lb::ID;
     }
     Tok {
         ch,
         lb,
-        is_ea: p.east_asian_width().is_east_asian(),
+        is_ea: !is_hangul && p.east_asian_width().is_east_asian(),
         is_pi: gc == Gc::InitialPunctuation,
         is_pf: gc == Gc::FinalPunctuation,
         is_dotted: ch == '\u{25CC}',
