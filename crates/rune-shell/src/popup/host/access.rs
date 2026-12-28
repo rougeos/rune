@@ -87,7 +87,13 @@ impl PopupHost {
             if let Some(wake) = wake {
                 entry.access.offer(|| self.backend.as_ref().access_adapter(*id, Arc::clone(wake)));
             }
-            if entry.access.hear(content.core_mut()) {
+            let mut heard = entry.access.hear(content.core_mut());
+            // A popup's runtime is its own, so its clipboard is served here too.
+            if let Some(wake) = wake {
+                entry.clipboard.connect(Arc::clone(wake));
+                heard |= entry.clipboard.receive_core(content.core_mut());
+            }
+            if heard {
                 content.mark_deferred_dirty();
             }
         }
@@ -98,6 +104,7 @@ impl PopupHost {
         for entry in self.entries.values_mut() {
             if let Some(content) = entry.content.as_deref_mut() {
                 entry.access.tell(content.core_mut());
+                entry.clipboard.flush_core(content.core_mut());
             }
         }
         // The popup that loses the focus says so before the one that gains it.
