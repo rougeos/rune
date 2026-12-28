@@ -531,6 +531,7 @@ pub(super) fn class_and_offset() -> (&'static Class, isize) {
                 add_bool_ret!(b, sel!(isAccessibilityEnabled), is_enabled);
                 add_bool_arg!(b, sel!(setAccessibilityFocused:), set_focused);
                 add_bool_ret!(b, sel!(accessibilityPerformPress), press);
+                add_bool_ret!(b, sel!(accessibilityPerformShowMenu), show_menu);
                 add_bool_ret!(b, sel!(accessibilityPerformIncrement), increment);
                 add_bool_ret!(b, sel!(accessibilityPerformDecrement), decrement);
                 add_bool_ret!(

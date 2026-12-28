@@ -361,13 +361,17 @@ impl PlatformNode {
         let request = if clickable && index == 0 {
             let (target_node, target_tree) = tree.locate_node(self.id).ok_or(Error::Defunct)?;
             ActionRequest { action: Action::Click, target_tree, target_node, data: None }
-        } else if node.supports_action(Action::CustomAction, &filter) {
-            let custom_idx = (index - i32::from(clickable)) as usize;
-            let Some(ca) = node.data().custom_actions().get(custom_idx) else { return Ok(false); };
-            let (target_node, target_tree) = tree.locate_node(self.id).ok_or(Error::Defunct)?;
-            ActionRequest { action: Action::CustomAction, target_tree, target_node, data: Some(ActionData::CustomAction(ca.id)) }
         } else {
-            return Ok(false);
+            let idx = (index - i32::from(clickable)) as usize;
+            let custom = NodeWrapper(&node);
+            let custom = custom.custom_actions();
+            let (action, data) = match custom.get(idx) {
+                Some(ca) => (Action::CustomAction, Some(ActionData::CustomAction(ca.id))),
+                None if idx == custom.len() && node.supports_action(Action::ShowContextMenu, &filter) => (Action::ShowContextMenu, None),
+                None => return Ok(false),
+            };
+            let (target_node, target_tree) = tree.locate_node(self.id).ok_or(Error::Defunct)?;
+            ActionRequest { action, target_tree, target_node, data }
         };
         drop(tree);
         context.do_action(request);
