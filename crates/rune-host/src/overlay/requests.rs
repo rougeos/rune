@@ -25,14 +25,6 @@ use super::OverlayCore;
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
 #[doc(hidden)] pub type TokenReply = Box<dyn FnOnce(Option<String>) + Send>;
 
-/// One queued `OverlayHandle::activation_token`: the app that is to be launched with it, if named,
-/// and who takes the answer.
-#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
-#[doc(hidden)] pub struct TokenRequest {
-    pub app_id: Option<String>,
-    pub reply: TokenReply,
-}
-
 /// Pending handle callbacks (`OverlayHandle::update`, `after_hidden`, `activation_token`), plus
 /// whether the overlay is still open to receive them. Once `Closed` (when the overlay closes,
 /// terminates, or drops, or on a disconnected web handle), late callers receive `f` back to drop
@@ -99,7 +91,7 @@ impl<F> Queue<F> {
 #[doc(hidden)] pub type AfterPresentedQueue<T> = Queue<AfterPresented<T>>;
 #[doc(hidden)] pub type AfterCommittedQueue<T> = Queue<AfterCommitted<T>>;
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
-#[doc(hidden)] pub type TokenQueue = Queue<TokenRequest>;
+#[doc(hidden)] pub type TokenQueue = Queue<TokenReply>;
 
 /// `OverlayHandle::request_keys` or `release_keys`; the latest of the two in a turn wins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -330,18 +322,18 @@ impl Requests {
 impl OverlayCore {
     /// Starts every activation-token request in `pending` on the live surface while shown
     /// (non-blocking on Wayland layer-shell) or answers it immediately with `None` otherwise.
-    #[doc(hidden)] pub fn start_tokens(&mut self, pending: Vec<TokenRequest>, now: Instant) {
+    #[doc(hidden)] pub fn start_tokens(&mut self, pending: Vec<TokenReply>, now: Instant) {
         if pending.is_empty() { return; }
         let mut immediate = Vec::new();
-        for TokenRequest { app_id, reply } in pending {
+        for reply in pending {
             if !self.presence.shown() {
                 immediate.push(reply);
                 continue;
             }
             #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
             if let Some(token) = match self.surface.live() {
-                Some(super::Live { backing: super::Backing::Layer(layer), .. }) => layer.start_activation_token_for(app_id.as_deref()),
-                _ => self.pending_layer.layer().and_then(|layer| layer.start_activation_token_for(app_id.as_deref())),
+                Some(super::Live { backing: super::Backing::Layer(layer), .. }) => layer.start_activation_token(),
+                _ => self.pending_layer.layer().and_then(|layer| layer.start_activation_token()),
             } {
                 self.activation_tokens.push(TokenSource::Wayland(token), reply, now);
                 continue;
@@ -392,7 +384,7 @@ impl OverlayCore {
     /// Already-committed in-flight Wayland token requests keep waiting for their `done` reply.
     #[doc(hidden)] pub fn drain_tokens_none(&self) {
         let pending = self.shared.requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner).tokens.take();
-        for request in pending { (request.reply)(None); }
+        for reply in pending { reply(None); }
     }
 
     /// Marks the overlay closed for token requests, cancels every in-flight Wayland token
@@ -402,7 +394,7 @@ impl OverlayCore {
         let queued = self.shared.requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner).tokens.close();
         let in_flight = self.activation_tokens.cancel_all();
         for reply in in_flight { reply(None); }
-        for request in queued { (request.reply)(None); }
+        for reply in queued { reply(None); }
     }
 
     /// Keeps the window out of screen recordings, or lets recorders see it again. A window

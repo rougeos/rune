@@ -560,8 +560,8 @@ impl HeadlessOverlay {
             let mut tq = req.tokens;
             tq.take()
         };
-        for request in tokens {
-            (request.reply)(None);
+        for reply in tokens {
+            reply(None);
         }
         if let Some(input) = req.input { self.host.core.options.input = input; }
         if let Some(follow) = req.follow_pointer {
