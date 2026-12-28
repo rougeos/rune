@@ -86,6 +86,13 @@ fn resolve_tok(ch: char, opts: LineBreakOptions) -> Tok {
         other => other,
     };
     let is_hangul = matches!(raw, Lb::H2 | Lb::H3 | Lb::JL | Lb::JV | Lb::JT);
+    // Korean puts spaces between words and lines break at them: a Hangul letter (syllable, jamo,
+    // compatibility jamo) breaks as a Latin letter does, so it stays with the letters, digits and
+    // ASCII punctuation it touches. Hangul is East Asian, a Latin letter is not (LB19a, LB30).
+    let hangul_letter = gc == Gc::OtherLetter && p.script() == Script::Hangul;
+    if hangul_letter {
+        lb = Lb::AL;
+    }
     if opts.word_option == LineBreakWordOption::BreakAll && matches!(lb, Lb::AL | Lb::NU) {
         lb = Lb::ID;
     } else if opts.word_option == LineBreakWordOption::KeepHangul && is_hangul {
@@ -94,7 +101,7 @@ fn resolve_tok(ch: char, opts: LineBreakOptions) -> Tok {
     Tok {
         ch,
         lb,
-        is_ea: p.east_asian_width().is_east_asian(),
+        is_ea: !hangul_letter && p.east_asian_width().is_east_asian(),
         is_pi: gc == Gc::InitialPunctuation,
         is_pf: gc == Gc::FinalPunctuation,
         is_pe: gc == Gc::ClosePunctuation,
