@@ -242,6 +242,15 @@ impl RuntimeCore {
             let now = self.input_clock();
             let path = self.tree.node(i).path.clone();
             self.pointer.press_click(&path, crate::PointerButton::Primary, now, (x, y), self.double_click_interval, touch);
+            // A field and a selectable text count their own runs, for the word a second press takes.
+            let now = self.now_clock();
+            if let Some(ji) = self.textbox_input(i) {
+                let path = self.tree.node(ji).path.clone();
+                self.edit.input_click.presses.press(&path, now, (x, y), self.double_click_interval, touch);
+            } else if let Some(s) = self.selectable_at(x, y) {
+                let path = self.tree.node(s).path.clone();
+                self.edit.selectable.presses.press(&path, now, (x, y), self.double_click_interval, touch);
+            }
             if prev_pos.is_some_and(|p| p != (x, y)) {
                 self.refresh_hover(x, y);
             }
