@@ -32,7 +32,7 @@ use super::roles::{
 use super::table::{
     cell_range, columns, counted_rows, disclosed_by_row, disclosed_rows, disclosure_level,
     effective_clip_rect, is_disclosing_row, is_expandable_control, is_row_visible,
-    is_visible_rows_container, names_columns, place_in_list, press_target, row_count, row_index,
+    is_visible_rows_container, names_columns, menu_target, place_in_list, press_target, row_count, row_index,
     supports_rows, table_header, table_headers_for_node,
 };
 use super::{is_kind_of, ns_str_eq, ns_string, retained_array};
@@ -418,10 +418,7 @@ impl PlatformNode {
     /// The element's context menu (`accessibilityPerformShowMenu`).
     pub(super) fn show_menu(&self) -> bool {
         self.resolve_action(|node, tree| {
-            if !node.supports_action(Action::ShowContextMenu, &filter) {
-                return None;
-            }
-            let (target_node, target_tree) = tree.locate_node(node.id())?;
+            let (target_node, target_tree) = tree.locate_node(menu_target(node)?.id())?;
             Some(ActionRequest { action: Action::ShowContextMenu, target_tree, target_node, data: None })
         })
     }

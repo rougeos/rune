@@ -28,7 +28,7 @@ use super::super::roles::{
 };
 use super::super::table::{
     cell_range, disclosed_by_row, disclosure_level, is_disclosing_row, is_expandable_control,
-    is_visible_rows_container, names_columns, place_in_list, press_target, row_count,
+    is_visible_rows_container, names_columns, menu_target, place_in_list, press_target, row_count,
     row_index, supports_disclosing_action, supports_rows, supports_table_headers, table_header,
 };
 use super::super::{ns_str_eq, ns_string, retained_array};
@@ -235,7 +235,7 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
         return press_target(node).is_some();
     }
     if selector == sel!(accessibilityPerformShowMenu) {
-        return node.supports_action(Action::ShowContextMenu, &filter);
+        return menu_target(node).is_some();
     }
     if selector == sel!(accessibilityPerformIncrement) {
         return node.supports_increment(&filter);
