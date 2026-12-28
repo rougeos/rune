@@ -16,7 +16,7 @@ use rune_wayland::Proxy;
 use rune_wayland::xdg::activation::v1::client::xdg_activation_token_v1::{self, XdgActivationTokenV1};
 use rune_wayland::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
 
-use super::super::layer_shell_machine::activation::{StartFlush, TokenPoll, Wire, begin_request_for};
+use super::super::layer_shell_machine::activation::{StartFlush, TokenPoll, Wire, begin_request};
 use super::super::layer_shell_machine::connection;
 use super::dead::classify_turn_error;
 use super::globals::SharedGlobals;
@@ -58,12 +58,6 @@ impl Wire for StartWire<'_> {
     fn set_surface(&mut self) {
         if let Some(token) = &self.token {
             token.set_surface(self.surface);
-        }
-    }
-
-    fn set_app_id(&mut self, app_id: &str) {
-        if let Some(token) = &self.token {
-            token.set_app_id(app_id.to_string());
         }
     }
 
@@ -123,7 +117,6 @@ impl PendingActivationToken {
         globals: &Arc<SharedGlobals>,
         surface: &WlSurface,
         seat: Option<(&WlSeat, u32)>,
-        app_id: Option<&str>,
         closed: bool,
     ) -> Option<Self> {
         if closed { return None; }
@@ -146,7 +139,7 @@ impl PendingActivationToken {
             seat,
             state: Answer::default(),
         };
-        if !begin_request_for(&mut wire, serial, app_id, false) {
+        if !begin_request(&mut wire, serial, false) {
             return None;
         }
         Some(Self {
