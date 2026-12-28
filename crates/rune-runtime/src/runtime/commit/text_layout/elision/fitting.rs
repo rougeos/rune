@@ -356,19 +356,24 @@ fn clamp_middle_tail(
             }
         }
     }
-    // Fitting is not monotone in the head: one that ends with a line's last word can fail, the
-    // ellipsis and the tail joined to that word, where one that goes on past the break fits. So the
-    // search also starts one grapheme into the last line of the whole text.
+    // The lines before the last are those of the whole text, broken at its words, and the cut is on
+    // the last. The longest head of all is not that: a line may break after an ellipsis, so such a
+    // head can end a line with one, part of a word before it. So a head that ends in the last line
+    // and leaves that line's start where it was is taken first. Where not even one grapheme of that
+    // line fits with the tail, or the tail starts before it, the longest head stays.
     if lines > 1
         && let Some(last) = full.lines().nth(lines - 1)
     {
         let start = last.text_range().start;
+        let fits_last = |l: &BrokenParagraph| {
+            fits(l) && l.lines().nth(lines - 1).is_some_and(|line| line.text_range().start == start)
+        };
         let k_l = bounds.partition_point(|&b| b <= start);
-        if k_l > lo && k_l <= hi_max {
+        if k_l <= hi_max {
             let e = cut(k_l);
             let l = make(text, e);
-            if fits(&l) {
-                (lo, best) = search_elision(text, k_l, hi_max, Some((k_l, l, e)), &cut, make, &fits);
+            if fits_last(&l) {
+                (lo, best) = search_elision(text, k_l, hi_max, Some((k_l, l, e)), &cut, make, &fits_last);
             }
         }
     }
