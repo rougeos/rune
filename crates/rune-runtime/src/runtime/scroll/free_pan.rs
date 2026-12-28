@@ -28,6 +28,19 @@ use crate::runtime::scroll_trackpad::VelocityTrack;
     vel: [VelocityTrack; 2],
 }
 
+impl FreePan {
+    /// An app's instant scroll moved viewport `id` on one axis under the fingers: their next
+    /// movement goes on from where it landed, and not from where they took it.
+    #[doc(hidden)] pub fn jumped(&mut self, id: NodeId, horizontal: bool, st: &ScrollState) {
+        if self.id != id {
+            return;
+        }
+        let axis = usize::from(!horizontal);
+        let travel = f64::from(self.travel[axis]);
+        self.origin[axis] = if horizontal { st.x.offset - st.x.toward(travel) } else { st.offset + travel };
+    }
+}
+
 impl RuntimeCore {
     /// The viewport a trackpad gesture at (x, y) pans freely, if any: the innermost scroll
     /// viewport where the gesture starts, when it scrolls both ways and has `El::free_pan`.

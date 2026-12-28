@@ -677,6 +677,9 @@ impl requests::ScrollTables {
                 // request in the same transaction to glide from the new offset.
                 if st.glide().is_none() { st.land(stick); }
             }
+            if let Some(pan) = &mut self.free_pan {
+                pan.jumped(id, horizontal, st);
+            }
             let moved = (if horizontal { st.x.offset } else { st.offset } - was).abs();
             if moved > 1e-6 {
                 st.note_source(source);
