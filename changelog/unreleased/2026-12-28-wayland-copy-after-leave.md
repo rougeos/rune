@@ -1,0 +1,1 @@
+- A copy made after the pointer or the keyboard left the surface of the last press is no longer dropped on Wayland: it is asked with that press's serial. A menu's Copy row followed at once by the pointer leaving the menu lost what was copied, with no word.
