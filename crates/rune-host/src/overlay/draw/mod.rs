@@ -162,6 +162,10 @@ impl OverlayCore {
             Input::Focus(focused) => {
                 let was_focused = app.rt().window_has_focus();
                 app.driver(|rt, app| rt.window_focus_keep_hover(app, focused));
+                // As a window does: a screen reader follows the focus only in what has the keyboard.
+                if let Some(a11y) = self.surface.live_mut().and_then(|live| live.a11y.as_mut()) {
+                    a11y.focus(focused);
+                }
                 if !focused {
                     self.finish_blur(app, was_focused, true);
                     if self.options.keys.takes_keys() {
