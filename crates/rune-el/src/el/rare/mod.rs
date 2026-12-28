@@ -148,6 +148,8 @@ impl std::ops::DerefMut for ElCold {
     /// Sorted, deduplicated full-width row entries (`El::virtual_grid_full_rows` /
     /// `El::virtual_grid_sections`).
     #[doc(hidden)] pub virtual_grid_full_rows: Option<Rc<[crate::el::virtual_list::GridFullRow]>>,
+    /// [`El::virtual_grid_kept_item`](crate::El::virtual_grid_kept_item).
+    #[doc(hidden)] pub virtual_grid_kept_item: Option<Rc<str>>,
     /// Rows `El::virtual_rows` builds at layout time, in place of `children`.
     #[doc(hidden)] pub virtual_rows: Option<Rc<crate::el::virtual_rows::RowSource>>,
     /// [`El::virtual_rows_version`](crate::El::virtual_rows_version), hashed.
@@ -619,7 +621,7 @@ impl Empty for ElRare {
             free_pan: false,
         },
         growth: None, virtual_estimate: None, virtual_axis: None, virtual_grid: None,
-        virtual_grid_full_rows: None,
+        virtual_grid_full_rows: None, virtual_grid_kept_item: None,
         virtual_rows: None, virtual_rows_version: None, virtual_rows_prefix_version: None, virtual_rows_append_only: false,
         virtual_selection_skip_eager: false, virtual_overscan: None, virtual_keep_mounted_up_to: 0, virtual_fill: crate::el::VirtualFill::Budgeted, virtual_row_heights: None,
         virtual_row_heights_version: None, virtual_row_estimates: None,

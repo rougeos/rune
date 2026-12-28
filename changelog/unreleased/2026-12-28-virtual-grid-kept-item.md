@@ -1,0 +1,1 @@
+- **A virtual grid holds the item you name when its columns change.** `El::virtual_grid_kept_item` names the item that keeps its place on screen while it is in the viewport (the one the keyboard is at, say). Without it, or with the item out of view, the first visible item is held, as before.

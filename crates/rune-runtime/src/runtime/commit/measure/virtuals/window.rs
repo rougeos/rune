@@ -436,7 +436,10 @@ impl Measurement<'_> {
             if held || pinned || v.passed() || !v.anchors_at(offset) || !can_anchor || (restored && !has_old_scroll) {
                 None
             } else {
-                v.first_visible(offset, |_| true)
+                el.cold.virtual_grid_kept_item.as_deref()
+                    .filter(|_| v.grid_cols != target_grid_cols)
+                    .and_then(|kept| v.first_visible_in_viewport(offset, |key| key == kept))
+                    .or_else(|| v.first_visible(offset, |_| true))
             }
         } else if let Some(anchor) = prefix_extended.or(appended).or(evicted_appended).or(spliced) {
             anchor

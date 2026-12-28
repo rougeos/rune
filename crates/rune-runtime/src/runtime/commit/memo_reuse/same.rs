@@ -390,6 +390,7 @@ fn same_el_rare(a: &crate::el::ElRare, b: &crate::el::ElRare, expanded_virtual_r
         virtual_axis,
         virtual_grid,
         virtual_grid_full_rows,
+        virtual_grid_kept_item,
         virtual_rows,
         virtual_rows_version,
         virtual_rows_prefix_version,
@@ -475,6 +476,7 @@ fn same_el_rare(a: &crate::el::ElRare, b: &crate::el::ElRare, expanded_virtual_r
         && a.virtual_axis == *virtual_axis
         && a.virtual_grid == *virtual_grid
         && a.virtual_grid_full_rows == *virtual_grid_full_rows
+        && a.virtual_grid_kept_item == *virtual_grid_kept_item
         && (opt_rc_eq(&a.virtual_rows, virtual_rows)
             || (expanded_virtual_root && a.virtual_rows.is_none() && virtual_rows.is_some()))
         && a.virtual_rows_version == *virtual_rows_version

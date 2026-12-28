@@ -91,6 +91,7 @@ fn diff_el_rare_other(a: &ElRare, b: &ElRare, is_secure: bool) -> Option<String>
         virtual_axis,
         virtual_grid,
         virtual_grid_full_rows,
+        virtual_grid_kept_item,
         virtual_rows,
         virtual_rows_version,
         virtual_rows_prefix_version,
@@ -177,6 +178,7 @@ fn diff_el_rare_other(a: &ElRare, b: &ElRare, is_secure: bool) -> Option<String>
     cmp_opt_eq!(a.virtual_axis, virtual_axis, "virtual_axis");
     cmp_opt_eq!(a.virtual_grid, virtual_grid, "virtual_grid");
     cmp_opt_eq!(a.virtual_grid_full_rows, virtual_grid_full_rows, "virtual_grid_full_rows");
+    cmp_opt_eq!(a.virtual_grid_kept_item, virtual_grid_kept_item, "virtual_grid_kept_item");
     cmp_opt_eq!(a.virtual_rows_version, virtual_rows_version, "virtual_rows_version");
     cmp_opt_eq!(
         a.virtual_rows_prefix_version,

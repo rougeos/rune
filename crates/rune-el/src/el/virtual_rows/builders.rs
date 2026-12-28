@@ -214,6 +214,14 @@ impl El {
         self
     }
 
+    /// The key of the [`El::virtual_grid`] item to hold in place when the number of columns changes,
+    /// while it is in the viewport: the one the keyboard is at. Without it, or with the item out of
+    /// view, the first visible item is held, which can push the keyboard's out of view.
+    pub fn virtual_grid_kept_item(mut self, key: impl Into<std::rc::Rc<str>>) -> Self {
+        self.cold_mut().virtual_grid_kept_item = Some(key.into());
+        self
+    }
+
     /// Tells [`El::virtual_rows`] its keys are those of the last commit that gave the same
     /// `version`, so layout skips calling `key` for every row to find out. A list of tens of
     /// thousands of rows then commits in time independent of its length. Change `version`
