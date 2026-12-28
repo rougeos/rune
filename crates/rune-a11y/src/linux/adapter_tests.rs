@@ -10,7 +10,7 @@ use rune_dbus::{
 
 use crate::geometry::Rect;
 use crate::model::{Node, NodeId, TreeId, TreeInfo, TreeUpdate, UpdateKind};
-use crate::roles::{ActionHandler, ActionRequest, Role};
+use crate::roles::{ActionHandler, ActionRequest, Live, Role};
 
 use super::adapter::{Adapter, EventSink, TestSignal, TreeAdapter, next_adapter_id};
 use super::context::{ActionHandlerMutex, AppContext, Message as ContextMessage};
@@ -618,6 +618,55 @@ fn pending_adapter_ignores_incremental_update_until_initial_tree() {
         }
     }
     assert!(saw_cache_add, "active adapter must emit cache add for incremental child");
+}
+
+fn live(label: &str) -> Node {
+    let mut node = Node::new(Role::Status);
+    node.set_label(label);
+    node.set_live(Live::Polite);
+    node
+}
+
+fn announced(log: &Arc<Mutex<Vec<TestSignal>>>) -> Vec<String> {
+    log.lock()
+        .unwrap()
+        .iter()
+        .filter_map(|signal| match signal {
+            TestSignal::Event(Event::Object {
+                event: ObjectEvent::Announcement(name, _), ..
+            }) => Some(name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn what_a_surface_comes_with_is_announced_once_it_has_stood() {
+    let mut banner = live("Mail: Ben");
+    banner.set_children(vec![NodeId(2)]);
+    let (mut adapter, log) = build_adapter(TreeUpdate {
+        nodes: vec![
+            (NodeId(0), with_children(Role::Window, &[NodeId(1), NodeId(3)])),
+            (NodeId(1), banner),
+            (NodeId(2), live("Ben")),
+            (NodeId(3), live("")),
+        ],
+        tree: Some(TreeInfo::new(NodeId(0))),
+        tree_id: TreeId::ROOT,
+        focus: NodeId(0),
+        kind: UpdateKind::Full,
+    });
+    adapter.hold_live();
+    adapter.update(update(vec![(NodeId(3), live("Saving"))]));
+    adapter.update(update(vec![(NodeId(3), live("Saved"))]));
+    assert!(announced(&log).is_empty(), "not before it has stood");
+
+    // By its outermost element, and as it is by then.
+    adapter.say_live_regions();
+    assert_eq!(announced(&log), ["Mail: Ben", "Saved"]);
+
+    adapter.update(update(vec![(NodeId(3), live("Sent"))]));
+    assert_eq!(announced(&log), ["Mail: Ben", "Saved", "Sent"], "from then on as it changes");
 }
 
 fn bounded(role: Role, y0: f64, y1: f64) -> Node {

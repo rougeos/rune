@@ -4,7 +4,9 @@ use core::fmt::{self, Debug, Formatter};
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
+use std::time::Duration;
 
+use rune_core::time::{Instant, now};
 use rune_dbus::WakeSender;
 
 use crate::filter::common_filter as filter;
@@ -26,10 +28,13 @@ use super::node::PlatformNode;
 #[cfg(test)]
 use super::node::PlatformRoot;
 use super::wire::{
-    CacheEvent, DocumentEvent, Event, InterfaceSet, NodeIdOrRoot, ObjectEvent, State, WindowBounds,
-    WindowEvent,
+    CacheEvent, DocumentEvent, Event, InterfaceSet, NodeIdOrRoot, ObjectEvent, Politeness, State,
+    WindowBounds, WindowEvent,
 };
 use super::wrapper::NodeWrapper;
+
+/// How long a layer surface stands before what it came with is announced.
+const STANDS: Duration = Duration::from_secs(1);
 
 static NEXT_ADAPTER_ID: AtomicUsize = AtomicUsize::new(0);
 
@@ -184,6 +189,8 @@ pub(crate) struct TreeAdapter {
     pub(super) id: usize,
     sink: EventSink,
     pub(super) context: Arc<AdapterContext>,
+    /// Its surface has just come: what is live in it is announced once it has stood ([`STANDS`]).
+    holds_live: bool,
 }
 
 impl Debug for TreeAdapter {
@@ -232,7 +239,7 @@ impl TreeAdapter {
             root_window_bounds,
         );
         context.write_app_context().push_adapter(id, &context);
-        let adapter = Self { id, sink, context };
+        let adapter = Self { id, sink, context, holds_live: false };
         adapter.register_tree();
         if let Some(focus_id) = focus_id {
             let activated = {
@@ -256,6 +263,7 @@ impl TreeAdapter {
         shared: SharedA11yTree,
         root_window_bounds: WindowBounds,
         action_handler: Arc<dyn ActionDispatch>,
+        says_at: Option<Instant>,
     ) -> (Self, Vec<Message>) {
         let mut adapter = Self::from_shared(
             id,
@@ -265,11 +273,45 @@ impl TreeAdapter {
             root_window_bounds,
             action_handler,
         );
-        let queued = match core::mem::replace(&mut adapter.sink, EventSink::Channel(messages)) {
+        adapter.holds_live = says_at.is_some();
+        let mut queued = match core::mem::replace(&mut adapter.sink, EventSink::Channel(messages)) {
             EventSink::Buffer(buf) => buf.into_inner().unwrap_or_else(|e| e.into_inner()),
             _ => Vec::new(),
         };
+        queued.extend(says_at.map(|at| Message::SayLive { adapter_id: id, at }));
         (adapter, queued)
+    }
+
+    /// Nothing is announced until [`Self::say_live_regions`].
+    pub(super) fn hold_live(&mut self) {
+        self.holds_live = true;
+    }
+
+    /// Announces the live regions of the tree as it stands, each by its outermost element: what a
+    /// surface that has just come says. (Those of later are announced as they are added.)
+    pub(super) fn say_live_regions(&mut self) {
+        fn collect(node: NodeRef<'_>, said: &mut Vec<(NodeId, ObjectEvent)>) {
+            for child in node.filtered_children(&filter) {
+                let wrapper = NodeWrapper(&child);
+                let live = wrapper.live();
+                match wrapper.name() {
+                    Some(name) if live != Politeness::None && !name.is_empty() => {
+                        said.push((child.id(), ObjectEvent::Announcement(name, live)));
+                    }
+                    _ => collect(child, said),
+                }
+            }
+        }
+        self.holds_live = false;
+        // Nobody sees the surface: it does not say then, or later, what it came with.
+        if self.is_off_screen() {
+            return;
+        }
+        let mut said = Vec::new();
+        collect(self.context.read_tree().root(), &mut said);
+        for (id, event) in said {
+            self.emit_object_event(id, event);
+        }
     }
 
     fn register_tree(&self) {
@@ -319,6 +361,9 @@ impl TreeAdapter {
         self.sink.unregister_interfaces(self, id, old_interfaces);
     }
     pub(crate) fn emit_object_event(&self, target: NodeId, event: ObjectEvent) {
+        if self.holds_live && matches!(event, ObjectEvent::Announcement(..)) {
+            return;
+        }
         self.sink.emit_event(
             self,
             Event::Object {
@@ -520,6 +565,9 @@ pub(crate) enum AdapterState {
         is_off_screen: bool,
         root_window_bounds: WindowBounds,
         action_handler: Arc<dyn ActionDispatch>,
+        /// When the first tree's live regions are announced: of a surface that came while a client
+        /// was there.
+        says_at: Option<Instant>,
     },
     Active(TreeAdapter),
 }
@@ -595,10 +643,15 @@ pub struct Adapter {
 }
 
 impl Adapter {
+    /// `stood`: a layer surface, and for how long what it shows has stood. A client reads a window as
+    /// it opens, but a layer surface may come with no focus: what is live in it is announced once it
+    /// has stood for a second, so that one that goes at once leaves no words behind. One that
+    /// takes another's place later (on another display) says nothing again.
     pub fn new(
         activation_handler: impl ActivationHandler + Send + 'static,
         action_handler: impl ActionHandler + Send + 'static,
         deactivation_handler: impl DeactivationHandler + Send + 'static,
+        stood: Option<Duration>,
     ) -> Self {
         let id = next_adapter_id();
         let messages = get_or_init_messages();
@@ -618,6 +671,7 @@ impl Adapter {
             activation_handler: Box::new(activation_handler),
             deactivation_handler: Box::new(deactivation_handler),
             state,
+            says_at: stood.and_then(|stood| STANDS.checked_sub(stood)).map(|rest| now() + rest),
         }));
         adapter
     }
@@ -658,6 +712,7 @@ impl Adapter {
                 is_off_screen,
                 root_window_bounds,
                 action_handler,
+                says_at,
             } => {
                 let update = update_factory();
                 if update.tree.is_none() {
@@ -673,6 +728,7 @@ impl Adapter {
                     shared,
                     *root_window_bounds,
                     Arc::clone(action_handler),
+                    *says_at,
                 );
                 *state = AdapterState::Active(active);
                 queued
@@ -701,6 +757,7 @@ impl Adapter {
                 is_off_screen,
                 root_window_bounds,
                 action_handler,
+                says_at,
             } => {
                 {
                     let mut tree = shared.write();
@@ -715,6 +772,7 @@ impl Adapter {
                     shared.clone(),
                     *root_window_bounds,
                     Arc::clone(action_handler),
+                    *says_at,
                 );
                 *state = AdapterState::Active(active);
                 queued
@@ -814,6 +872,7 @@ impl Adapter {
             is_off_screen: false,
             root_window_bounds: WindowBounds::default(),
             action_handler: Arc::new(ActionHandlerMutex::new(action_handler)),
+            says_at: None,
         }));
         (Self { messages, id, state }, rx)
     }

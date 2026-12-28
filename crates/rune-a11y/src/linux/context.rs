@@ -5,6 +5,7 @@ use core::fmt::{self, Debug, Formatter};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::thread;
 
+use rune_core::time::{Instant, now};
 use rune_dbus::{
     Connection, MatchRule, PollSource, TryRecv, Value, VarDict, WakeReceiver, WakeSender,
     poll_until, wake_channel,
@@ -143,6 +144,12 @@ pub(crate) enum Message {
         activation_handler: Box<dyn ActivationHandler + Send>,
         deactivation_handler: Box<dyn DeactivationHandler + Send>,
         state: Arc<Mutex<AdapterState>>,
+        says_at: Option<Instant>,
+    },
+    /// The live regions of `adapter_id` are announced at `at`, if it is still there.
+    SayLive {
+        adapter_id: usize,
+        at: Instant,
     },
     RemoveAdapter {
         id: usize,
@@ -217,9 +224,10 @@ struct AdapterEntry {
     activation_handler: Box<dyn ActivationHandler + Send>,
     deactivation_handler: Box<dyn DeactivationHandler + Send>,
     state: Arc<Mutex<AdapterState>>,
+    says_at: Option<Instant>,
 }
 
-fn activate_adapter(entry: &mut AdapterEntry) {
+fn activate_adapter(entry: &mut AdapterEntry, says_at: Option<Instant>) {
     let mut state = entry.state.lock().unwrap();
     if let AdapterState::Inactive {
         is_window_focused,
@@ -230,7 +238,7 @@ fn activate_adapter(entry: &mut AdapterEntry) {
     {
         *state = match entry.activation_handler.request_initial_tree() {
             Some(initial_state) => {
-                let active = TreeAdapter::new(
+                let mut active = TreeAdapter::new(
                     entry.id,
                     get_or_init_app_context(),
                     EventSink::Channel(get_or_init_messages()),
@@ -240,6 +248,10 @@ fn activate_adapter(entry: &mut AdapterEntry) {
                     Arc::clone(action_handler),
                 );
                 active.context.write_tree().set_host_off_screen(*is_off_screen);
+                if says_at.is_some() {
+                    active.hold_live();
+                    entry.says_at = says_at;
+                }
                 AdapterState::Active(active)
             }
             None => AdapterState::Pending {
@@ -247,12 +259,14 @@ fn activate_adapter(entry: &mut AdapterEntry) {
                 is_off_screen: *is_off_screen,
                 root_window_bounds: *root_window_bounds,
                 action_handler: Arc::clone(action_handler),
+                says_at,
             },
         };
     }
 }
 
 fn deactivate_adapter(entry: &mut AdapterEntry) {
+    entry.says_at = None;
     let mut state = entry.state.lock().unwrap();
     match &*state {
         AdapterState::Inactive { .. } => (),
@@ -261,6 +275,7 @@ fn deactivate_adapter(entry: &mut AdapterEntry) {
             is_off_screen,
             root_window_bounds,
             action_handler,
+            ..
         } => {
             *state = AdapterState::Inactive {
                 is_window_focused: *is_window_focused,
@@ -298,9 +313,23 @@ fn sync_adapters(adapters: &mut [AdapterEntry], atspi_bus: &Option<Bus>) {
     let active = atspi_bus.is_some();
     for entry in adapters {
         if active {
-            activate_adapter(entry);
+            // A client came to what stands already: it reads that when it is asked to.
+            activate_adapter(entry, None);
         } else {
             deactivate_adapter(entry);
+        }
+    }
+}
+
+/// What a surface came with is announced once it has stood; one that went is no longer here.
+fn say_what_is_due(adapters: &mut [AdapterEntry]) {
+    let now = now();
+    for entry in adapters {
+        if entry.says_at.is_some_and(|at| at <= now) {
+            entry.says_at = None;
+            if let AdapterState::Active(active) = &mut *entry.state.lock().unwrap() {
+                active.say_live_regions();
+            }
         }
     }
 }
@@ -377,6 +406,8 @@ fn run_event_loop(session_bus: Connection, rx: WakeReceiver<Message>) -> rune_db
             }
         }
 
+        say_what_is_due(&mut adapters);
+
         // 3. Sleep in `poll(2)` across `[rx, session_bus, optional atspi_bus]` with 0% idle CPU.
         let (session_ready, atspi_ready) = {
             let mut sources = [
@@ -384,7 +415,7 @@ fn run_event_loop(session_bus: Connection, rx: WakeReceiver<Message>) -> rune_db
                 PollSource::optional_read(status_open.then(|| session_bus.as_fd())),
                 PollSource::optional_read(atspi_bus.as_ref().map(|b| b.conn().as_fd())),
             ];
-            poll_until(&mut sources, None)?;
+            poll_until(&mut sources, adapters.iter().filter_map(|entry| entry.says_at).min())?;
             (sources[1].is_readable(), sources[2].is_readable())
         };
 
@@ -414,6 +445,7 @@ fn process_adapter_message(
             activation_handler,
             deactivation_handler,
             state,
+            says_at,
         } => {
             let index = adapters
                 .binary_search_by(|entry| entry.id.cmp(&id))
@@ -425,10 +457,16 @@ fn process_adapter_message(
                     activation_handler,
                     deactivation_handler,
                     state,
+                    says_at: None,
                 },
             );
             if atspi_bus.is_some() {
-                activate_adapter(&mut adapters[index]);
+                activate_adapter(&mut adapters[index], says_at);
+            }
+        }
+        Message::SayLive { adapter_id, at } => {
+            if let Ok(index) = adapters.binary_search_by(|entry| entry.id.cmp(&adapter_id)) {
+                adapters[index].says_at = Some(at);
             }
         }
         Message::RemoveAdapter { id } => {

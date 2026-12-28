@@ -77,7 +77,7 @@ impl Adapter {
                 inner,
             });
         #[cfg(target_os = "linux")]
-        return Self::surface(link);
+        return Self::surface(link, None);
     }
 
     /// An adapter for the view of a popup's panel, waking its host with `wake`.
@@ -109,15 +109,26 @@ impl Adapter {
     #[doc(hidden)] pub fn windowless_gated(wake: crate::Waker, env_disabled: bool) -> Option<Self> {
         if env_disabled { return None; }
         #[cfg(target_os = "linux")]
-        return Self::surface(AccessibilityLink::with_wake(wake));
+        return Self::surface(AccessibilityLink::with_wake(wake), None);
+        #[cfg(not(target_os = "linux"))]
+        None
+    }
+
+    /// As [`Self::windowless`], for a layer surface whose content has stood for `stood`: what is live
+    /// in it is announced as it comes.
+    #[allow(unused_variables, dead_code)]
+    #[doc(hidden)] pub fn layer(wake: crate::Waker, stood: std::time::Duration) -> Option<Self> {
+        if env_a11y_disabled() { return None; }
+        #[cfg(target_os = "linux")]
+        return Self::surface(AccessibilityLink::with_wake(wake), Some(stood));
         #[cfg(not(target_os = "linux"))]
         None
     }
 
     #[cfg(target_os = "linux")]
-    fn surface(link: AccessibilityLink) -> Option<Self> {
+    fn surface(link: AccessibilityLink, stood: Option<std::time::Duration>) -> Option<Self> {
         let shared = &link.shared;
-        let inner = unix::Adapter::new(Activation(shared.clone()), Actions(shared.clone()), Deactivation(shared.clone()));
+        let inner = unix::Adapter::new(Activation(shared.clone()), Actions(shared.clone()), Deactivation(shared.clone()), stood);
         Some(Adapter {
             worker: A11yWorkerHandle::new(),
             link,
@@ -457,6 +468,7 @@ impl Adapter {
     #[inline(always)] #[doc(hidden)] pub fn for_popup(_view: &rune_objc::Retained<rune_objc::app_kit::NSView>, _wake: crate::Waker) -> Option<Self> { None }
     #[inline(always)] #[doc(hidden)] pub fn windowless(_wake: crate::Waker) -> Option<Self> { None }
     #[inline(always)] #[doc(hidden)] pub fn windowless_gated(_wake: crate::Waker, _env_disabled: bool) -> Option<Self> { None }
+    #[inline(always)] #[doc(hidden)] pub fn layer(_wake: crate::Waker, _stood: std::time::Duration) -> Option<Self> { None }
     #[inline(always)] #[doc(hidden)] pub fn focus(&mut self, _focused: bool) { match *self {} }
     #[inline(always)] #[doc(hidden)] pub fn bounds(&mut self, _outer: [f64; 4], _inner: [f64; 4]) { match *self {} }
     #[inline(always)] #[doc(hidden)] pub fn service_core(&mut self, _rt: &mut crate::runtime::RuntimeCore, _name: &str) -> bool { match *self {} }
