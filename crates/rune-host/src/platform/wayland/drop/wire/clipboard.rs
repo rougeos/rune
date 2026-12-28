@@ -118,6 +118,18 @@ impl Drop for ClipboardHold {
 /// off Wayland, with data-control, or without `wl_data_device_manager`.
 #[doc(hidden)] pub fn hold_clipboard(window: &winit::window::Window, wake: Waker) -> Option<ClipboardHold> {
     let (display_ptr, _) = wayland_ids(window)?;
+    hold_display_clipboard(display_ptr, wake)
+}
+
+/// [`hold_clipboard`] for a layer surface, which has no window: the overlay holds it while it
+/// lives. A read has no other way to the data device, so a program of layer surfaces only could
+/// copy and never paste.
+#[doc(hidden)] pub fn hold_clipboard_for_event_loop(event_loop: &winit::event_loop::ActiveEventLoop, wake: Waker) -> Option<ClipboardHold> {
+    use winit::platform::wayland::ActiveEventLoopExtWayland;
+    hold_display_clipboard(event_loop.wayland_display_ptr()?.as_ptr() as usize, wake)
+}
+
+fn hold_display_clipboard(display_ptr: usize, wake: Waker) -> Option<ClipboardHold> {
     if has_data_control(display_ptr)? {
         return None;
     }

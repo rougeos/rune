@@ -65,7 +65,7 @@ use clipboard::{ClipboardWorker, OwnedClipboard};
 #[doc(hidden)] pub use clipboard::{
     ClipboardCmd, ClipboardHold, dispatch_pending_clipboard, ensure_clipboard_for_display_ptr, ensure_clipboard_for_event_loop,
     ensure_clipboard_for_window, has_clipboard, has_pending_wayland_events, hold_clipboard,
-    mark_display_dead, needs_wayland_wake, owns_clipboard, pump_clipboard, send_clipboard,
+    hold_clipboard_for_event_loop, mark_display_dead, needs_wayland_wake, owns_clipboard, pump_clipboard, send_clipboard,
     try_write_focused,
 };
 #[cfg(any(test, feature = "test-hooks"))]

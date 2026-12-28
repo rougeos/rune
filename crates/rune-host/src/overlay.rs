@@ -506,6 +506,10 @@ impl Backing {
     #[doc(hidden)] pub hidden_pace: crate::window::HiddenPace,
     /// Coalescing gate for this overlay's `WakeEvent::App` lane when connected to the event loop.
     #[doc(hidden)] pub app_woken: Option<crate::window::WakeGate>,
+    /// Wayland without data-control: this overlay's hold of the display's data device, without
+    /// which nothing it asks of the clipboard is answered.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[doc(hidden)] pub clipboard_hold: Option<crate::platform::wayland::drop::ClipboardHold>,
     /// Set when the live accessibility adapter's waker fires so `a11y_turn` probes
     /// `system_screen_reader_active()` only after an actual accessibility wake or attach.
     #[doc(hidden)] pub a11y_woken: Option<Arc<AtomicBool>>,

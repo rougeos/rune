@@ -125,6 +125,8 @@ impl OverlayCore {
             backoff: Default::default(),
             hidden_pace: Default::default(),
             app_woken: None,
+            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            clipboard_hold: None,
             a11y_woken: None,
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             frame_wake: None,

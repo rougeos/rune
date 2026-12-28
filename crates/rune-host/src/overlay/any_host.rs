@@ -643,6 +643,11 @@ impl AnyHost for OverlayHost {
         if core.presence.shown() && crate::window::is_wayland(_event_loop) {
             crate::platform::wayland::primary_selection::wire::ensure_for_event_loop(_event_loop);
             crate::platform::wayland::drop::ensure_clipboard_for_event_loop(_event_loop);
+            // A read reaches that device only through a hold, which a window takes for itself.
+            if core.clipboard_hold.is_none() {
+                let wake = crate::sync::lock_unpoisoned(&core.shared.wake).clone();
+                core.clipboard_hold = wake.and_then(|wake| crate::platform::wayland::drop::hold_clipboard_for_event_loop(_event_loop, wake));
+            }
         }
         core.poll_activation_tokens(crate::time::now());
         core.apply_cursor(app.rt());
