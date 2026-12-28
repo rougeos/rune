@@ -153,6 +153,13 @@ impl Drop for SerialGuard {
     })
 }
 
+/// What the order of the compositor's events says of the left press on `window` not asked about yet:
+/// `Some(true)` when the keyboard came to the window after it. `None` off Wayland.
+#[doc(hidden)] pub fn take_left_press(window: &winit::window::Window) -> Option<bool> {
+    let display_ptr = window.wayland_display_ptr()?.as_ptr() as usize;
+    rw_wayland::take_left_press(display_ptr, window.wayland_surface_protocol_id()?)
+}
+
 /// Tracks `window`'s focused surface locally for `latest_activation_input`.
 ///
 /// Keyboard serial invalidation happens synchronously in Wayland protocol dispatch order inside
