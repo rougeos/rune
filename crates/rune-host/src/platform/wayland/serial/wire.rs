@@ -292,6 +292,19 @@ impl Drop for SerialGuard {
     rw_wayland::latest_input_serial(display_ptr).map(convert_serial)
 }
 
+/// The serial a copy is asked with: [`latest_input`]'s, or, once the pointer or the keyboard has
+/// left the surface of the last press or key, that press's or key's own. A menu's row copies after
+/// the menu has gone, and an app may copy when its answer arrives: the person asked all the same.
+/// For the clipboard only. A compositor that checks the serial refuses one that is too old for it,
+/// and the copy is lost there as it was without this; one that does not check it takes the copy.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[doc(hidden)] pub fn latest_copy_input(display_ptr: usize) -> Option<CapturedSerial> {
+    latest_input(display_ptr).or_else(|| {
+        let (display, kept) = rw_wayland::latest_launch_serial()?;
+        (display == display_ptr).then(|| convert_serial(kept))
+    })
+}
+
 /// The id of the live window surface with this protocol id, if there is one.
 #[doc(hidden)] pub fn live_surface(display_ptr: usize, surface: Option<SurfaceId>) -> Option<ObjectId> {
     let surface = surface?;

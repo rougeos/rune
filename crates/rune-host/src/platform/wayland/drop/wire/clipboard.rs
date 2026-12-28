@@ -219,7 +219,7 @@ fn has_data_control(display_ptr: usize) -> Option<bool> {
 }
 
 /// Attempts to own the Wayland clipboard selection on winit's shared display connection using the
-/// latest live seat input serial (keyboard, pointer, or touch). Returns `true` on success without
+/// latest seat input serial (keyboard, pointer, or touch; `latest_copy_input`). Returns `true` on success without
 /// spawning the clipboard worker, or `false` (leaving `offer`'s `on_lost` notice armed) so the
 /// caller falls back to the clipboard worker when off Wayland, unfocused, or on a dead display.
 #[doc(hidden)] pub fn try_write_focused(offer: &ClipboardOffer, secret: bool) -> bool {
@@ -237,7 +237,7 @@ fn has_data_control(display_ptr: usize) -> Option<bool> {
                 controller.mark_dead_and_abandon_clipboard(true);
                 continue;
             }
-            let Some(input) = serial::wire::latest_input(controller.display_ptr) else {
+            let Some(input) = serial::wire::latest_copy_input(controller.display_ptr) else {
                 continue;
             };
             if controller.state.manager.is_none() || !controller.state.seats.contains_key(&input.seat) {
@@ -758,7 +758,7 @@ impl Controller {
 
     /// Owns the selection on the seat of the latest input, whose serial the compositor asks for.
     fn write_clipboard(&mut self, offer: ClipboardOffer, secret: bool) -> Result<(), String> {
-        let input = serial::wire::latest_input(self.display_ptr);
+        let input = serial::wire::latest_copy_input(self.display_ptr);
         let Some(input) = input.filter(|_| self.state.manager.is_some()) else {
             offer.fire_lost();
             return Err("no Wayland input to own the clipboard with yet".into());
