@@ -1,0 +1,1 @@
+- **Accessibility on Linux: a control says that it opens something, and whether it is open.** A node with `El::has_popup` has AT-SPI's `HAS_POPUP`; one with `El::expanded` has `EXPANDABLE`, and `EXPANDED` while it is. A change is told as `StateChanged`. A node that says neither has none of the three.

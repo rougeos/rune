@@ -439,17 +439,17 @@ pub(crate) enum State {
     Expanded = 10, Focusable = 11, Focused = 12, Horizontal = 14, Modal = 16, MultiLine = 17,
     Multiselectable = 18, Pressed = 20, Selectable = 22, Selected = 23, Sensitive = 24,
     Showing = 25, SingleLine = 26, Vertical = 29, Visible = 30, Indeterminate = 32, Required = 33,
-    SelectableText = 38, Checkable = 41, ReadOnly = 43,
+    SelectableText = 38, Checkable = 41, HasPopup = 42, ReadOnly = 43,
 }
 
 impl State {
-    const ALL: [Self; 27] = [
+    const ALL: [Self; 28] = [
         Self::Active, Self::Busy, Self::Checked, Self::Defunct, Self::Editable, Self::Enabled,
         Self::Expandable, Self::Expanded, Self::Focusable, Self::Focused, Self::Horizontal,
         Self::Modal, Self::MultiLine, Self::Multiselectable, Self::Pressed, Self::Selectable,
         Self::Selected, Self::Sensitive, Self::Showing, Self::SingleLine, Self::Vertical,
         Self::Visible, Self::Indeterminate, Self::Required, Self::SelectableText, Self::Checkable,
-        Self::ReadOnly,
+        Self::HasPopup, Self::ReadOnly,
     ];
 
     #[inline] pub(crate) const fn bit(self) -> u64 { 1u64 << (self as u8) }
@@ -482,6 +482,7 @@ impl State {
             Self::Required => "required",
             Self::SelectableText => "selectable-text",
             Self::Checkable => "checkable",
+            Self::HasPopup => "has-popup",
             Self::ReadOnly => "read-only",
         }
     }
