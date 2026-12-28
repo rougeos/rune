@@ -57,6 +57,9 @@ pub enum UrgentA11yOp {
     /// Linux AT-SPI2 root window outer/inner bounds update.
     #[cfg(target_os = "linux")]
     Bounds { outer: [f64; 4], inner: [f64; 4] },
+    /// The surface left the last screen it was on, or is on one again.
+    #[cfg(target_os = "linux")]
+    OffScreen { is_off_screen: bool },
 }
 
 /// Tree commit batch handed off from the UI thread to the `"rune-a11y"` worker.
@@ -149,6 +152,10 @@ fn push_urgent_locked(state: &mut MailboxState, op: UrgentA11yOp) {
         #[cfg(target_os = "linux")]
         UrgentA11yOp::Bounds { .. } => {
             queue.retain(|item| !matches!(item, UrgentA11yOp::Bounds { .. }));
+        }
+        #[cfg(target_os = "linux")]
+        UrgentA11yOp::OffScreen { .. } => {
+            queue.retain(|item| !matches!(item, UrgentA11yOp::OffScreen { .. }));
         }
         UrgentA11yOp::AnnounceOnly { .. } => {}
         #[cfg(target_os = "windows")]

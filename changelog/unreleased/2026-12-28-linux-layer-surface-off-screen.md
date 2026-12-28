@@ -1,0 +1,1 @@
+- **Accessibility on Linux: a layer surface on no screen says so.** While the compositor shows a layer surface nowhere (`wl_surface.leave` from its last output), everything in its accessibility tree stays there and answers, and nothing of it is told to be showing.

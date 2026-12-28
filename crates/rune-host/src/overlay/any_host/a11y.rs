@@ -92,6 +92,11 @@ impl OverlayCore {
         let name = self.name;
         let woken = self.a11y_woken.as_deref();
         let last_focused = &mut self.a11y_focused;
+        #[cfg(target_os = "linux")]
+        let is_off_screen = match self.surface.live().map(|l| &l.backing) {
+            Some(Backing::Layer(layer)) => Some(layer.is_off_screen()),
+            _ => None,
+        };
         #[cfg(target_os = "windows")]
         let adapter = self
             .surface
@@ -101,6 +106,10 @@ impl OverlayCore {
         #[cfg(not(target_os = "windows"))]
         let adapter = self.surface.live_mut().and_then(|l| l.a11y.as_mut());
         let queued = if let Some(adapter) = adapter {
+            #[cfg(target_os = "linux")]
+            if let Some(is_off_screen) = is_off_screen {
+                adapter.off_screen(is_off_screen);
+            }
             let sr_queued = Self::refresh_screen_reader_if_woken(
                 shown,
                 woken,

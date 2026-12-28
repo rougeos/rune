@@ -109,6 +109,19 @@ impl<'a> AdapterChangeHandler<'a> {
         }
     }
 
+    /// Tells of `node` and of what is in it whether it is showing now, where it is seen at all.
+    pub(super) fn showing_changed(&self, node: &NodeRef<'_>, is_showing: bool) {
+        if filter(node) == FilterResult::Include
+            && !matches!(visible_clip_rect(node), VisibleClip::Hidden)
+        {
+            self.adapter
+                .emit_object_event(node.id(), ObjectEvent::StateChanged(State::Showing, is_showing));
+        }
+        for child in node.filtered_children(&filter) {
+            self.showing_changed(&child, is_showing);
+        }
+    }
+
     fn add_subtree(&mut self, node: &NodeRef<'_>) {
         self.add_node(node);
         for child in node.filtered_children(&filter) {

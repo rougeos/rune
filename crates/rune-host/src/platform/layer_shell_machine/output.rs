@@ -19,6 +19,33 @@
     },
 }
 
+/// The outputs a surface is on, by `wl_surface.enter` / `wl_surface.leave`, whoever chose them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[doc(hidden)] pub struct Presence {
+    on: Vec<u32>,
+    has_left: bool,
+}
+
+#[cfg_attr(not(any(test, feature = "test-hooks", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))), allow(dead_code))]
+impl Presence {
+    #[doc(hidden)] pub fn enter(&mut self, output: u32) {
+        if !self.on.contains(&output) {
+            self.on.push(output);
+        }
+    }
+
+    #[doc(hidden)] pub fn leave(&mut self, output: u32) {
+        self.on.retain(|&id| id != output);
+        self.has_left = true;
+    }
+
+    /// The surface was on a screen and is on none now. One that no output was named for yet is not
+    /// off the screen: it is on its way there.
+    #[doc(hidden)] pub fn is_off_screen(&self) -> bool {
+        self.has_left && self.on.is_empty()
+    }
+}
+
 impl Default for SurfaceOutput {
     fn default() -> Self {
         Self::Follow { on: Vec::new(), last_left: None }

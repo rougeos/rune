@@ -186,6 +186,7 @@ impl LayerSurface {
             };
         let state = State {
             output: output_machine::SurfaceOutput::new(Some(attached.output_id)),
+            presence: Default::default(),
             released_outputs: Some(globals.released_outputs()),
             surface: Some(surface.clone()),
             want_overlay_pointer,

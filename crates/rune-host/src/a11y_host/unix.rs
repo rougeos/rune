@@ -85,6 +85,16 @@ impl WorkerTarget for UnixWorkerTarget {
                     .unwrap_or_else(|e| e.into_inner())
                     .set_root_window_bounds(rect_from_xywh(outer), rect_from_xywh(inner));
             }
+            UrgentA11yOp::OffScreen { is_off_screen } => {
+                let pending = self
+                    .inner
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .update_off_screen_state_deferred(is_off_screen);
+                if let Some(pending) = pending {
+                    pending.flush_until(shutting_down);
+                }
+            }
             UrgentA11yOp::FocusOnly { focus } => {
                 self.apply_batch(
                     QueuedBatch {
@@ -212,6 +222,17 @@ impl Adapter {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .update_window_focus_state_deferred(focused);
+        if let Some(pending) = pending {
+            pending.flush();
+        }
+    }
+
+    #[doc(hidden)] pub fn off_screen(&mut self, is_off_screen: bool) {
+        let pending = self
+            .inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .update_off_screen_state_deferred(is_off_screen);
         if let Some(pending) = pending {
             pending.flush();
         }
