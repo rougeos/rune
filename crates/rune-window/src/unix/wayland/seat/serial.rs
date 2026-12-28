@@ -21,6 +21,8 @@ struct PressEntry {
     surface: Option<u32>,
     serial: u32,
     order: u64,
+    /// A key went down on the same surface after it.
+    then_key: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,6 +143,7 @@ impl WaylandSerialTracker {
                 surface: info.pointer_focus,
                 serial,
                 order,
+                then_key: false,
             });
         }
     }
@@ -148,7 +151,7 @@ impl WaylandSerialTracker {
     pub(crate) fn on_touch_down(&mut self, seat: u32, surface_id: u32, serial: u32) {
         let order = self.bump_order();
         let info = self.seats.entry(seat).or_default();
-        info.touch_press = Some(PressEntry { surface: Some(surface_id), serial, order });
+        info.touch_press = Some(PressEntry { surface: Some(surface_id), serial, order, then_key: false });
         info.last_input = Some(InputEntry {
             surface: Some(surface_id),
             serial,
@@ -232,7 +235,11 @@ impl WaylandSerialTracker {
                 surface: info.keyboard_focus,
                 serial,
                 order,
+                then_key: false,
             });
+            for p in [&mut info.pointer_press, &mut info.touch_press].into_iter().flatten() {
+                p.then_key |= p.surface == info.keyboard_focus;
+            }
         }
     }
 
@@ -337,7 +344,9 @@ impl WaylandSerialTracker {
         exact.or(fallback).map(|(_, cap)| cap)
     }
 
-    /// Most recent pointer press, touch down, or key press strictly matching `surface_id`.
+    /// Most recent pointer press, touch down, or key press strictly matching `surface_id`. A press
+    /// that a key came after is not the latest again when the key is forgotten, as it is once the
+    /// keyboard leaves the surface: there is none then.
     pub(crate) fn latest_popup_grab(&self, surface_id: u32) -> Option<WaylandCapturedSerial> {
         let mut best: Option<(u64, WaylandCapturedSerial)> = None;
         let consider =
@@ -349,6 +358,7 @@ impl WaylandSerialTracker {
         for (&seat, info) in &self.seats {
             if let Some(p) = info.pointer_press
                 && p.surface == Some(surface_id)
+                && !p.then_key
             {
                 consider(
                     &mut best,
@@ -363,6 +373,7 @@ impl WaylandSerialTracker {
             }
             if let Some(t) = info.touch_press
                 && t.surface == Some(surface_id)
+                && !t.then_key
             {
                 consider(
                     &mut best,
@@ -623,5 +634,29 @@ mod tests {
         );
         assert_eq!(tracker.latest_popup_grab(20), None);
         assert_eq!(tracker.latest_input().map(|s| s.seat), Some(1));
+    }
+
+    #[test]
+    fn an_older_press_is_not_the_latest_again_once_the_keyboard_left() {
+        let mut tracker = WaylandSerialTracker::default();
+        let grab = |t: &WaylandSerialTracker| t.latest_popup_grab(10).map(|s| s.serial);
+        tracker.on_pointer_enter(1, 10);
+        tracker.on_pointer_button(1, 100, true);
+        assert_eq!(grab(&tracker), Some(100));
+
+        // A key on the same surface opens a popup, which takes the keyboard, and a key in it closes it.
+        tracker.on_keyboard_enter(1, 10);
+        tracker.on_keyboard_key(1, 200, true);
+        assert_eq!(grab(&tracker), Some(200));
+        tracker.on_keyboard_leave(1, 10);
+        tracker.on_keyboard_enter(1, 11);
+        tracker.on_keyboard_key(1, 201, true);
+        tracker.on_surface_destroyed(11);
+        assert_eq!(grab(&tracker), None);
+        // A drag may still start from the press.
+        assert_eq!(tracker.latest_press(10).map(|s| s.serial), Some(100));
+
+        tracker.on_pointer_button(1, 300, true);
+        assert_eq!(grab(&tracker), Some(300));
     }
 }
