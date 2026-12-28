@@ -293,6 +293,7 @@ fn clamp_middle_tail(
     ellipsis: &str,
     tail_b: usize,
     mt: Option<&crate::text::MiddleTruncateOptions>,
+    keep_from: &std::cell::Cell<Option<usize>>,
     make: &mut MakeLayout<'_>,
 ) -> Option<(Rc<BrokenParagraph>, Elision)> {
     let ellipsis_len = ellipsis.len();
@@ -356,20 +357,28 @@ fn clamp_middle_tail(
             }
         }
     }
-    // Fitting is not monotone in the head: one that ends with a line's last word can fail, the
-    // ellipsis and the tail joined to that word, where one that goes on past the break fits. So the
-    // search also starts one grapheme into the last line of the whole text.
+    // The lines before the last are those of the whole text, broken at its words, and the cut is on
+    // the last. The longest head of all is not that: a line may break after an ellipsis, or at a
+    // space in the kept tail, so such a head can leave part of the last line on the line before. So
+    // a head that ends in the last line is laid out first with no break after that line's start,
+    // and taken where that start stays. Where not even one grapheme of that line fits with the
+    // tail, or the tail starts before it, the longest head stays.
     if lines > 1
         && let Some(last) = full.lines().nth(lines - 1)
     {
         let start = last.text_range().start;
+        let fits_last = |l: &BrokenParagraph| {
+            fits(l) && l.lines().nth(lines - 1).is_some_and(|line| line.text_range().start == start)
+        };
         let k_l = bounds.partition_point(|&b| b <= start);
-        if k_l > lo && k_l <= hi_max {
+        if k_l <= hi_max {
+            keep_from.set(Some(start));
             let e = cut(k_l);
             let l = make(text, e);
-            if fits(&l) {
-                (lo, best) = search_elision(text, k_l, hi_max, Some((k_l, l, e)), &cut, make, &fits);
+            if fits_last(&l) {
+                (lo, best) = search_elision(text, k_l, hi_max, Some((k_l, l, e)), &cut, make, &fits_last);
             }
+            keep_from.set(None);
         }
     }
     let (l, e) = finish_elision(text, lo, best, &cut, make);
@@ -653,7 +662,11 @@ fn clamp_middle_even(
     let pills = spec.cold.pills.as_slice();
     let mut scratch = CutScratch::new(spec, probe_end, ellipsis_len);
     let input = spec.as_text_input_for(content, scale, false);
-    let mut make = |text: &mut TextSystem, e: Elision| scratch.layout(text, spec, &input, e, ellipsis, scale, Some(max_w), align);
+    let keep_from = std::cell::Cell::new(None);
+    let mut make = |text: &mut TextSystem, e: Elision| {
+        scratch.keep_from = keep_from.get();
+        scratch.layout(text, spec, &input, e, ellipsis, scale, Some(max_w), align)
+    };
     let (layout, e) = if end_mode {
         clamp_end(text, content, pills, full, probe_end, lines, max_w, ellipsis_len, &mut make)?
     } else if spec.elide() == crate::el::Elide::Head {
@@ -664,7 +677,7 @@ fn clamp_middle_even(
                 clamp_end(text, content, pills, full, probe_end, lines, max_w, ellipsis_len, &mut make)?
             }
             bounded::ClampTail::At(tail_b) => {
-                clamp_middle_tail(text, spec, content, pills, full, probe_end, scale, lines, max_w, &input, ellipsis, tail_b, mt.as_ref(), &mut make)?
+                clamp_middle_tail(text, spec, content, pills, full, probe_end, scale, lines, max_w, &input, ellipsis, tail_b, mt.as_ref(), &keep_from, &mut make)?
             }
             bounded::ClampTail::None => {
                 let (l, e) = clamp_middle_even(text, spec, content, pills, scale, lines, max_w, ellipsis, &mut make);
