@@ -18,6 +18,14 @@ impl OverlayCore {
             *crate::sync::lock_unpoisoned(&self.shared.popup_parent) = Some(layer.popup_parent.clone());
         }
         app.rt_mut().a11y_deactivate();
+        // One made before it is shown has nothing to say yet.
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        let stood = if self.presence.shown() {
+            let now = crate::time::now();
+            now.saturating_duration_since(*self.came.get_or_insert(now))
+        } else {
+            std::time::Duration::MAX
+        };
         // First, before the surface binds the view (macOS may observe it).
         let a11y = if crate::a11y::env_a11y_disabled() {
             None
@@ -28,7 +36,7 @@ impl OverlayCore {
                 match &backing {
                     Backing::Window(window) => crate::a11y_host::Adapter::new(window, wake),
                     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
-                    Backing::Layer(_) => crate::a11y_host::Adapter::windowless(wake),
+                    Backing::Layer(_) => crate::a11y_host::Adapter::layer(wake, stood),
                     #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")), feature = "x11"))]
                     Backing::Xwayland(_) => crate::a11y_host::Adapter::windowless(wake),
                 }

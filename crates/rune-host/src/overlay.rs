@@ -513,6 +513,10 @@ impl Backing {
     /// Set when the live accessibility adapter's waker fires so `a11y_turn` probes
     /// `system_screen_reader_active()` only after an actual accessibility wake or attach.
     #[doc(hidden)] pub a11y_woken: Option<Arc<AtomicBool>>,
+    /// When what a layer surface shows came, until the app hides it: another surface that takes its
+    /// place meanwhile, as on another display, does not come anew to an assistive client.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[doc(hidden)] pub came: Option<crate::time::Instant>,
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     #[doc(hidden)] pub frame_wake: Option<Waker>,
     /// Windows: asks the loop for the frame whose swap chain has room (`WakeEvent::FrameSlot`).

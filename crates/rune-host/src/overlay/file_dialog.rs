@@ -184,6 +184,8 @@ impl OverlayCore {
     /// Clears dialog suspension and cancels any in-flight file dialog owned by this overlay on an
     /// explicit hide, close, or termination.
     #[doc(hidden)] pub fn on_explicit_hide(&mut self, app: &mut dyn OverlayApp) {
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        { self.came = None; }
         let _ = step(&mut self.dialog_suspend, DialogSuspendEvent::ExplicitHide);
         app.file_dialog_cancel(&mut self.file_dialog);
     }
