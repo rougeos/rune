@@ -121,6 +121,8 @@ struct PopupEntry {
     frame_wait: PendingFrameWait,
     content: Option<Box<PopupContent>>,
     access: access::PopupAccess,
+    /// What gets what its runtime copies out, and what it pastes in.
+    clipboard: crate::clipboard::Client,
 }
 
 impl PopupEntry {
@@ -569,6 +571,7 @@ impl PopupHost {
                 frame_wait: PendingFrameWait::None,
                 content: None,
                 access: access::PopupAccess::default(),
+                clipboard: Default::default(),
             },
         );
         self.order.push(id);
