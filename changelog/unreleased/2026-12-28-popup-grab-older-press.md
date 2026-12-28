@@ -1,0 +1,1 @@
+- **On Wayland a popup asks for its grab with the latest press, not with an older one.** Once the keyboard had left a surface, its last pointer press or touch counted as its latest input again, though a key had come after it. A compositor that checks the serial refused the grab of a popup opened then.
