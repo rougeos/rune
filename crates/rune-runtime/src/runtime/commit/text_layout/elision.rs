@@ -471,6 +471,8 @@ struct CutScratch {
     inline_boxes: Vec<crate::text::InlineBoxRun>,
     #[doc(hidden)] pub no_wrap_ranges: Vec<(u32, u32)>,
     span_styles: Vec<crate::text::SpanStyle>,
+    /// A content byte from which the drawn text takes no break, up to its end.
+    keep_from: Option<usize>,
 }
 
 impl CutScratch {
@@ -483,6 +485,7 @@ impl CutScratch {
             inline_boxes: Vec::new(),
             no_wrap_ranges: Vec::new(),
             span_styles: Vec::new(),
+            keep_from: None,
         }
     }
 
@@ -514,6 +517,9 @@ impl CutScratch {
         self.text.push_str(&content[..e.head]);
         self.text.push_str(ellipsis);
         self.text.push_str(&content[e.tail..]);
+        if let Some(from) = self.keep_from {
+            self.no_wrap_ranges.push((from as u32, self.text.len() as u32));
+        }
         if spec.cold.live.is_some() {
             text.layout_cut_live_rich(input, &self.text, &self.spans, &self.pills, &self.span_boxes, &self.inline_boxes, &self.no_wrap_ranges, &self.span_styles, scale, max_w, align)
         } else {
