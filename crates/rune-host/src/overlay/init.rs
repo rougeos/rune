@@ -142,6 +142,8 @@ impl OverlayCore {
             a11y_test_log: None,
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             frame_wake: None,
+            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            came: None,
             #[cfg(target_os = "windows")]
             slot_wake: None,
             meter,

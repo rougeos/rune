@@ -548,6 +548,10 @@ impl Backing {
     /// window or GPU surface is attached.
     #[cfg(any(test, feature = "test-hooks"))]
     #[doc(hidden)] pub a11y_test_log: Option<Rc<RefCell<Vec<OverlayA11yEvent>>>>,
+    /// When what a layer surface shows came, until the app hides it: another surface that takes its
+    /// place meanwhile, as on another display, does not come anew to an assistive client.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[doc(hidden)] pub came: Option<crate::time::Instant>,
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     #[doc(hidden)] pub frame_wake: Option<Waker>,
     /// Windows: asks the loop for the frame whose swap chain has room (`WakeEvent::FrameSlot`).

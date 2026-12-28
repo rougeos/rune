@@ -161,7 +161,7 @@ impl WorkerTarget for UnixWorkerTarget {
 }
 
 impl Adapter {
-    #[doc(hidden)] pub fn new(activation: Activation, actions: Actions, deactivation: Deactivation) -> Self {
+    #[doc(hidden)] pub fn new(activation: Activation, actions: Actions, deactivation: Deactivation, stood: Option<std::time::Duration>) -> Self {
         #[cfg(feature = "dbus")]
         status::watch(&activation.0);
         Adapter {
@@ -169,6 +169,7 @@ impl Adapter {
                 activation,
                 actions,
                 deactivation,
+                stood,
             ))),
         }
     }
