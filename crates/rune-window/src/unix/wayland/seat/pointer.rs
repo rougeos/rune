@@ -349,7 +349,12 @@ impl Dispatch<WlPointer, PointerData> for WaylandState {
             wl_pointer::Event::Button { serial, button, state: WEnum::Value(btn_state), .. } => {
                 let pressed = matches!(btn_state, ButtonState::Pressed);
                 if let Some(seat_name) = seat_global {
-                    state.serial_tracker.lock().unwrap().on_pointer_button(seat_name, serial, pressed);
+                    let mut tracker = state.serial_tracker.lock().unwrap();
+                    tracker.on_pointer_button(seat_name, serial, pressed);
+                    // BTN_LEFT.
+                    if pressed && button == 0x110 {
+                        tracker.on_left_press(seat_name);
+                    }
                 }
                 let window_id = state
                     .seats

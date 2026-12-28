@@ -440,6 +440,16 @@ pub fn latest_press_serial(
     })
 }
 
+/// Whether the keyboard came to the surface after a left press on it that was not asked about yet:
+/// the press was made on a window without the keyboard. `false`: it had the keyboard at the press.
+/// `None`: no such press, or no keyboard since. Asking forgets the press.
+pub fn take_left_press(display_ptr: usize, surface_protocol_id: u32) -> Option<bool> {
+    if_wayland!(wl_serial::take_left_press(display_ptr, surface_protocol_id), else {
+        let _ = (display_ptr, surface_protocol_id);
+        None
+    })
+}
+
 /// Returns the latest press/down serial (pointer, touch, or keyboard) strictly scoped to
 /// `surface_protocol_id` on the live `WaylandEventLoop` owning `display_ptr`.
 pub fn latest_popup_grab_serial(

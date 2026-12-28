@@ -1,7 +1,8 @@
 //! Window-activation classification for mouse presses ([`crate::Tx::press_activation`]).
 //!
 //! Combines the window's own focus reports (`WindowEvent::Focused`) with the platform's word
-//! when the host supplies one (Windows `WM_MOUSEACTIVATE` and macOS `acceptsFirstMouse:`).
+//! when the host supplies one (Windows `WM_MOUSEACTIVATE`, macOS `acceptsFirstMouse:` and the order
+//! of a Wayland compositor's events).
 
 #[cfg(any(test, feature = "test-hooks"))]
 use crate::PressActivation;
@@ -40,7 +41,12 @@ use crate::PressActivation;
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        let _ = window;
-        PlatformActivation::Unknown
+        // The compositor sends a press on a window without the keyboard before the keyboard's coming.
+        // A program that read both late hears the keyboard first, and only the order says which was which.
+        match crate::platform::wayland::serial::wire::take_left_press(window) {
+            Some(true) => PlatformActivation::Activating,
+            Some(false) => PlatformActivation::Ordinary,
+            None => PlatformActivation::Unknown,
+        }
     }
 }
