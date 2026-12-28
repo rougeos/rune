@@ -14,7 +14,7 @@ use crate::roles::Role;
 use crate::tree::{A11yTree, NodeRef};
 
 use super::wire::{Interface, InterfaceSet};
-use super::wrapper::NodeWrapper;
+use super::wrapper::{NodeWrapper, SHOW_MENU};
 
 /// `ATSPI_COLLECTION_VERSION` from `at-spi2-core`'s `atspi-constants.h`.
 pub(crate) const COLLECTION_VERSION: u32 = 1;
@@ -351,6 +351,7 @@ fn node_matches_interface(wrapper: &NodeWrapper<'_>, ifaces: InterfaceSet, spec:
             return false;
         }
         return (wrapper.0.is_clickable(&filter) && action.eq_ignore_ascii_case("click"))
+            || (wrapper.has_menu() && action.eq_ignore_ascii_case(SHOW_MENU))
             || wrapper
                 .custom_actions()
                 .iter()

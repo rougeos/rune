@@ -332,6 +332,53 @@ fn custom_actions_exposed_and_dispatched_on_atspi_action_interface() {
 }
 
 #[test]
+fn a_context_menu_is_offered_as_show_menu_after_the_other_actions() {
+    let mut root = Node::new(Role::Window);
+    root.set_children(vec![NodeId(1), NodeId(2), NodeId(3)]);
+
+    let mut row = Node::new(Role::Row);
+    row.set_author_id("row");
+    row.add_action(Action::ShowContextMenu);
+
+    let mut btn = Node::new(Role::Button);
+    btn.set_author_id("btn");
+    btn.add_action(Action::Click);
+    btn.add_action(Action::ShowContextMenu);
+    btn.add_action(Action::CustomAction);
+    btn.set_custom_actions(vec![CustomAction { id: 30, description: "Pin".into() }]);
+
+    let mut plain = Node::new(Role::Row);
+    plain.set_author_id("plain");
+
+    let (adapter, actions) = build_adapter_with_actions(vec![
+        (NodeId(0), root),
+        (NodeId(1), row),
+        (NodeId(2), btn),
+        (NodeId(3), plain),
+    ]);
+
+    let row_node = node_by_key(&adapter, "row");
+    assert!(row_node.interfaces().unwrap().contains(Interface::Action));
+    assert_eq!(row_node.n_actions().unwrap(), 1);
+    assert_eq!(row_node.action_name(0).unwrap(), "show menu");
+    assert!(row_node.do_action(0).unwrap());
+    assert!(!row_node.do_action(1).unwrap());
+
+    let btn_node = node_by_key(&adapter, "btn");
+    assert_eq!(btn_node.n_actions().unwrap(), 3);
+    assert_eq!(btn_node.action_name(1).unwrap(), "Pin");
+    assert_eq!(btn_node.action_name(2).unwrap(), "show menu");
+    assert!(btn_node.do_action(2).unwrap());
+    assert!(!btn_node.do_action(3).unwrap());
+
+    assert_eq!(node_by_key(&adapter, "plain").n_actions().unwrap(), 0);
+
+    let recorded = actions.lock().unwrap();
+    let asked: Vec<_> = recorded.iter().map(|request| request.action).collect();
+    assert_eq!(asked, [Action::ShowContextMenu, Action::ShowContextMenu]);
+}
+
+#[test]
 fn table_cell_headers_resolve_regular_table_and_exclude_self() {
     let mut root = Node::new(Role::Window);
     root.set_children(vec![NodeId(1)]);
