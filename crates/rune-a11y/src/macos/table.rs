@@ -352,6 +352,19 @@ pub(crate) fn press_target<'a>(node: &NodeRef<'a>) -> Option<NodeRef<'a>> {
         .filter(|row| row.role() == Role::Row && row.is_clickable(&filter))
 }
 
+/// Whose context menu `node` opens: its own, or that of the row of a cell that has none, for the
+/// same reason.
+pub(crate) fn menu_target<'a>(node: &NodeRef<'a>) -> Option<NodeRef<'a>> {
+    if node.supports_action(Action::ShowContextMenu, &filter) {
+        return Some(*node);
+    }
+    if !is_cell_role(node.role()) {
+        return None;
+    }
+    node.filtered_parent(&filter)
+        .filter(|row| row.role() == Role::Row && row.supports_action(Action::ShowContextMenu, &filter))
+}
+
 /// The place a list's row states, as its position from one and the size of its set. VoiceOver counts the
 /// rows it finds when none is stated, and a list that scrolls holds only the rows near its view: "4 of
 /// 12" in a list of 40. Such a row states 0 of 0, which VoiceOver takes as unknown and leaves unsaid,
