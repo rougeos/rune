@@ -1,0 +1,1 @@
+- **A text colour moves on its element's own spring (`rune-runtime`).** It ran on half that duration, ahead of the size and the fill moving with it. It still leads where the commit asks for a colour crossfade (`Tx::color_motion`), as for a theme.

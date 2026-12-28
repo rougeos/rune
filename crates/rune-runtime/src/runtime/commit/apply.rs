@@ -365,9 +365,13 @@ impl RuntimeCore {
                 |m| (m.spring(), m.anim()),
             );
             let spring_c = tx.color_motion.unwrap_or(node_motion);
-            // Text leads its background so theme crossfades never dip through zero contrast; a
-            // colour change asked to land at once lands at once on text too.
-            let spring_tc = if spring_c == Spring::NONE { spring_c } else { Spring::new((spring_c.duration * 0.5).max(0.1), spring_c.bounce) };
+            // A colour crossfade asked of the commit (a theme's) has its text lead its background, so
+            // that it never dips through zero contrast. An element's own motion moves its text's
+            // colour with everything else of it, and a colour asked to land at once lands on text too.
+            let spring_tc = match tx.color_motion {
+                Some(c) if c != Spring::NONE => Spring::new((c.duration * 0.5).max(0.1), c.bounce),
+                _ => spring_c,
+            };
             let in_growth = nodes[i].parent().is_some_and(|p| nodes[p].growth.is_some());
             let row_like = nodes[i].in_row() == RowLayout::Snaps || in_growth || has_parent_virtual;
             // An `El::instant_changes` element lands its changes, and those of what it holds;
