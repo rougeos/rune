@@ -146,6 +146,32 @@ fn row_ids(rows: &NSArray, ctx: &Rc<Context>) -> Vec<NodeId> {
 
 
 #[test]
+fn a_context_menu_is_performed_by_show_menu() {
+    let mut root = Node::new(Role::Window);
+    root.set_children(vec![NodeId(1), NodeId(2)]);
+    let mut row = Node::new(Role::Button);
+    row.add_action(Action::ShowContextMenu);
+    let (ctx, actions) = make_context(TreeUpdate {
+        nodes: vec![(NodeId(0), root), (NodeId(1), row), (NodeId(2), Node::new(Role::Button))],
+        tree: Some(TreeInfo::new(NodeId(0))),
+        tree_id: TreeId::ROOT,
+        focus: NodeId(0),
+        kind: UpdateKind::Full,
+    });
+    let (menu, plain) = (platform_node(&ctx, NodeId(1)), platform_node(&ctx, NodeId(2)));
+    assert!(allowed(&menu, sel!(accessibilityPerformShowMenu)));
+    assert!(!allowed(&plain, sel!(accessibilityPerformShowMenu)));
+    // SAFETY: macOS test invoking `accessibilityPerformShowMenu` on test-thread PlatformNodes.
+    let (asked, refused): (BOOL, BOOL) = unsafe {
+        (msg_send![&*menu, accessibilityPerformShowMenu], msg_send![&*plain, accessibilityPerformShowMenu])
+    };
+    assert!(from_objc_bool(asked));
+    assert!(!from_objc_bool(refused));
+    let recorded: Vec<Action> = actions.borrow().iter().map(|request| request.action).collect();
+    assert_eq!(recorded, [Action::ShowContextMenu]);
+}
+
+#[test]
 fn outline_rows_answer_index_disclosure_level_disclosing_and_visible_rows() {
     let mut root = Node::new(Role::Window);
     root.set_children(vec![NodeId(1), NodeId(10), NodeId(11), NodeId(12), NodeId(13)]);

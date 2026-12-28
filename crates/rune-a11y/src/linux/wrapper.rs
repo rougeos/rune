@@ -44,6 +44,9 @@ fn size_stated_by_items(node: NodeRef<'_>) -> Option<usize> {
     })
 }
 
+/// The name of the action that opens an element's context menu.
+pub(crate) const SHOW_MENU: &str = "show menu";
+
 pub(crate) struct NodeWrapper<'a>(pub(crate) &'a NodeRef<'a>);
 
 impl NodeWrapper<'_> {
@@ -383,8 +386,13 @@ impl NodeWrapper<'_> {
         }
     }
 
+    /// The element's context menu, offered as the action "show menu".
+    pub(crate) fn has_menu(&self) -> bool {
+        self.0.supports_action(Action::ShowContextMenu, &filter)
+    }
+
     pub(crate) fn supports_action(&self) -> bool {
-        self.0.is_clickable(&filter) || !self.custom_actions().is_empty()
+        self.0.is_clickable(&filter) || !self.custom_actions().is_empty() || self.has_menu()
     }
 
     pub(crate) fn supports_collection(&self) -> bool {
@@ -484,7 +492,8 @@ impl NodeWrapper<'_> {
 
     pub(crate) fn n_actions(&self) -> i32 {
         let base = usize::from(self.0.is_clickable(&filter));
-        i32::try_from(base.saturating_add(self.custom_actions().len())).unwrap_or(i32::MAX)
+        let menu = usize::from(self.has_menu());
+        i32::try_from(base.saturating_add(self.custom_actions().len()).saturating_add(menu)).unwrap_or(i32::MAX)
     }
 
     pub(crate) fn get_action_name(&self, index: i32) -> String {
@@ -496,10 +505,12 @@ impl NodeWrapper<'_> {
             return String::from("click");
         }
         let custom_idx = (index - i32::from(clickable)) as usize;
-        self.custom_actions()
-            .get(custom_idx)
-            .map(|a| a.description.clone())
-            .unwrap_or_default()
+        let custom = self.custom_actions();
+        // Last, so that the numbers of the others are what they were.
+        if custom_idx == custom.len() && self.has_menu() {
+            return String::from(SHOW_MENU);
+        }
+        custom.get(custom_idx).map(|a| a.description.clone()).unwrap_or_default()
     }
 
     pub(crate) fn get_action_key_binding(&self, index: i32) -> String {

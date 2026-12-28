@@ -234,6 +234,9 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
     if selector == sel!(accessibilityPerformPress) {
         return press_target(node).is_some();
     }
+    if selector == sel!(accessibilityPerformShowMenu) {
+        return node.supports_action(Action::ShowContextMenu, &filter);
+    }
     if selector == sel!(accessibilityPerformIncrement) {
         return node.supports_increment(&filter);
     }

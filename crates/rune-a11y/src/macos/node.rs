@@ -415,6 +415,17 @@ impl PlatformNode {
         })
     }
 
+    /// The element's context menu (`accessibilityPerformShowMenu`).
+    pub(super) fn show_menu(&self) -> bool {
+        self.resolve_action(|node, tree| {
+            if !node.supports_action(Action::ShowContextMenu, &filter) {
+                return None;
+            }
+            let (target_node, target_tree) = tree.locate_node(node.id())?;
+            Some(ActionRequest { action: Action::ShowContextMenu, target_tree, target_node, data: None })
+        })
+    }
+
     pub(super) fn increment(&self) -> bool {
         self.resolve_action(|node, tree| {
             if !node.supports_increment(&filter) {
