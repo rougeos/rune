@@ -9,7 +9,7 @@ use super::super::{roles, text};
 use super::{Found, ROOT, Slot, Walk, WalkFlags, element_id, hash_str, link_id, mix, scroll};
 
 mod build;
-use build::{is_direct_row, item_set_size, virtual_container_set_size, virtual_row_index};
+use build::{is_direct_row, item_set_size, virtual_cell_place, virtual_container_set_size, virtual_row_index};
 pub(crate) use build::{build_announcer_node, build_with_scratch};
 #[doc(hidden)] pub use build::{build, build_with_deferred, build_with_reuse, virtual_set_pos};
 use crate::runtime::Node;
@@ -274,6 +274,9 @@ fn control_words(
         && let Some(index) = virtual_row_index(view, i)
     {
         print = mix(print, index as u64 + 1);
+    }
+    if let Some((row, column)) = virtual_cell_place(view, i, resolved_role) {
+        print = mix(mix(print, row as u64 + 1), column as u64 + 1);
     }
     if let Some(size) = item_set_size(
         view,
