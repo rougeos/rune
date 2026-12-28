@@ -139,7 +139,7 @@ impl A11yTextActions {
 pub mod actions {
     use super::Action;
     #[doc(hidden)]
-    pub const EXPLICIT: [Action; 2] = [Action::Click, Action::Focus];
+    pub const EXPLICIT: [Action; 3] = [Action::Click, Action::Focus, Action::ShowContextMenu];
     #[doc(hidden)]
     pub const TEXT: [Action; 3] = [
         Action::SetTextSelection,
