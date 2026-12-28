@@ -334,7 +334,7 @@ fn custom_actions_exposed_and_dispatched_on_atspi_action_interface() {
 #[test]
 fn a_context_menu_is_offered_as_show_menu_after_the_other_actions() {
     let mut root = Node::new(Role::Window);
-    root.set_children(vec![NodeId(1), NodeId(2), NodeId(3)]);
+    root.set_children(vec![NodeId(1), NodeId(2), NodeId(3), NodeId(4)]);
 
     let mut row = Node::new(Role::Row);
     row.set_author_id("row");
@@ -347,6 +347,12 @@ fn a_context_menu_is_offered_as_show_menu_after_the_other_actions() {
     btn.add_action(Action::CustomAction);
     btn.set_custom_actions(vec![CustomAction { id: 30, description: "Pin".into() }]);
 
+    let mut own = Node::new(Role::Article);
+    own.set_author_id("own");
+    own.add_action(Action::CustomAction);
+    own.add_action(Action::ShowContextMenu);
+    own.set_custom_actions(vec![CustomAction { id: 40, description: "Open".into() }]);
+
     let mut plain = Node::new(Role::Row);
     plain.set_author_id("plain");
 
@@ -355,6 +361,7 @@ fn a_context_menu_is_offered_as_show_menu_after_the_other_actions() {
         (NodeId(1), row),
         (NodeId(2), btn),
         (NodeId(3), plain),
+        (NodeId(4), own),
     ]);
 
     let row_node = node_by_key(&adapter, "row");
@@ -371,11 +378,17 @@ fn a_context_menu_is_offered_as_show_menu_after_the_other_actions() {
     assert!(btn_node.do_action(2).unwrap());
     assert!(!btn_node.do_action(3).unwrap());
 
+    let own_node = node_by_key(&adapter, "own");
+    assert_eq!(own_node.n_actions().unwrap(), 2);
+    assert_eq!(own_node.action_name(0).unwrap(), "Open");
+    assert_eq!(own_node.action_name(1).unwrap(), "show menu");
+    assert!(own_node.do_action(1).unwrap());
+
     assert_eq!(node_by_key(&adapter, "plain").n_actions().unwrap(), 0);
 
     let recorded = actions.lock().unwrap();
     let asked: Vec<_> = recorded.iter().map(|request| request.action).collect();
-    assert_eq!(asked, [Action::ShowContextMenu, Action::ShowContextMenu]);
+    assert_eq!(asked, [Action::ShowContextMenu; 3]);
 }
 
 #[test]
