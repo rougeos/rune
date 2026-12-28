@@ -85,6 +85,7 @@ impl Clone for ElRare {
             virtual_axis: self.virtual_axis,
             virtual_grid: self.virtual_grid,
             virtual_grid_full_rows: self.virtual_grid_full_rows.clone(),
+            virtual_grid_kept_item: self.virtual_grid_kept_item.clone(),
             virtual_rows: self.virtual_rows.clone(),
             virtual_rows_version: self.virtual_rows_version,
             virtual_rows_prefix_version: self.virtual_rows_prefix_version,

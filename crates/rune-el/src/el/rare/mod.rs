@@ -176,6 +176,8 @@ impl std::ops::DerefMut for ElCold {
     /// Sorted, deduplicated full-width row entries (`El::virtual_grid_full_rows` /
     /// `El::virtual_grid_sections`).
     #[doc(hidden)] pub virtual_grid_full_rows: Option<Rc<[crate::el::virtual_list::GridFullRow]>>,
+    /// [`El::virtual_grid_kept_item`](crate::El::virtual_grid_kept_item).
+    #[doc(hidden)] pub virtual_grid_kept_item: Option<Rc<str>>,
     /// Rows `El::virtual_rows` builds at layout time, in place of `children`.
     #[doc(hidden)] pub virtual_rows: Option<Rc<crate::el::virtual_rows::RowSource>>,
     /// [`El::virtual_rows_version`](crate::El::virtual_rows_version), hashed.
