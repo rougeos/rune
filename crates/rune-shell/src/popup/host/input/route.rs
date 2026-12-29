@@ -264,9 +264,9 @@ impl PopupHost {
         modifier_state: KeyModifierState,
         now: Instant,
     ) {
-        let Some((rect, scale)) = self.mapped_geometry(id) else {
-            return;
-        };
+        // A popup gets the keyboard before it is mapped here, and is told the modifiers then. The
+        // wire holds them as sent and does not send them again, so its content takes them now.
+        let geometry = self.mapped_geometry(id);
         let dark = self.system_dark;
         let srgb = self.srgb_blend;
         let queued = self
@@ -274,10 +274,12 @@ impl PopupHost {
             .get_mut(&id)
             .and_then(|e| e.content.as_deref_mut())
             .is_some_and(|content| {
-                content.ensure_laid_out(rect, scale, dark, srgb, now);
+                if let Some((rect, scale)) = geometry {
+                    content.ensure_laid_out(rect, scale, dark, srgb, now);
+                }
                 content.set_modifiers(mods, modifier_state)
             });
-        if queued {
+        if queued && let Some((rect, scale)) = geometry {
             self.finish_content_input(id, rect, scale, now);
         }
     }
