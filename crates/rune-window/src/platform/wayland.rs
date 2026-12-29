@@ -5,7 +5,7 @@
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
-use crate::event::Ime;
+use crate::event::{Ime, MouseButton};
 use crate::event_loop::{ActiveEventLoop, EventLoop, EventLoopBuilder};
 use crate::monitor::{MonitorHandle, MonitorNativeId};
 use crate::platform::UnixBackendPreference;
@@ -440,12 +440,12 @@ pub fn latest_press_serial(
     })
 }
 
-/// Whether the keyboard came to the surface after a left press on it that was not asked about yet:
-/// the press was made on a window without the keyboard. `false`: it had the keyboard at the press.
+/// Whether the keyboard came to the surface after a press of `button` on it that was not asked about
+/// yet: the press was made on a window without the keyboard. `false`: it had the keyboard at the press.
 /// `None`: no such press, or no keyboard since. Asking forgets the press.
-pub fn take_left_press(display_ptr: usize, surface_protocol_id: u32) -> Option<bool> {
-    if_wayland!(wl_serial::take_left_press(display_ptr, surface_protocol_id), else {
-        let _ = (display_ptr, surface_protocol_id);
+pub fn take_press(display_ptr: usize, surface_protocol_id: u32, button: MouseButton) -> Option<bool> {
+    if_wayland!(wl_serial::take_press(display_ptr, surface_protocol_id, button), else {
+        let _ = (display_ptr, surface_protocol_id, button);
         None
     })
 }

@@ -351,9 +351,8 @@ impl Dispatch<WlPointer, PointerData> for WaylandState {
                 if let Some(seat_name) = seat_global {
                     let mut tracker = state.serial_tracker.lock().unwrap();
                     tracker.on_pointer_button(seat_name, serial, pressed);
-                    // BTN_LEFT.
-                    if pressed && button == 0x110 {
-                        tracker.on_left_press(seat_name);
+                    if pressed {
+                        tracker.on_press(seat_name, wayland_button_to_mouse(button));
                     }
                 }
                 let window_id = state

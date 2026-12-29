@@ -307,7 +307,7 @@ impl OverlayCore {
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Left, .. } => {
                 let pressed = state.is_pressed();
                 let _activation = pressed
-                    .then(|| core.live_window().map(|w| crate::input::press_activation::for_window(w)))
+                    .then(|| core.live_window().map(|w| crate::input::press_activation::for_window(w, winit::event::MouseButton::Left)))
                     .flatten()
                     .map(crate::input::press_activation::scope);
                 if pressed {
@@ -350,7 +350,7 @@ impl OverlayCore {
             }
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Right, .. } if input_enabled => {
                 let _activation = state.is_pressed()
-                    .then(|| core.live_window().map(|w| crate::input::press_activation::for_window(w)))
+                    .then(|| core.live_window().map(|w| crate::input::press_activation::for_window(w, winit::event::MouseButton::Right)))
                     .flatten()
                     .map(crate::input::press_activation::scope);
                 core.native_button(app, crate::PointerButton::Secondary, state.is_pressed());
@@ -359,7 +359,7 @@ impl OverlayCore {
             }
             WindowEvent::MouseInput { state, button, .. } if input_enabled => {
                 let _activation = state.is_pressed()
-                    .then(|| core.live_window().map(|w| crate::input::press_activation::for_window(w)))
+                    .then(|| core.live_window().map(|w| crate::input::press_activation::for_window(w, button)))
                     .flatten()
                     .map(crate::input::press_activation::scope);
                 let button = crate::window::pointer_button(button);

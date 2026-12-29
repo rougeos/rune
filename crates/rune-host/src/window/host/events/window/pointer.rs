@@ -313,7 +313,7 @@ impl Host {
             self.control_click = false;
         }
         let _activation = pressed
-            .then(|| crate::input::press_activation::scope(crate::input::press_activation::for_window(&l.window)));
+            .then(|| crate::input::press_activation::scope(crate::input::press_activation::for_window(&l.window, button)));
         #[cfg(target_os = "windows")]
         let prev_telemetry = app.rt_mut().replace_pointer_telemetry(
             crate::platform::win32::touch_input::current_promoted_telemetry(),

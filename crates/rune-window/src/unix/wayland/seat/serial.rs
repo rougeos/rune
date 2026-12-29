@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use rune_core::FxHashMap;
 
+use crate::event::MouseButton;
 use crate::platform::wayland::{
     WaylandCapturedSerial, WaylandOutputSnapshot, WaylandSerialEvent, WaylandSerialKind,
 };
@@ -45,13 +46,14 @@ struct SeatSerials {
     /// token is asked for with it, and the compositor judges it however far the pointer, the
     /// focus or the surface has gone since. `last_input` forgets it as they go.
     launch: Option<InputEntry>,
-    /// Presses of the left button that no one has asked about yet.
-    left_press: Option<LeftPress>,
+    /// The presses that no one has asked about yet, one a button.
+    presses: Vec<OrderedPress>,
 }
 
 /// Whether the keyboard came to a surface after a press on it, in the order the compositor sent the two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct LeftPress {
+struct OrderedPress {
+    button: MouseButton,
     surface: u32,
     /// The keyboard was not on the surface at the press.
     without_keyboard: bool,
@@ -164,31 +166,31 @@ impl WaylandSerialTracker {
     pub(crate) fn on_keyboard_enter(&mut self, seat: u32, surface_id: u32) {
         let info = self.seats.entry(seat).or_default();
         info.keyboard_focus = Some(surface_id);
-        if let Some(p) = &mut info.left_press
-            && p.surface == surface_id
-            && p.without_keyboard
-        {
+        for p in info.presses.iter_mut().filter(|p| p.surface == surface_id && p.without_keyboard) {
             p.then_entered = true;
         }
     }
 
-    /// The left button went down on the surface under the pointer.
-    pub(crate) fn on_left_press(&mut self, seat: u32) {
+    /// `button` went down on the surface under the pointer.
+    pub(crate) fn on_press(&mut self, seat: u32, button: MouseButton) {
         let info = self.seats.entry(seat).or_default();
         let Some(surface) = info.pointer_focus else { return };
         let without_keyboard = info.keyboard_focus != Some(surface);
-        match &mut info.left_press {
-            // A second press before the first was asked about: the first's answer stands.
-            Some(p) if p.surface == surface => {}
-            slot => *slot = Some(LeftPress { surface, without_keyboard, then_entered: false }),
+        // A second press before the first was asked about: the first's answer stands.
+        if info.presses.iter().any(|p| p.button == button && p.surface == surface) {
+            return;
         }
+        info.presses.retain(|p| p.button != button);
+        info.presses.push(OrderedPress { button, surface, without_keyboard, then_entered: false });
     }
 
-    /// Of the presses on `surface_id` not yet asked about: `true` when the keyboard came to the
-    /// surface after one, `false` when it had the keyboard at the press, `None` when neither is known.
-    pub(crate) fn take_left_press(&mut self, surface_id: u32) -> Option<bool> {
-        let info = self.seats.values_mut().find(|i| i.left_press.is_some_and(|p| p.surface == surface_id))?;
-        let p = info.left_press.take()?;
+    /// Of `button`'s press on `surface_id` not yet asked about: `true` when the keyboard came to the
+    /// surface after it, `false` when it had the keyboard at the press, `None` when neither is known.
+    pub(crate) fn take_press(&mut self, surface_id: u32, button: MouseButton) -> Option<bool> {
+        let p = self.seats.values_mut().find_map(|i| {
+            let at = i.presses.iter().position(|p| p.button == button && p.surface == surface_id)?;
+            Some(i.presses.swap_remove(at))
+        })?;
         match (p.without_keyboard, p.then_entered) {
             (true, true) => Some(true),
             (false, _) => Some(false),
@@ -202,9 +204,7 @@ impl WaylandSerialTracker {
                 info.keyboard_focus = None;
             }
             // A press from before the keyboard left says nothing of the next time it comes.
-            if info.left_press.is_some_and(|p| p.surface == surface_id) {
-                info.left_press = None;
-            }
+            info.presses.retain(|p| p.surface != surface_id);
             if info
                 .keyboard_press
                 .is_some_and(|k| k.surface == Some(surface_id) || k.surface.is_none())
@@ -255,9 +255,7 @@ impl WaylandSerialTracker {
                 info.pointer_press = None;
             }
             // The number is used again: an old press would mark a new window's first one.
-            if info.left_press.is_some_and(|p| p.surface == surface_id) {
-                info.left_press = None;
-            }
+            info.presses.retain(|p| p.surface != surface_id);
             if info.touch_press.is_some_and(|t| t.surface == Some(surface_id)) {
                 info.touch_press = None;
             }
@@ -524,8 +522,8 @@ pub(crate) fn latest_press_serial(
     with_serials(display_ptr, |t| t.latest_press(surface_protocol_id)).flatten()
 }
 
-pub(crate) fn take_left_press(display_ptr: usize, surface_protocol_id: u32) -> Option<bool> {
-    with_serials(display_ptr, |t| t.take_left_press(surface_protocol_id)).flatten()
+pub(crate) fn take_press(display_ptr: usize, surface_protocol_id: u32, button: MouseButton) -> Option<bool> {
+    with_serials(display_ptr, |t| t.take_press(surface_protocol_id, button)).flatten()
 }
 
 pub(crate) fn latest_popup_grab_serial(
