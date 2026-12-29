@@ -495,12 +495,6 @@ fn eligible_cont_px(ctx: &PrettyCtx<'_>, start: usize, end: usize) -> Option<f32
             return None;
         }
     }
-    for idx in start..=end {
-        let line = ctx.layout.get(idx)?;
-        if line.runs().any(|r| r.is_rtl()) {
-            return None;
-        }
-    }
     Some(cont_px)
 }
 
@@ -622,6 +616,7 @@ fn paragraph(
     let mut x = 0.0;
     for line_idx in window_start..=end {
         let line = ctx.layout.get(line_idx)?;
+        let line_from = scratch.clusters.len();
         for item in line.items() {
             match item {
                 PositionedItem::GlyphRun(g) => {
@@ -629,11 +624,10 @@ fn paragraph(
                         let advance = c.advance();
                         scratch.clusters.push((
                             c.text_range().start,
-                            x,
+                            0.0,
                             advance,
                             c.is_space_or_nbsp() || c.is_hard_line_break(),
                         ));
-                        x += advance;
                     }
                 }
                 PositionedItem::InlineBox(b) => {
@@ -642,10 +636,19 @@ fn paragraph(
                         continue;
                     }
                     let at = info.map_or(0, |i| i.index);
-                    scratch.clusters.push((at, x, b.width, false));
-                    x += b.width;
+                    scratch.clusters.push((at, 0.0, b.width, false));
                 }
             }
+        }
+        // They come in the order they are drawn in. Lines break in the order they are read in,
+        // which is another one where text runs right to left.
+        let clusters = &mut scratch.clusters[line_from..];
+        if line.runs().any(|r| r.is_rtl()) {
+            rune_core::sort::small_sort_unstable_by(clusters, |a, b| a.0 < b.0);
+        }
+        for c in clusters {
+            c.1 = x;
+            x += c.2;
         }
     }
     // Where a line ending before cluster `i` ends: after the last cluster that isn't a space.
