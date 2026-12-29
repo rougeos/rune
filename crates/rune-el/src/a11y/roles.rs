@@ -399,7 +399,9 @@ const fn ak_meta(role: Role) -> AkRoleMeta {
         | Role::RadioButton
         | Role::Tab
         | Role::TreeItem => true,
-        Role::Row => ordered_set(container),
+        // A box that only arranges holds rows as a group does. The size of the set is not said on it,
+        // which readers skip: each row carries its own.
+        Role::Row => ordered_set(container) || container == Role::GenericContainer,
         _ => false,
     }
 }
