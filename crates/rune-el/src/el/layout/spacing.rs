@@ -102,6 +102,12 @@ impl El {
         /// Call after [`El::grow`] to combine a fractional basis with growth and shrinking
         /// (CSS `flex: g 1 <percent>`).
         [style(set_flex_basis)] flex_basis_frac / set_flex_basis_frac(f: f32) => percent(non_neg_finite(f));
+        /// Size a flex item from its own content before growing or shrinking (CSS
+        /// `flex-basis: auto`).
+        ///
+        /// Call after [`El::grow`], which sets the basis to 0, to grow from the content's size
+        /// (CSS `flex: g 1 auto`).
+        [style(set_flex_basis)] flex_basis_auto / set_flex_basis_auto() => Dimension::AUTO;
         /// Minimum width in points. Preserved by [`El::shrink`], [`El::shrink_by`], and the
         /// single-line truncation builders in either call order; pass `.min_w(0.0)` after an earlier
         /// explicit minimum to override it down to zero.
