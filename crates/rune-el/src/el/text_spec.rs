@@ -41,6 +41,17 @@ pub enum RevealUnit {
     Grapheme = 1,
 }
 
+/// How a wrapped text breaks its lines, where it says so itself.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[doc(hidden)] pub enum WrapStyle {
+    /// As the app wraps its text ([`crate::text::set_pretty_wrap`]).
+    #[default]
+    App = 0,
+    /// See [`El::wrap_pretty`](crate::El::wrap_pretty).
+    Pretty = 1,
+}
+
 /// A text element's record. Hot fields stay inline (112 bytes on 64-bit, so `Rc<TextSpec>` fits
 /// in two 64-byte cache lines); the 88-byte `TextStyle` is shared through an interned `StyleRef`
 /// (accessible as `spec.style` via `Deref`), and rarely set extras (links, rings, pills, copy
@@ -594,9 +605,14 @@ impl TextSpec {
         Some(key)
     }
 
-    /// Whether its lines break as Chromium's `text-wrap-style: pretty` does ([`crate::text::set_pretty_wrap`]).
+    /// Whether its lines break as Chromium's `text-wrap-style: pretty` does, because the app's do
+    /// ([`crate::text::set_pretty_wrap`]) or because it asks ([`El::wrap_pretty`](crate::El::wrap_pretty)).
     #[doc(hidden)] pub fn pretty(&self) -> bool {
-        crate::text::pretty_wrap() && !self.flags.has(TextFlags::GREEDY) && !self.redacted && !self.justify
+        let asked = match self.cold.wrap_style {
+            WrapStyle::App => crate::text::pretty_wrap() && !self.flags.has(TextFlags::GREEDY),
+            WrapStyle::Pretty => true,
+        };
+        asked && !self.redacted && !self.justify
     }
 
     /// Whether its justified lines break total-fit ([`El::justify_total_fit`](crate::El::justify_total_fit)).
@@ -911,6 +927,14 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn one_text_asks_for_a_pretty_wrap() {
+        let pretty = |e: crate::El| e.text.as_ref().unwrap().pretty();
+        assert!(pretty(crate::text("one two three").wrap().wrap_pretty()));
+        assert!(!pretty(crate::text("one two three").wrap()));
+        assert!(!pretty(crate::text("one two three").wrap().justify().wrap_pretty()));
     }
 
     #[test]

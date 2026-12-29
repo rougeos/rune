@@ -137,6 +137,11 @@ impl El {
         /// ([`crate::text::set_pretty_wrap`]): text that grows while it's read, such as a reply
         /// still streaming in, whose last lines would move as each word arrives.
         [text(t)] wrap_greedy() => t.flags.set(crate::el::text_spec::TextFlags::GREEDY, true);
+        /// Break this wrapped text's last lines so that it does not end on a lone short word, as
+        /// `text-wrap-style: pretty` does in Chromium: that word gets company from the line above.
+        /// It takes no more lines than before. This is [`crate::text::set_pretty_wrap`] for one
+        /// text, with the same exceptions, whatever the app's own text does.
+        [text(t)] wrap_pretty() => t.cold.wrap_style = crate::el::text_spec::WrapStyle::Pretty;
         /// [`El::truncate`] keeping both ends: "…" replaces the middle, as AppKit's
         /// `NSLineBreakByTruncatingMiddle` does for paths and file names. Cuts fall between
         /// graphemes and refit when the element resizes; copying and the accessibility text keep

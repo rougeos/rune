@@ -397,7 +397,7 @@ fn scrub_redacted_text_cold(t: &mut TextSpec, input: Option<&InputSpec>) {
             Align::Start => 0,
             Align::Center => 1u64 << 9,
             Align::End => 2u64 << 9,
-        };
+        } ^ ((c.wrap_style as u64) << 11);
         if c.text_indent != 0.0 {
             key ^= u64::from(c.text_indent.to_bits()).wrapping_mul(0x517c_c1b7_2722_0a95);
         }

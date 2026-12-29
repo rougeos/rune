@@ -742,6 +742,7 @@ impl NodePrint {
             ("span styles", |t| key(|h| t.cold.span_styles.hash(h)), None),
             ("font features", |t| key(|h| t.cold.font_features.hash(h)), None),
             ("mono tab columns", |t| u64::from(t.cold.mono_tab_columns.get()), None),
+            ("wrap style", |t| t.cold.wrap_style as u64, Some(|t| format!("{:?}", t.cold.wrap_style))),
             ("text helps", |t| key(|h| for th in &t.cold.helps {
                 (th.start, th.end, &th.text, th.side.map(|s| s as u8), th.delay.map(f64::to_bits)).hash(h);
             }), None),

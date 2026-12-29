@@ -104,6 +104,39 @@ fn southeast_asian_line_breaks_match_engine_dictionaries() {
     }
 }
 
+/// The words of each line.
+fn words(laid: &crate::BrokenParagraph, text: &str) -> Vec<Vec<String>> {
+    laid.lines()
+        .map(|l| text[l.text_range()].split_whitespace().map(String::from).collect())
+        .collect()
+}
+
+#[test]
+fn a_lone_last_word_gets_company_in_either_direction() {
+    for text in ["abcd efgh ijkl mnop qrst uvwx yz", "אבגד הוזח טיכל מנסע פצקר שתאב של"] {
+        let mut ts = TextSystem::default();
+        let mut input = TextInput::plain(text, &[], TextStyle::new(14.0, 400.0).lh(20.0));
+        let mut helped = 0;
+        for width in (60..240).step_by(4).map(|w| w as f32) {
+            input.pretty = false;
+            let greedy = words(&ts.layout_for_spec(&input, 1.0, Some(width), Alignment::Start), text);
+            input.pretty = true;
+            let laid = ts.layout_for_spec(&input, 1.0, Some(width), Alignment::Start);
+            let pretty = words(&laid, text);
+            assert_eq!(pretty.len(), greedy.len(), "{text} at {width}: as many lines as before");
+            assert_eq!(pretty.concat(), greedy.concat(), "{text} at {width}: every word, in its order");
+            for line in laid.lines() {
+                let m = line.metrics();
+                assert!(m.advance - m.hanging_advance <= width + 0.5, "{text} at {width}: a line leaves the box");
+            }
+            if greedy.last().is_some_and(|l| l.len() == 1) && pretty.last().is_some_and(|l| l.len() > 1) {
+                helped += 1;
+            }
+        }
+        assert!(helped > 0, "{text}: no width had a lone last word that got company");
+    }
+}
+
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 #[test]
 fn non_complex_targets_keep_rule_based_line_segmenter() {

@@ -54,6 +54,8 @@ use super::{LineFill, TextShadow, TextSpec, TextStroke};
     #[doc(hidden)] pub no_drag_selection: bool,
     /// See [`El::ring_one_shape`](crate::El::ring_one_shape).
     #[doc(hidden)] pub ring_one_shape: bool,
+    /// See [`El::wrap_pretty`](crate::El::wrap_pretty).
+    #[doc(hidden)] pub wrap_style: super::WrapStyle,
     /// Resolved non-secure content language stamped during flatten (`El::lang`).
     #[doc(hidden)] pub lang: Option<crate::text::Language>,
     /// Pending authored bidi isolates (`El::isolate`), boxed out-of-line so `TextCold` stays
@@ -205,6 +207,7 @@ impl Empty for TextCold {
         secure_concealed: false,
         no_drag_selection: false,
         ring_one_shape: false,
+        wrap_style: super::WrapStyle::App,
         lang: None,
         isolates: None,
     };
