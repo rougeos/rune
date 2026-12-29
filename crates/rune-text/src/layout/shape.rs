@@ -32,6 +32,8 @@ const LINE_BREAK_CONFIG: LineBreakConfig = LineBreakConfig {
 
 /// Cache key discriminator mixed in when `text-wrap: pretty` is active.
 const PRETTY_KEY_MASK: u64 = 0x7072_6574_7479_0001;
+/// The same for a text whose lines are balanced.
+const BALANCED_KEY_MASK: u64 = 0x6261_6c61_6e63_0001;
 
 /// Indices of the sans and mono `Route::Emoji` stacks in [`ShapeScratch::stacks`].
 const ROUTE_EMOJI_SANS_STACK: usize = 2;
@@ -313,6 +315,8 @@ impl TextSystem {
         self.layout_input_mode_with_prev(spec, scale, max_width, align, keep, false, true, true, prev_hint)
     }
 
+    /// Whether it has indented blocks, whether it is broken total-fit, and whether its lines are
+    /// broken again after the greedy pass: prettily, or balanced if `spec.balanced`.
     #[inline]
     pub(super) fn layout_mode_flags(
         spec: &TextInput<'_>,
@@ -323,7 +327,7 @@ impl TextSystem {
         let fit = spec.total_fit
             && align == Alignment::Justify
             && justify::eligible(spec.content, spec.blocks, spec.style, spec.base());
-        let pretty = spec.pretty
+        let pretty = (spec.pretty || spec.balanced)
             && max_width.is_some()
             && !matches!(spec.style.family, Family::Mono | Family::SystemMono);
         (has_indented_blocks, fit, pretty)
@@ -370,7 +374,11 @@ impl TextSystem {
                 has_indented_blocks.then_some(spec.blocks),
             ),
             spec.line_layouts,
-        ) ^ if pretty { PRETTY_KEY_MASK } else { 0 };
+        ) ^ match (pretty, spec.balanced) {
+            (false, _) => 0,
+            (true, false) => PRETTY_KEY_MASK,
+            (true, true) => BALANCED_KEY_MASK,
+        };
         (sk, k)
     }
 
@@ -541,7 +549,7 @@ impl TextSystem {
                     && spec.hanging_indent == crate::HangingIndent::None
                     && {
                         let min_key = hash::break_key(shape_key, Some(0.0), align, None, 0.0, crate::HangingIndent::None);
-                        prev == min_key || prev == (min_key ^ PRETTY_KEY_MASK)
+                        [0, PRETTY_KEY_MASK, BALANCED_KEY_MASK].contains(&(prev ^ min_key))
                     }
             });
             let promoted_prev = entry.is_promoted() || entry.used != g;
@@ -656,6 +664,7 @@ impl TextSystem {
                 max_width,
                 spec.wrap_anywhere,
                 pretty,
+                spec.balanced,
                 no_wrap,
                 fit.then_some(-justify::BASE_EM * spec.style.size * scale),
                 align,
