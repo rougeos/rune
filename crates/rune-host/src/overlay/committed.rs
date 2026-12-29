@@ -54,6 +54,13 @@ use super::*;
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
 #[doc(hidden)] pub const MAX_PENDING: usize = 64;
 
+/// How long after its request a frame callback is still expected while an `after_committed` batch
+/// waits for it. A compositor that paints the surface answers within a few frames, also a slow one
+/// drawn in software; the rest is left to a caller that itself waits about a second for the
+/// answer, to draw and to say so.
+#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+#[doc(hidden)] pub const COMMITTED_FRAME_WAIT: std::time::Duration = std::time::Duration::from_millis(300);
+
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
 #[derive(Debug, PartialEq, Eq)]
 #[doc(hidden)] pub enum Batch {
@@ -352,6 +359,26 @@ impl OverlayCore {
                 && draw::present_mode_commits_without_frame_callback(mode);
         }
         false
+    }
+
+    /// Until when an `after_committed` batch that waits for a commit stays waiting behind a
+    /// layer surface's outstanding frame callback, in a present mode that cannot commit past it:
+    /// a callback that young is expected, and the ordinary draw that follows it commits. After
+    /// this time the surface counts as covered and the batch is failed. `None` when there is
+    /// nothing to wait for: no batch waits, or no callback is outstanding.
+    #[doc(hidden)] pub fn committed_frame_deadline(&self) -> Option<crate::time::Instant> {
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+        if self.after_committed.has_waiting_commit()
+            && !self.has_pending_layer()
+            && !self.wayland_resize.is_pending()
+            && !self.can_commit_past_layer_frame()
+            && self.renderer.is_some()
+            && self.gpu.is_some()
+            && let Some(Live { backing: Backing::Layer(layer), .. }) = self.surface.live()
+        {
+            return layer.frame_awaited_since().map(|since| since + COMMITTED_FRAME_WAIT);
+        }
+        None
     }
 
     /// Advances next-turn `after_committed` batches at the start of a new event-loop turn.

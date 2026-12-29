@@ -107,6 +107,7 @@ impl OverlayCore {
             .chain(self.activation_tokens.deadline())
             .chain(self.frame_hold.deadline())
             .chain(self.staged_layer_deadline.filter(|_| self.presence.drawing() && self.has_staged_live_layer_geometry()))
+            .chain(self.committed_frame_deadline().filter(|_| self.presence.drawing()))
             .chain(self.rest.deadline())
             .chain(self.retire.deadline()).chain(self.hidden_drawable_drain_deadline()).min()
     }

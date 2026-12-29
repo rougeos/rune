@@ -469,6 +469,7 @@ impl LayerSurface {
     pub fn request_frame(&mut self) -> Option<u64> {
         if self.is_ending() { return None; }
         let mut requested = None;
+        if self.state.frame.ready() { self.state.frame_asked = Some(crate::time::now()); }
         for frame_callback::Effect::Request(id) in frame_callback::step(&mut self.state.frame, frame_callback::Event::Request) {
             if let Some((_, prev)) = self.state.frame_callback.take() {
                 self.globals.conn().backend().destroy_object(&prev.id()).ok();
@@ -491,6 +492,12 @@ impl LayerSurface {
     /// True when no `wl_surface.frame` callback is outstanding and the surface is not closing, so
     /// acquiring and presenting will not block in Mesa's FIFO wait or draw to a closing surface.
     pub fn frame_ready(&self) -> bool { self.can_present() && self.state.frame.ready() }
+
+    /// Since when a `wl_surface.frame` callback has been outstanding, on a surface that can still
+    /// present; `None` when none is.
+    pub fn frame_awaited_since(&self) -> Option<crate::time::Instant> {
+        self.state.frame_asked.filter(|_| self.can_present() && !self.state.frame.ready())
+    }
 
     /// Refresh rate in millihertz of the `wl_output` this surface is currently on, if known.
     pub fn refresh_rate_millihertz(&self) -> Option<u32> {

@@ -341,6 +341,10 @@ fn gate(overlay: &mut OverlayFrame<'_>) -> Gate {
                         overlay.covered_commit_bypass = true;
                     }
                 }
+                // A callback that is young is expected: the batch waits, and the turn below ends
+                // as any other that awaits a frame.
+                CoveredCommitGate::FailNotCommitted
+                    if overlay.core.committed_frame_deadline().is_some_and(|until| now < until) => {}
                 CoveredCommitGate::FailNotCommitted => {
                     if overlay.app.rt().has_pending_input() {
                         overlay.core.commit_at(overlay.app, crate::time::now());

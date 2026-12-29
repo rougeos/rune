@@ -151,6 +151,9 @@ impl CloseSyncState {
     /// Pending `wl_surface.frame` callback proxy, kept so it can be destroyed on replacement,
     /// close, or drop instead of retaining a `QueueHandle` reference to the event queue.
     #[doc(hidden)] pub frame_callback: Option<(u64, WlCallback)>,
+    /// When the frame callback that is outstanding now was first asked for: a request that
+    /// replaces one that is still outstanding keeps the time.
+    #[doc(hidden)] pub frame_asked: Option<crate::time::Instant>,
     /// Frame callback IDs answered by `wl_callback.done` since the last `dispatch()`.
     #[doc(hidden)] pub frame_done: Vec<u64>,
     #[doc(hidden)] pub input: Vec<Input>,
