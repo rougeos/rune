@@ -183,14 +183,30 @@ fn role_with_text(
     // `role("group")` with a role description, or clips/scrolls as an AccessKit proxy viewport
     // (`El::a11y_clip`, `El::a11y_scroll_y`) always enters the tree.
     let has_custom_actions = handlers.is_some_and(|h| h.custom_a11y_actions.as_deref().is_some_and(|a| !a.is_empty()));
-    roles::map(n.role(), &cx).or_else(|| {
-        let more = n.a11y.more.as_deref();
+    let more = n.a11y.more.as_deref();
+    let viewport = n.role() == "group" && more.is_some_and(|m| m.proxy.clip || m.proxy.scroll_y.is_some());
+    let role = roles::map(n.role(), &cx).or_else(|| {
         let explicit_group_rd = n.role() == "group"
             && n.explicit_group()
             && more.and_then(|m| m.role_description.as_deref()).is_some_and(|s| !s.trim().is_empty());
-        let viewport = n.role() == "group" && more.is_some_and(|m| m.proxy.clip || m.proxy.scroll_y.is_some());
         let can_focus = can_focus_override.unwrap_or_else(|| view.can_focus(i));
         (input.is_some() || can_focus || explicit_group_rd || has_custom_actions || viewport || n.native_view.is_some()).then_some(Role::Group)
+    });
+    // A box that only arranges is in the tree so that drivers find it by its key. It is told as a
+    // generic container, which readers skip, unless something says it is more than a box.
+    role.map(|r| {
+        let is_only_a_box = r == Role::Group
+            && n.role() == "group"
+            && !n.explicit_group()
+            && !cx.labelled
+            && !cx.focusable
+            && !has_custom_actions
+            && !viewport
+            && n.native_view.is_none()
+            && n.help.is_none()
+            && view.node_help_text(i).is_none()
+            && more.is_none_or(|m| m.labelled_by.is_none() && m.description.is_none() && m.described_by.is_none());
+        if is_only_a_box { Role::GenericContainer } else { r }
     })
 }
 

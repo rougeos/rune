@@ -501,7 +501,7 @@ impl WebA11yFocusHelpers for RuntimeCore {
     }
 
     fn is_semantic_tree_group(&self, p: usize, p_role: Option<crate::a11y::Role>) -> bool {
-        if !matches!(p_role, None | Some(crate::a11y::Role::Group)) {
+        if !matches!(p_role, None | Some(crate::a11y::Role::Group | crate::a11y::Role::GenericContainer)) {
             return false;
         }
         let n = self.tree.node(p);

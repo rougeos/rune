@@ -434,7 +434,7 @@ fn virtual_row(
             return (cur == i || is_only_item(view, cur, i, role)).then_some(row);
         }
         let parent = view.node(cur).parent()?;
-        if !matches!(node::role_without_text(view, parent), None | Some(Role::Group)) {
+        if !matches!(node::role_without_text(view, parent), None | Some(Role::Group | Role::GenericContainer)) {
             return None;
         }
         cur = parent;
