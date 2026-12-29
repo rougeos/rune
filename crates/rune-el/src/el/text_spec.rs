@@ -50,6 +50,8 @@ pub enum RevealUnit {
     App = 0,
     /// See [`El::wrap_pretty`](crate::El::wrap_pretty).
     Pretty = 1,
+    /// See [`El::wrap_balanced`](crate::El::wrap_balanced).
+    Balanced = 2,
 }
 
 /// A text element's record. Hot fields stay inline (112 bytes on 64-bit, so `Rc<TextSpec>` fits
@@ -489,6 +491,7 @@ impl TextSpec {
             shape_key,
             wrap_anywhere: self.wrap_anywhere(),
             pretty: self.pretty(),
+            balanced: self.balanced(),
             total_fit: self.total_fit(),
             redacted: self.redacted,
             by_line: self.by_line,
@@ -608,11 +611,23 @@ impl TextSpec {
     /// Whether its lines break as Chromium's `text-wrap-style: pretty` does, because the app's do
     /// ([`crate::text::set_pretty_wrap`]) or because it asks ([`El::wrap_pretty`](crate::El::wrap_pretty)).
     #[doc(hidden)] pub fn pretty(&self) -> bool {
-        let asked = match self.cold.wrap_style {
-            WrapStyle::App => crate::text::pretty_wrap() && !self.flags.has(TextFlags::GREEDY),
-            WrapStyle::Pretty => true,
-        };
-        asked && !self.redacted && !self.justify
+        self.wrap_style() == WrapStyle::Pretty
+    }
+
+    /// Whether its lines are about equally long ([`El::wrap_balanced`](crate::El::wrap_balanced)).
+    #[doc(hidden)] pub fn balanced(&self) -> bool {
+        self.wrap_style() == WrapStyle::Balanced
+    }
+
+    /// How its lines break after the greedy pass; `App` for the greedy lines themselves.
+    fn wrap_style(&self) -> WrapStyle {
+        if self.redacted || self.justify {
+            return WrapStyle::App;
+        }
+        match self.cold.wrap_style {
+            WrapStyle::App if crate::text::pretty_wrap() && !self.flags.has(TextFlags::GREEDY) => WrapStyle::Pretty,
+            asked => asked,
+        }
     }
 
     /// Whether its justified lines break total-fit ([`El::justify_total_fit`](crate::El::justify_total_fit)).
@@ -935,6 +950,14 @@ mod tests {
         assert!(pretty(crate::text("one two three").wrap().wrap_pretty()));
         assert!(!pretty(crate::text("one two three").wrap()));
         assert!(!pretty(crate::text("one two three").wrap().justify().wrap_pretty()));
+    }
+
+    #[test]
+    fn a_text_is_balanced_or_pretty() {
+        let ways = |e: crate::El| e.text.as_ref().map(|t| (t.balanced(), t.pretty())).unwrap();
+        assert_eq!(ways(crate::text("one two three").wrap().wrap_balanced()), (true, false));
+        assert_eq!(ways(crate::text("one two three").wrap().wrap_balanced().wrap_pretty()), (false, true));
+        assert_eq!(ways(crate::text("one two three").wrap().justify().wrap_balanced()), (false, false));
     }
 
     #[test]

@@ -253,7 +253,8 @@ fn compute_layout_inner(
         let Some(i) = ctx else { return rune_layout::compute_leaf_layout(inputs, style, |_, _| Size::ZERO); };
         let want_baseline = inputs.run_mode == RunMode::PerformLayout;
         let mut leaf_baseline: Option<(f32, f32)> = None;
-        let mut out = rune_layout::compute_leaf_layout(inputs, style, |known, avail| {
+        let mut out = rune_layout::compute_leaf_layout(inputs, style, |known, mut avail| {
+            avail.width = balanced_room(nodes.as_slice()[i].text_spec(), style, inputs.parent_size.width, avail.width);
             let is_horiz_min = inputs.run_mode == RunMode::ComputeSize
                 && inputs.axis == rune_layout::types::RequestedAxis::Horizontal
                 && avail.width == AvailableSpace::MinContent;
@@ -634,6 +635,20 @@ fn compute_layout_inner(
 /// Resolved `(top, bottom)` padding + border inset in points for a leaf node, matching
 /// `rune_layout::compute_leaf_layout` (percentage insets resolve against the parent's width).
 #[inline]
+/// The room of a balanced text ([`El::wrap_balanced`](crate::El::wrap_balanced)) that may be as wide
+/// as it likes: its own `max_w`. The layout cuts it to that width in any case; asked here, it is as
+/// wide as its longest line there, and a box around it no wider.
+fn balanced_room(spec: Option<&TextSpec>, style: &CompactStyle, parent_width: Option<f32>, width: AvailableSpace) -> AvailableSpace {
+    if width != AvailableSpace::MaxContent || !spec.is_some_and(|s| s.wrap && s.balanced()) {
+        return width;
+    }
+    let Some(max) = CoreStyle::max_size(style).width.maybe_resolve(parent_width) else { return width };
+    let pad = CoreStyle::padding(style);
+    let border = CoreStyle::border(style);
+    let inset: f32 = [pad.left, pad.right, border.left, border.right].map(|v| v.resolve_or_zero(parent_width)).iter().sum();
+    AvailableSpace::Definite((max - inset).max(0.0))
+}
+
 fn vertical_inset(style: &CompactStyle, parent_width: Option<f32>) -> (f32, f32) {
     let pad = CoreStyle::padding(style);
     let border = CoreStyle::border(style);
