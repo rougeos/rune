@@ -471,7 +471,7 @@ pub fn virtual_set_pos(
         return Some((pos, size, true));
     }
     if let Some(eager) = &list.eager_set_items {
-        let (ord, total) = eager.pos_of(index, roles::ordered_set(parent_role))?;
+        let (ord, total) = eager.pos_of(index, roles::ordered_set(parent_role) || parent_role == Role::GenericContainer)?;
         return Some((ord + 1, Some(total), false));
     }
     Some((index + 1, Some(list.logical_item_count()), false))
