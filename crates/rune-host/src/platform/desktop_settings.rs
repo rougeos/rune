@@ -7,7 +7,7 @@
 //! such as `org.gnome.desktop.interface` `text-scaling-factor` or `cursor-blink-time`.
 
 /// A value from the desktop's settings ([`desktop_setting`]). Values of other D-Bus types
-/// (structures, arrays) are not delivered.
+/// (other structures, arrays) are not delivered.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum DesktopSetting {
@@ -18,6 +18,9 @@ pub enum DesktopSetting {
     Uint(u64),
     Double(f64),
     Str(String),
+    /// A color: a structure of three doubles, sRGB from 0 to 1, as `org.freedesktop.appearance`
+    /// `accent-color` is. One out of that range is not delivered.
+    Color(crate::Color),
 }
 
 impl DesktopSetting {
@@ -235,7 +238,7 @@ impl Watch {
             Value::U64(x) => DesktopSetting::Uint(*x),
             Value::F64(x) => DesktopSetting::Double(*x),
             Value::Str(s) => DesktopSetting::Str(s.clone()),
-            _ => return None,
+            other => DesktopSetting::Color(crate::platform::accent::parse_portal_accent(other)?),
         })
     }
 
