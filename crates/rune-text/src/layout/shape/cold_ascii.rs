@@ -638,6 +638,7 @@ impl TextSystem {
                 scale,
                 width,
                 spec.wrap_anywhere,
+                spec.balanced,
                 align,
             );
         }

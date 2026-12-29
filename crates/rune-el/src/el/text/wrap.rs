@@ -142,6 +142,16 @@ impl El {
         /// It takes no more lines than before. This is [`crate::text::set_pretty_wrap`] for one
         /// text, with the same exceptions, whatever the app's own text does.
         [text(t)] wrap_pretty() => t.cold.wrap_style = crate::el::text_spec::WrapStyle::Pretty;
+        /// Break this wrapped text's lines to about equal length, as `text-wrap-style: balance`
+        /// does in Chromium: a heading, a short message, a tooltip. It takes as many lines as
+        /// before, each paragraph for itself, and is aligned in the same box; its lines stay where
+        /// they are while the box is resized, up to the width at which it takes one line more or
+        /// less. A text of more than six lines keeps greedy lines, as does one cut to
+        /// [`El::max_lines`], one with a word broken inside to fit, and what
+        /// [`crate::text::set_pretty_wrap`] excepts. A [`text_input`] ignores it.
+        [el(e)] wrap_balanced() => if e.cold.input.is_none() && let Some(t) = &mut e.text {
+            t.cold.wrap_style = crate::el::text_spec::WrapStyle::Balanced;
+        };
         /// [`El::truncate`] keeping both ends: "…" replaces the middle, as AppKit's
         /// `NSLineBreakByTruncatingMiddle` does for paths and file names. Cuts fall between
         /// graphemes and refit when the element resizes; copying and the accessibility text keep

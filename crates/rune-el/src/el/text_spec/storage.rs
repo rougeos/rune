@@ -54,7 +54,7 @@ use super::{LineFill, TextShadow, TextSpec, TextStroke};
     #[doc(hidden)] pub no_drag_selection: bool,
     /// See [`El::ring_one_shape`](crate::El::ring_one_shape).
     #[doc(hidden)] pub ring_one_shape: bool,
-    /// See [`El::wrap_pretty`](crate::El::wrap_pretty).
+    /// See [`El::wrap_pretty`](crate::El::wrap_pretty) and [`El::wrap_balanced`](crate::El::wrap_balanced).
     #[doc(hidden)] pub wrap_style: super::WrapStyle,
     /// Resolved non-secure content language stamped during flatten (`El::lang`).
     #[doc(hidden)] pub lang: Option<crate::text::Language>,

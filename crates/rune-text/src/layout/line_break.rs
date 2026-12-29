@@ -9,6 +9,7 @@ use crate::engine::{
 };
 use crate::*;
 
+mod balance;
 mod pills;
 
 #[cfg(test)]
@@ -44,6 +45,8 @@ pub(super) struct CapsMap {
     pub(super) by_anchor: FxHashMap<(usize, Anchor), LineCap>,
     tried: FxHashSet<((usize, Anchor), u8, u32)>,
     set: FxHashMap<(usize, usize), f32>,
+    /// The room each paragraph breaks in where it is less than the box's; 0 for the box's.
+    rooms: [f32; balance::MAX_LINES],
 }
 
 impl CapsMap {
@@ -216,7 +219,8 @@ impl<'a> BreakSpec<'a> {
             ..EngineBreakParams::default()
         };
         scratch.rebreak_into_with(target, shaped, &params, |para_idx, line_in_para| {
-            let (line_x, line_max, line_nowrap, line_indent) = self.line_room(para_idx, line_in_para, is_rtl);
+            let (line_x, box_max, line_nowrap, line_indent) = self.line_room(para_idx, line_in_para, is_rtl);
+            let line_max = caps.rooms.get(para_idx).filter(|&&r| r > 0.0).map_or(box_max, |r| r.min(box_max));
             let key = (para_idx, line_in_para);
             let content_room = if line_nowrap {
                 f32::MAX
@@ -229,7 +233,7 @@ impl<'a> BreakSpec<'a> {
                 Some(LineCap::Chars(n)) => LineConstraint {
                     line_x,
                     break_max: line_max,
-                    align_width: self.max_width.map(|_| line_max),
+                    align_width: self.max_width.map(|_| box_max),
                     indent: line_indent,
                     char_cap: Some(n),
                 },
@@ -243,8 +247,8 @@ impl<'a> BreakSpec<'a> {
                     };
                     let align_width = if let Some(&set) = (!line_nowrap).then(|| caps.set.get(&key)).flatten() {
                         Some(line_indent + set)
-                    } else if (line_nowrap || cap.is_some()) && self.max_width.is_some() {
-                        Some(line_max)
+                    } else if (line_nowrap || cap.is_some() || line_max < box_max) && self.max_width.is_some() {
+                        Some(box_max)
                     } else {
                         None
                     };
@@ -304,7 +308,8 @@ pub(crate) fn rebreak_at_y_with_gaps(
 
 
 /// Breaks `shaped` into `target`: handles total-fit directly on `ShapedParagraph` (no dummy
-/// pre-break pass!), indented blocks + pills, pretty wrap, or fast single-pass greedy breaking.
+/// pre-break pass!), indented blocks + pills, pretty or `balanced` lines after the greedy ones
+/// (`pretty` for both), or fast single-pass greedy breaking.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn break_new(
     scratch: &mut EngineScratch,
@@ -322,6 +327,7 @@ pub(crate) fn break_new(
     max_width: Option<f32>,
     wrap_anywhere: bool,
     pretty: bool,
+    balanced: bool,
     no_wrap_ranges: &[(usize, usize)],
     fit: Option<f32>,
     align: Alignment,
@@ -369,7 +375,9 @@ pub(crate) fn break_new(
                 && blocks.iter().all(|&b| b == crate::Block::Paragraph),
             max_width,
         ) {
-            if let Some(caps) = pretty_caps(target, text, no_wrap_ranges, font_size, scale, width) {
+            if balanced {
+                spec.balance(scratch, target, &shaped);
+            } else if let Some(caps) = pretty_caps(target, text, no_wrap_ranges, font_size, scale, width) {
                 spec.break_with_blocks(scratch, target, shaped, caps, 0.0, &[]);
             }
         }
@@ -386,9 +394,11 @@ pub(crate) fn break_new(
     };
     scratch.rebreak_into(target, Arc::clone(&shaped), &params);
     if let (true, Some(width)) = (pretty && target.len() >= 2, max_width) {
-        if let Some(caps) = pretty_caps(target, text, no_wrap_ranges, font_size, scale, width) {
-            BreakSpec { blocks: &[], code_block: crate::CodeBlockLayout::DEFAULT, line_layouts: &[], ..spec }
-                .break_capped(scratch, target, shaped, &caps, &mut Vec::new(), 0.0, &[]);
+        let spec = BreakSpec { blocks: &[], code_block: crate::CodeBlockLayout::DEFAULT, line_layouts: &[], ..spec };
+        if balanced {
+            spec.balance(scratch, target, &shaped);
+        } else if let Some(caps) = pretty_caps(target, text, no_wrap_ranges, font_size, scale, width) {
+            spec.break_capped(scratch, target, shaped, &caps, &mut Vec::new(), 0.0, &[]);
         }
     }
 }
@@ -408,7 +418,7 @@ fn pretty_caps(
 
 /// Applies `text-wrap-style: pretty` line caps to an already-greedily-broken plain (unindented,
 /// non-justified, single-paragraph) `target` when it spans at least two lines and
-/// `pretty::with_caps` requests a rebreak.
+/// `pretty::with_caps` requests a rebreak, or balances its lines.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_plain_pretty(
     scratch: &mut EngineScratch,
@@ -418,14 +428,16 @@ pub(crate) fn apply_plain_pretty(
     scale: f32,
     max_width: f32,
     wrap_anywhere: bool,
+    balanced: bool,
     alignment: Alignment,
 ) {
     if target.len() < 2 {
         return;
     }
-    let Some(caps) = pretty_caps(target, text, &[], font_size, scale, max_width) else {
+    let caps = if balanced { None } else { pretty_caps(target, text, &[], font_size, scale, max_width) };
+    if caps.is_none() && !balanced {
         return;
-    };
+    }
     let shaped = Arc::clone(&target.shaped);
     let spec = BreakSpec {
         blocks: &[],
@@ -440,7 +452,10 @@ pub(crate) fn apply_plain_pretty(
         alignment_options: super::justify::alignment(false),
         wrap_anywhere,
     };
-    spec.break_capped(scratch, target, shaped, &caps, &mut Vec::new(), 0.0, &[]);
+    match caps {
+        Some(caps) => spec.break_capped(scratch, target, shaped, &caps, &mut Vec::new(), 0.0, &[]),
+        None => spec.balance(scratch, target, &shaped),
+    }
 }
 
 /// Re-breaks `l` in place if uniquely owned (`Rc::strong_count == 1`), else pops a recycled
@@ -484,6 +499,9 @@ pub(crate) fn rebreak_rc_at_y_with_gaps(
 #[path = "text_indent_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "balance_tests.rs"]
+mod balance_tests;
 #[cfg(test)]
 #[path = "line_break_tests.rs"]
 mod line_break_tests;

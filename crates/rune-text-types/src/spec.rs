@@ -42,6 +42,8 @@ pub struct TextInput<'a, P> {
     pub shape_key: Option<u64>,
     pub wrap_anywhere: bool,
     pub pretty: bool,
+    /// Lines of about equal length, in place of `pretty`.
+    pub balanced: bool,
     /// Break and space justified lines total-fit (see `justify`), when the text is aligned
     /// [`Alignment::Justify`] and can be.
     pub total_fit: bool,
@@ -97,6 +99,7 @@ impl<'a, P> TextInput<'a, P> {
             shape_key: None,
             wrap_anywhere: false,
             pretty: false,
+            balanced: false,
             total_fit: false,
             redacted: false,
             masked_display: false,
@@ -128,6 +131,7 @@ impl<'a, P> TextInput<'a, P> {
             span_styles,
             shape_key: None,
             pretty: false,
+            balanced: false,
             dir: if spec.is_byte_order() {
                 TextDir::ByteOrder
             } else {
