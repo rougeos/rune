@@ -359,6 +359,11 @@ fn tear_down_active(effects: &mut Effects<Effect>, old: State, emit_leave: bool)
                         active,
                         payload: HoverPayload::Promised { fallback_text: info.text_mime.map(Box::new), feedback_ready: false },
                     };
+                } else if info.has_portal_files {
+                    // Asking the portal for the files gives them to this program, so it is done
+                    // only for a drop, never for a drag that passes over.
+                    effects.push(Effect::Flush);
+                    *state = State::Deferred { active, fallback_text: info.text_mime };
                 } else {
                     let attempt = seq.next();
                     effects.push(start_uri_read(info.id, attempt, ReadPhase::Enter));

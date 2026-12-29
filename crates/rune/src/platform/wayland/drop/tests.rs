@@ -25,11 +25,11 @@ mod text;
 mod promised;
 
 fn uri_offer(id: u32, version: u32) -> OfferInfo {
-    OfferInfo { id, version, has_uri_list: true, text_mime: None, promised_hover_paths: None, source_actions: None, selected_action: SelectedAction::None }
+    OfferInfo { id, version, has_uri_list: true, has_portal_files: false, text_mime: None, promised_hover_paths: None, source_actions: None, selected_action: SelectedAction::None }
 }
 
 fn non_uri_offer(id: u32, version: u32) -> OfferInfo {
-    OfferInfo { id, version, has_uri_list: false, text_mime: None, promised_hover_paths: None, source_actions: None, selected_action: SelectedAction::None }
+    OfferInfo { id, version, has_uri_list: false, has_portal_files: false, text_mime: None, promised_hover_paths: None, source_actions: None, selected_action: SelectedAction::None }
 }
 
 fn step_vec(seq: &mut Seq, state: &mut State, event: Event) -> Vec<Effect> {
@@ -474,6 +474,25 @@ fn drop_while_fetching_runs_one_fallback_receive_then_gives_up_on_second_timeout
 }
 
 #[test]
+fn a_portal_offer_is_read_only_at_the_drop() {
+    let mut seq = Seq::default();
+    let mut state = State::Idle;
+    let effects = step_vec(&mut seq, &mut state, Event::Enter {
+        serial: 1,
+        surface: 10,
+        target: Some(1),
+        x: 5.0,
+        y: 5.0,
+        offer: Some(OfferInfo { has_portal_files: true, ..uri_offer(82, 3) }),
+    });
+    assert!(!effects.iter().any(|e| matches!(e, Effect::StartRead { .. })));
+    assert!(matches!(state, State::Deferred { ref active, .. } if active.offer == 82));
+    let _ = step_vec(&mut seq, &mut state, Event::OfferAction { offer: 82, action: SelectedAction::Copy });
+    let dropped = step_vec(&mut seq, &mut state, Event::Drop);
+    assert!(matches!(dropped.first(), Some(Effect::StartRead { offer: 82, phase: ReadPhase::Drop, .. })));
+}
+
+#[test]
 fn deferred_source_runs_post_drop_fallback_and_delivers() {
     let mut seq = Seq::default();
     let mut state = State::Idle;
@@ -682,7 +701,7 @@ fn offer_set_bounds_pending_offers() {
     assert_eq!(set.insert(999, 3), Some(1));
     set.add_mime(999, "text/uri-list");
     set.set_action(999, SelectedAction::Copy);
-    assert_eq!(set.take(999), Some(OfferInfo { id: 999, version: 3, has_uri_list: true, text_mime: None, promised_hover_paths: None, source_actions: None, selected_action: SelectedAction::Copy }));
+    assert_eq!(set.take(999), Some(OfferInfo { id: 999, version: 3, has_uri_list: true, has_portal_files: false, text_mime: None, promised_hover_paths: None, source_actions: None, selected_action: SelectedAction::Copy }));
     assert_eq!(set.drain_ids().len(), MAX_PENDING_OFFERS - 1);
     assert!(set.drain_ids().is_empty());
     assert_eq!(ReadPhase::Enter.timeout(), ENTER_READ_TIMEOUT);

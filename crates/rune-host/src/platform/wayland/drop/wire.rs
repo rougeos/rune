@@ -39,6 +39,9 @@ use super::machine::{
 };
 use crate::platform::wayland::drain_queue;
 use crate::platform::wayland::pipe::unix::{ActiveReader, CancelToken, make_pipe};
+use super::types::{MIME_PORTAL_FILETRANSFER, URI_LIST_MIME, is_sandboxed};
+#[cfg(all(target_os = "linux", feature = "dbus"))]
+use crate::platform::wayland::drag_source::file_transfer::retrieve_files;
 use super::watch::{
     WakePool, destroy_globals, has_viewporter_global, seat_globals, wayland_ids,
     wayland_surface_id,
@@ -378,6 +381,13 @@ impl QueueState {
             self.fail_read(seat_name, attempt);
             return;
         };
+        // In a sandbox a drop's files are read as the key of a transfer, and the portal is asked
+        // for them on the reader's thread (`machine.rs` reads nothing before the drop).
+        let is_transfer = mime == URI_LIST_MIME
+            && !matches!(phase, ReadPhase::Enter)
+            && is_sandboxed()
+            && self.mimes.get(&offer).is_some_and(|m| m.iter().any(|m| m == MIME_PORTAL_FILETRANSFER));
+        let mime = if is_transfer { Cow::Borrowed(MIME_PORTAL_FILETRANSFER) } else { mime };
         wl_offer.receive(mime.into_owned(), write_fd.as_fd());
         drop(write_fd);
         self.needs_flush = true;
@@ -388,7 +398,10 @@ impl QueueState {
         let wakers = self.wakers.clone();
         if let Some(reader) = ActiveReader::spawn(
             "rune-wayland-drop-read", read_fd, cancel, max_bytes, phase.timeout(),
-            move |outcome| {
+            move |mut outcome| {
+                if is_transfer {
+                    outcome = transferred(outcome);
+                }
                 if reply_tx.send(WorkerReply { seat: seat_name, attempt, outcome }).is_ok() {
                     reply_pending.store(true, Ordering::Release);
                     wakers.wake();
@@ -400,6 +413,17 @@ impl QueueState {
             self.fail_read(seat_name, attempt);
         }
     }
+}
+
+/// The `text/uri-list` of the files that a transfer's key stands for, as this program may open
+/// them.
+fn transferred(key: ReadOutcome) -> ReadOutcome {
+    let ReadOutcome::Bytes(key) = key else { return key };
+    #[cfg(all(target_os = "linux", feature = "dbus"))]
+    if let Some(files) = std::str::from_utf8(&key).ok().and_then(retrieve_files) {
+        return ReadOutcome::Bytes(rune_transfer::clipboard::uri_list::encode(&files).into());
+    }
+    ReadOutcome::Error
 }
 
 impl Dispatch<WlRegistry, GlobalListContents> for QueueState {

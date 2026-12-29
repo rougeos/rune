@@ -350,6 +350,22 @@ mod dbus {
         outcome
     }
 
+    /// The files of the transfer `key`, which the portal makes readable to this program.
+    #[doc(hidden)] pub fn retrieve_files(key: &str) -> Option<Vec<PathBuf>> {
+        let conn = connect_bus(None, RPC_TIMEOUT).ok()?;
+        let options: HashMap<&str, Value> = HashMap::new();
+        let files = conn.call::<_, Vec<String>>(
+            Some(DEST),
+            PATH,
+            Some(INTERFACE),
+            "RetrieveFiles",
+            &(key.trim_end_matches('\0'), options),
+            RPC_TIMEOUT,
+        );
+        conn.close();
+        Some(files.ok()?.into_iter().map(PathBuf::from).collect())
+    }
+
     /// Lazily opens a `FileTransfer` session on first read, caches the raw UTF-8 transfer key
     /// across repeated reads, and keeps the D-Bus connection open for [`HOLD_AFTER_DROP`] after
     /// drop before calling `StopTransfer` and closing the connection.
@@ -576,6 +592,6 @@ mod dbus {
 }
 
 #[cfg(all(target_os = "linux", feature = "dbus"))]
-#[doc(hidden)] pub use dbus::{PortalSessionHold, schedule_initial_check};
+#[doc(hidden)] pub use dbus::{PortalSessionHold, retrieve_files, schedule_initial_check};
 #[cfg(all(any(test, feature = "test-hooks"), target_os = "linux", feature = "dbus"))]
 #[doc(hidden)] pub use dbus::{TestBusGuard, probe_version_at};

@@ -16,6 +16,13 @@ use crate::el::DropFeedback;
 use crate::window::FileStep;
 
 #[doc(hidden)] pub const URI_LIST_MIME: &str = "text/uri-list";
+#[doc(hidden)] pub use crate::platform::wayland::drag_source::file_transfer::MIME_PORTAL_FILETRANSFER;
+
+/// Whether this program runs in a Flatpak sandbox.
+#[doc(hidden)] pub fn is_sandboxed() -> bool {
+    static SANDBOXED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SANDBOXED.get_or_init(|| std::path::Path::new("/.flatpak-info").exists())
+}
 /// Hard upper bound on a single `text/uri-list` transfer (1 MiB).
 #[doc(hidden)] pub const MAX_URI_LIST_BYTES: usize = 1024 * 1024;
 /// Eager enter-read timeout before treating the source as deferring writes until `drop`.
@@ -171,6 +178,9 @@ impl SelectedAction {
     #[doc(hidden)] pub id: OfferId,
     #[doc(hidden)] pub version: u32,
     #[doc(hidden)] pub has_uri_list: bool,
+    /// The files are to be had from the Documents portal: this program is in a sandbox, which
+    /// cannot open the paths of `text/uri-list`, and the source offers a transfer key.
+    #[doc(hidden)] pub has_portal_files: bool,
     #[doc(hidden)] pub text_mime: Option<TextMime>,
     #[doc(hidden)] pub promised_hover_paths: Option<Vec<PathBuf>>,
     #[doc(hidden)] pub source_actions: Option<DragOperations>,
@@ -258,6 +268,7 @@ impl OfferSet {
             id,
             version,
             has_uri_list: false,
+            has_portal_files: false,
             text_mime: None,
             promised_hover_paths: None,
             source_actions: None,
@@ -271,6 +282,8 @@ impl OfferSet {
         let Some(entry) = self.pending.iter_mut().find(|o| o.id == id) else { return };
         if mime == URI_LIST_MIME {
             entry.has_uri_list = true;
+        } else if mime == MIME_PORTAL_FILETRANSFER {
+            entry.has_portal_files = is_sandboxed();
         } else if mime.starts_with(PROMISED_HOVER_MIME_PREFIX) {
             if entry.promised_hover_paths.is_none() {
                 entry.promised_hover_paths = lookup_promised_hover_paths(mime);
