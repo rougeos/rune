@@ -1,0 +1,1 @@
+- **Accessibility:** an element with no role, name, description or help that the keyboard does not reach is a generic container, which screen readers skip, no longer a group they read as a panel. It stays in the tree's dump.
