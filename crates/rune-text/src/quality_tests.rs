@@ -588,6 +588,7 @@ fn text_flow_line_span_covers_single_wrapped_multiline_and_blank_lines() {
         shape_key: None,
         wrap_anywhere: false,
         pretty: false,
+        balanced: false,
         total_fit: false,
         redacted: false, masked_display: false,
         by_line: false,
