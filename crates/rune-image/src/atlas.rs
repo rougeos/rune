@@ -154,6 +154,7 @@ pub struct ImageAtlas {
     pub(super) touched_slots: Vec<crate::slots::SlotKey>,
     /// Slots marked `shown = true` in the last completed frame (O(visible) end_frame / checks).
     pub(super) shown_slots: Vec<crate::slots::SlotKey>,
+    pub(super) hold_shown: bool,
     /// Pages marked `touched = true` in the current frame.
     pub(super) touched_pages: Vec<usize>,
     /// Pages marked `shown = true` in the last completed frame.

@@ -502,6 +502,10 @@ impl ImageAtlas {
 
     #[doc(hidden)]
     #[inline]
+    pub fn hold_shown(&mut self) {}
+
+    #[doc(hidden)]
+    #[inline]
     pub fn has_slot(&self, _pixels: &Pixels, _level: usize) -> bool {
         false
     }

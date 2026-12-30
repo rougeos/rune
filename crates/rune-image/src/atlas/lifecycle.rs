@@ -14,6 +14,18 @@ use crate::slots::SlotExposure;
 impl ImageAtlas {
     #[inline(never)]
     pub(super) fn end_frame_impl(&mut self) {
+        if std::mem::take(&mut self.hold_shown) {
+            for key in std::mem::take(&mut self.shown_slots) {
+                if let Some(s) = self.slots.get(&key)
+                    && s.exposure.is_shown()
+                {
+                    let (generation, id) = (s.generation, key.0);
+                    if let Some(page) = self.touch_slot_key(key) {
+                        self.touch_held_budget_head(id, page, generation);
+                    }
+                }
+            }
+        }
         if self.gpu_budget_active() {
             self.ensure_budget_indices();
             self.end_frame_budgeted();

@@ -559,6 +559,8 @@ impl RuntimeCore {
         }
         self.trim_idle_node_paragraphs();
         if rune_core::render_used::image_used() {
+            // The rest may free an image that is painted out of view: a scroll builds it anew.
+            self.paint.spatial.pure_scroll_stamp = None;
             if unseen_budgeted {
                 self.images.rest_unseen();
             } else {

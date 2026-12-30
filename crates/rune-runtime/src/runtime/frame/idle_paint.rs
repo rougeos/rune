@@ -549,6 +549,7 @@ impl RuntimeCore {
         self.instances.truncate(base_len);
         self.update_help();
         if self.images.copies != prev_images {
+            self.images.hold_shown();
             self.images.end_frame();
         }
         if self.track_marks {

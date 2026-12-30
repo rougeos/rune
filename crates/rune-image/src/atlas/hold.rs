@@ -145,6 +145,14 @@ impl ImageAtlas {
         true
     }
 
+    /// The frame being built draws the last frame's instances as they are, placing no image: what
+    /// that frame showed is still shown, and the next `end_frame` keeps it so. Without this the
+    /// slots go `Cold`, and the next idle rest frees what is on the screen.
+    #[doc(hidden)]
+    pub fn hold_shown(&mut self) {
+        self.hold_shown = true;
+    }
+
     /// Whether the atlas currently holds a slot for `pixels` at mip `level`.
     #[doc(hidden)]
     pub fn has_slot(&self, pixels: &Pixels, level: usize) -> bool {

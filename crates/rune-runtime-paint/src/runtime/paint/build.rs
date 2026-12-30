@@ -41,7 +41,11 @@ impl PaintBuildCoreExt for RuntimeCore {
         if spatial::spatial_nodes_enabled() && self.paint.spatial.pure_scroll_stamp.is_some()
             && !self.paint.is_masked_snapshot_pass()
             && let Some(anim) = cold::try_spatial_pure_scroll_frame(self, s)
-        { return anim; }
+        {
+            // The instances of the last frame, unrepainted: their images stay on the screen.
+            self.images.hold_shown();
+            return anim;
+        }
         let snap_scale = rune_motion::snap::SnapScale::new(s);
         let (snap_px, mut retry, mut retained_retried) = (|v: f32| snap_scale.grid(v) * s, false, false);
         loop {

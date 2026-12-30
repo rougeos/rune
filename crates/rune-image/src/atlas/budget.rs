@@ -40,6 +40,7 @@ impl Default for ImageAtlas {
             has_cpu_page_data: false,
             touched_slots: Vec::new(),
             shown_slots: Vec::new(),
+            hold_shown: false,
             touched_pages: Vec::new(),
             shown_pages: Vec::new(),
             head_slots_by_source: FxHashMap::default(),
