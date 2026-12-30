@@ -386,19 +386,16 @@ impl PaintContentClipCoreExt for RuntimeCore {
         }
     }
 
-    /// The clip and fade of a text that is cut (`El::truncate_fade`, a fading clamp, or live
-    /// text running past its box), on every piece the text leaf drew.
-    #[allow(clippy::too_many_arguments)]
-    /// A one-line field with a fade ([`El::truncate_fade`](crate::El::truncate_fade)) fades at its
-    /// end while it rests with more text than it has room for, as a cut text does. With the
-    /// keyboard it scrolls to the caret instead, and nothing fades.
+    /// A one-line field whose text ends or centres at its end, resting with more than it has room
+    /// for, starts at its start and fades at its end, as a cut text does. With the keyboard it
+    /// scrolls to the caret instead, and nothing fades.
     #[allow(clippy::too_many_arguments)]
     fn fade_resting_field(&mut self, i: usize, text_start: usize, r: [f32; 4], sc: f32, clip: [f32; 4], fade: [f32; 4], fade_origin: [f32; 4]) {
         let s = self.env.scale;
         let n = self.tree.node(i);
         if !n.input.as_ref().is_some_and(|inp| inp.single_line && !inp.edit.focused) { return; }
         let (Some(spec), Some(laid)) = (&n.text(), n.text_layout()) else { return };
-        if !spec.truncate_fade { return; }
+        if !spec.cold.one_line_field || spec.align == Align::Start { return; }
         let ins = self.node_inset(n).map(|v| v * sc * s);
         let (x0, x1) = (r[0] + ins[0], r[2] - ins[2]);
         if laid.view().full_width() * sc <= x1 - x0 + 0.5 { return; }
@@ -416,6 +413,9 @@ impl PaintContentClipCoreExt for RuntimeCore {
         }
     }
 
+    /// The clip and fade of a text that is cut (`El::truncate_fade`, a fading clamp, or live
+    /// text running past its box), on every piece the text leaf drew.
+    #[allow(clippy::too_many_arguments)]
     fn clip_cut_text_instances(
         &mut self,
         i: usize,
