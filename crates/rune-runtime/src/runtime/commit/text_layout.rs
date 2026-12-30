@@ -176,7 +176,7 @@ fn layout_wrap_width(flow: TextFlow<'_>) -> Option<f32> {
     if line_alignment(spec) != crate::text::Alignment::Start || (flow == Flow::Rtl && spec.wrap) {
         return x0;
     }
-    let align = if spec.one_line_field && width > x1 - x0 { Align::Start } else { spec.align };
+    let align = if spec.cold.one_line_field && width > x1 - x0 { Align::Start } else { spec.align };
     // `content` is read directly: a plain field's is empty, its text being the edit's.
     if flow == Flow::Rtl && spec.dir() == crate::el::TextDir::Auto && !spec.content.contains('\n') {
         match align {

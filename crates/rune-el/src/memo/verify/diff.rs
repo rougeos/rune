@@ -394,7 +394,6 @@ fn diff_text(a: &El, b: &El, secure: bool, flow: Option<Flow>, path: &str) -> Op
         || ta.exact_lines != tb.exact_lines
         || ta.by_line != tb.by_line
         || ta.reveal_unit != tb.reveal_unit
-        || ta.one_line_field != tb.one_line_field
     {
         return Some(diff(path, "text options", None));
     }
@@ -418,6 +417,7 @@ fn same_text_cold(ta: &TextSpec, tb: &TextSpec) -> bool {
         || a.secure_concealed != b.secure_concealed
         || a.no_drag_selection != b.no_drag_selection
         || a.ring_one_shape != b.ring_one_shape
+        || a.one_line_field != b.one_line_field
         || a.wrap_style != b.wrap_style
         || a.lang != b.lang
         || a.isolates_slice() != b.isolates_slice()
