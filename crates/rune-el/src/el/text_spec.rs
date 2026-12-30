@@ -84,6 +84,9 @@ pub struct TextSpec {
     #[doc(hidden)] pub by_line: bool,
     /// What streaming reveal schedules fade starts for (default: [`RevealUnit::Word`]).
     #[doc(hidden)] pub reveal_unit: RevealUnit,
+    /// A one-line field's text ([`El::single_line`](crate::El::single_line)): wider than its room
+    /// it starts at its start, whatever its alignment.
+    #[doc(hidden)] pub one_line_field: bool,
 }
 
 impl std::ops::Deref for TextSpec {
@@ -127,6 +130,7 @@ impl TextSpec {
             exact_lines: true,
             by_line: false,
             reveal_unit: RevealUnit::Word,
+            one_line_field: false,
         }
     }
 
@@ -784,6 +788,7 @@ impl TextSpec {
             exact_lines,
             by_line,
             reveal_unit,
+            one_line_field,
         } = self;
         *spans = SharedSpans::EMPTY;
         *style_ref = StyleRef::NONE;
@@ -804,6 +809,7 @@ impl TextSpec {
         *exact_lines = true;
         *by_line = false;
         *reveal_unit = RevealUnit::Word;
+        *one_line_field = false;
     }
 
     /// Resets every field to match [`TextSpec::new`]`(TextStr::EMPTY)`, dropping owned string,
