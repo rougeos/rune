@@ -44,6 +44,8 @@ impl PaintContentTextFieldCoreExt for RuntimeCore {
                     crate::el::Flow::Rtl => (px0, px1 - pl_indent),
                 };
                 let w = text_width(pl_w);
+                // As the entered text: a one-line field's that does not fit starts at its start.
+                let spec_align = if single_line && w > ix1 - ix0 { Align::Start } else { spec_align };
                 match (spec_align, pl_flow) {
                     (Align::Start, crate::el::Flow::Ltr) | (Align::End, crate::el::Flow::Rtl) => ix0,
                     (Align::Center, _) => ix0 + (ix1 - ix0 - w) * 0.5,

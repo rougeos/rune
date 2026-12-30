@@ -582,6 +582,7 @@ impl TextSpec {
             exact_lines,
             by_line,
             reveal_unit,
+            one_line_field,
         } = self;
         let mut next_flags = *flags;
         next_flags.set(TextFlags::SHAPE_KEYED, false);
@@ -609,6 +610,7 @@ impl TextSpec {
             exact_lines: *exact_lines,
             by_line: *by_line,
             reveal_unit: *reveal_unit,
+            one_line_field: *one_line_field,
         };
         next.remap_byte_ranges(
             |start, end| marked.range(start, end),

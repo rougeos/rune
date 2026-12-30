@@ -159,7 +159,9 @@ fn layout_wrap_width(flow: TextFlow<'_>) -> Option<f32> {
     text_x(spec, x0, x1, width, dir)
 }
 
-/// Where a `width`-wide text line starts between `x0` and `x1`. Wrapped text with non-start
+/// Where a `width`-wide text line starts between `x0` and `x1`. A one-line field's text that does
+/// not fit starts at its start whatever its alignment, as in a web engine: at rest its beginning
+/// shows, and the scroll that keeps the caret in sight counts from there. Wrapped text with non-start
 /// alignment aligns each line inside the wrap width itself, so it starts at `x0`. A right-to-left
 /// paragraph (`flow`, its layout's base level) starts at its right edge; wrapped RTL lines use
 /// [`text_x_flow`] to align against the layout's wrap advance rather than `full_width`.
@@ -174,15 +176,16 @@ fn layout_wrap_width(flow: TextFlow<'_>) -> Option<f32> {
     if line_alignment(spec) != crate::text::Alignment::Start || (flow == Flow::Rtl && spec.wrap) {
         return x0;
     }
+    let align = if spec.one_line_field && width > x1 - x0 { Align::Start } else { spec.align };
     // `content` is read directly: a plain field's is empty, its text being the edit's.
     if flow == Flow::Rtl && spec.dir() == crate::el::TextDir::Auto && !spec.content.contains('\n') {
-        match spec.align {
+        match align {
             Align::Start => return (x1 - width).min(x0),
             Align::End => return (x1 - width).max(x0),
             Align::Center => {}
         }
     }
-    match (spec.align, flow) {
+    match (align, flow) {
         (Align::Start, Flow::Ltr) | (Align::End, Flow::Rtl) => x0,
         (Align::Center, _) => x0 + (x1 - x0 - width) * 0.5,
         (Align::End, Flow::Ltr) | (Align::Start, Flow::Rtl) => x1 - width,

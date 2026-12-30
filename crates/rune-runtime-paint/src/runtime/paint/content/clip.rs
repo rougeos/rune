@@ -389,6 +389,33 @@ impl PaintContentClipCoreExt for RuntimeCore {
     /// The clip and fade of a text that is cut (`El::truncate_fade`, a fading clamp, or live
     /// text running past its box), on every piece the text leaf drew.
     #[allow(clippy::too_many_arguments)]
+    /// A one-line field with a fade ([`El::truncate_fade`](crate::El::truncate_fade)) fades at its
+    /// end while it rests with more text than it has room for, as a cut text does. With the
+    /// keyboard it scrolls to the caret instead, and nothing fades.
+    #[allow(clippy::too_many_arguments)]
+    fn fade_resting_field(&mut self, i: usize, text_start: usize, r: [f32; 4], sc: f32, clip: [f32; 4], fade: [f32; 4], fade_origin: [f32; 4]) {
+        let s = self.env.scale;
+        let n = self.tree.node(i);
+        if !n.input.as_ref().is_some_and(|inp| inp.single_line && !inp.edit.focused) { return; }
+        let (Some(spec), Some(laid)) = (&n.text(), n.text_layout()) else { return };
+        if !spec.truncate_fade { return; }
+        let ins = self.node_inset(n).map(|v| v * sc * s);
+        let (x0, x1) = (r[0] + ins[0], r[2] - ins[2]);
+        if laid.view().full_width() * sc <= x1 - x0 + 0.5 { return; }
+        let width = (spec.style.size * spec.cold.fade_em * sc * s).min((x1 - x0).max(0.0)).clamp(0.0, 65504.0);
+        let bounds = [x0, clip[1], x1, clip[3]];
+        let cut = intersect(clip, bounds);
+        let own = if laid.view().flow() == crate::el::Flow::Rtl { [width, 0.0, 0.0, 0.0] } else { [0.0, 0.0, width, 0.0] };
+        let (mut widths, mut origins) = (fade, fade_origin);
+        inherit_fade(&mut widths, &mut origins, cut, bounds, own);
+        let packed = crate::render::pack_fade(widths, origins, cut);
+        if text_start < self.instances.len() && let Some(k) = self.paint.keep.get_mut() { k.invalidate_clean_inst_spans_from(text_start); }
+        for instance in &mut self.instances[text_start..] {
+            instance.clip = cut;
+            instance.fade = packed;
+        }
+    }
+
     fn clip_cut_text_instances(
         &mut self,
         i: usize,
@@ -400,6 +427,7 @@ impl PaintContentClipCoreExt for RuntimeCore {
         fade_origin: [f32; 4],
     ) {
         let s = self.env.scale;
+        self.fade_resting_field(i, text_start, r, sc, clip, fade, fade_origin);
         if let Some((text_clip, bounds, overflows)) = self.text_clip(i, (r, r_exact), sc, clip)
             && let Some(spec) = &self.tree.node(i).text()
         {
@@ -473,6 +501,7 @@ impl PaintContentClipCoreExt for RuntimeCore {
     fn clip_text_instances(&mut self, i: usize, text_start: Option<usize>, arg0: ([f32; 4], [f32; 4]), sc: f32, clip: [f32; 4], fade: [f32; 4], fade_origin: [f32; 4]);
     fn clamp_fade_line(&self, i: usize, arg0: ([f32; 4], [f32; 4]), sc: f32) -> Option<([f32; 2], f32, bool)>;
     fn clip_text_by_own_soft_clip(&mut self, i: usize, text_start: usize, r: [f32; 4], sc: f32);
+    fn fade_resting_field(&mut self, i: usize, text_start: usize, r: [f32; 4], sc: f32, clip: [f32; 4], fade: [f32; 4], fade_origin: [f32; 4]);
     fn clip_cut_text_instances(&mut self, i: usize, text_start: usize, arg0: ([f32; 4], [f32; 4]), sc: f32, clip: [f32; 4], fade: [f32; 4], fade_origin: [f32; 4]);
 }
 

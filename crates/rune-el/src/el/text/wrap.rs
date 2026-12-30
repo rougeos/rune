@@ -536,6 +536,7 @@ impl El {
             dropped.extend(i.line_widgets.drain(..).map(|w| w.child as usize));
             if let Some(t) = &mut self.text {
                 t.wrap = false;
+                t.one_line_field = true;
                 t.set_wrap_anywhere(false);
                 if !t.cold.line_widgets.is_empty() {
                     t.cold.line_widgets.clear();

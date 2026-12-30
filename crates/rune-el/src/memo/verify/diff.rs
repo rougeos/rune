@@ -394,6 +394,7 @@ fn diff_text(a: &El, b: &El, secure: bool, flow: Option<Flow>, path: &str) -> Op
         || ta.exact_lines != tb.exact_lines
         || ta.by_line != tb.by_line
         || ta.reveal_unit != tb.reveal_unit
+        || ta.one_line_field != tb.one_line_field
     {
         return Some(diff(path, "text options", None));
     }
