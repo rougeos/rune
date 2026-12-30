@@ -193,7 +193,7 @@ fn same_text_cold(a: &crate::cold::Cold<crate::el::TextCold>, b: &crate::cold::C
     let crate::el::TextCold {
         rare, selection, copy_prefix, span_radius, text_indent, fade_em,
         copy_breaks, align_y, mono_tab_columns, secure_revealed, secure_concealed,
-        no_drag_selection, ring_one_shape, wrap_style, lang, isolates,
+        no_drag_selection, ring_one_shape, one_line_field, wrap_style, lang, isolates,
     } = &**b;
     a.selection == *selection
         && a.copy_prefix == *copy_prefix
@@ -207,6 +207,7 @@ fn same_text_cold(a: &crate::cold::Cold<crate::el::TextCold>, b: &crate::cold::C
         && a.secure_concealed == *secure_concealed
         && a.no_drag_selection == *no_drag_selection
         && a.ring_one_shape == *ring_one_shape
+        && a.one_line_field == *one_line_field
         && a.wrap_style == *wrap_style
         && a.lang == *lang
         && a.isolates_slice() == isolates.as_deref().map_or(&[][..], Vec::as_slice)
