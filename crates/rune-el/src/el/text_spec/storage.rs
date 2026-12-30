@@ -53,6 +53,9 @@ use super::{LineFill, TextShadow, TextSpec, TextStroke};
     #[doc(hidden)] pub no_drag_selection: bool,
     /// See [`El::ring_one_shape`](crate::El::ring_one_shape).
     #[doc(hidden)] pub ring_one_shape: bool,
+    /// A one-line field's text ([`El::single_line`](crate::El::single_line)): wider than its room
+    /// it starts at its start, whatever its alignment.
+    #[doc(hidden)] pub one_line_field: bool,
     /// Resolved non-secure content language stamped during flatten (`El::lang`).
     #[doc(hidden)] pub lang: Option<crate::text::Language>,
     /// Pending authored bidi isolates (`El::isolate`), boxed out-of-line so `TextCold` stays
@@ -330,6 +333,7 @@ impl Empty for TextCold {
         secure_concealed: false,
         no_drag_selection: false,
         ring_one_shape: false,
+        one_line_field: false,
         lang: None,
         isolates: None,
     };

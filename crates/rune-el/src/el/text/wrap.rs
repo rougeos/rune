@@ -630,7 +630,7 @@ impl El {
             dropped.extend(i.line_widgets.drain(..).map(|w| w.child as usize));
             if let Some(t) = &mut self.text {
                 t.wrap = false;
-                t.one_line_field = true;
+                t.cold.one_line_field = true;
                 t.set_wrap_anywhere(false);
                 if let Some(extra) = t.cold.get_mut_if_some().and_then(|c| c.rare.get_mut_if_some()).and_then(|r| r.extra.get_mut_if_some()) && extra.wrap_trailing_spaces { extra.wrap_trailing_spaces = false; t.clear_shape(); }
                 if !t.cold.line_widgets.is_empty() {
