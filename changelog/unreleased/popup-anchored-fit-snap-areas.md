@@ -1,0 +1,1 @@
+- Added `El::anchored_fit_to_snap_areas`: an `anchored_fit` overlay shortened in height ends a given length below a snap area inside it.
