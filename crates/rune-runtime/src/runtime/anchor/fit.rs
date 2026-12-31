@@ -32,6 +32,24 @@ use super::{
     (bound.is_finite() && len > bound).then_some(bound)
 }
 
+/// The height at most `bound` that ends `after` below a snap area inside node `i`, the lowest
+/// such area (`El::anchored_fit_to_snap_areas`); `bound` where no area ends that high.
+fn end_on_snap_area(nodes: &[Node], geom: crate::runtime::types::NodeGeom<'_>, i: usize, bound: f32, after: f32) -> f32 {
+    let top = geom.target(nodes, i)[1];
+    // Preorder: what is inside `i` follows it, up to the first node whose chain misses it.
+    let inside = |&j: &usize| std::iter::successors(nodes[j].parent(), |&p| nodes[p].parent()).any(|p| p == i);
+    (i + 1..nodes.len())
+        .take_while(inside)
+        .filter(|&j| {
+            let snap = nodes[j].cold.get().and_then(|c| c.rare.get()).and_then(|r| r.scroll_snap.as_deref());
+            snap.is_some_and(|s| s.align_y != crate::el::ScrollSnapAlign::None)
+        })
+        .map(|j| geom.target(nodes, j)[3] - top + after)
+        .filter(|&height| height <= bound + 0.01)
+        .fold(None, |best: Option<f32>, height| Some(best.map_or(height, |b| b.max(height))))
+        .unwrap_or(bound)
+}
+
 /// The longest an `anchored_fit` overlay `cross_len` long may be along the cross axis inside
 /// `bounds`, or `None` when it already fits with the anchor's margin on both ends.
 #[doc(hidden)] pub fn cross_fit_bound(a: &Anchor, cross_len: f32, bounds: [f32; 4]) -> Option<f32> {
@@ -141,6 +159,13 @@ impl Measurement<'_> {
             let cross_bound = cross_fit_bound(a, cross_len * k, bounds)
                 .and_then(|bound| unzoom_fit_bound(bound, k));
             if main_bound.is_none() && cross_bound.is_none() { continue; }
+            // The height is the main axis above or below the anchor, the cross axis beside it.
+            let whole = |h: f32| a.after.map_or(h, |after| end_on_snap_area(nodes, geom, i, h, after));
+            let (main_bound, cross_bound) = if vertical {
+                (main_bound.map(whole), cross_bound)
+            } else {
+                (main_bound, cross_bound.map(whole))
+            };
             let orig = taffy.style(n.taffy);
             let mut style = orig.clone();
             if let Some(bound) = main_bound {

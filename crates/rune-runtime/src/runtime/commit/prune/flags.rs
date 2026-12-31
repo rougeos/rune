@@ -641,6 +641,7 @@ mod tests {
             unscaled: false,
             round: false,
             backdrop: true,
+            after: None,
             flip: true,
             flip_align: true,
             shift: true,

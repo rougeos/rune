@@ -25,6 +25,9 @@ pub struct Anchor {
     pub margin: f32,
     /// [`El::anchored_fit`]: at most as long as the room on the side it goes to.
     pub fit: bool,
+    /// [`El::anchored_fit_to_snap_areas`]: what a shortened box keeps below its last whole snap
+    /// area.
+    pub after: Option<f32>,
     /// [`El::anchored_unscaled`]: at window scale, not its anchor's zoom.
     pub unscaled: bool,
     /// [`El::anchored_round`]: at whole points.
@@ -115,6 +118,7 @@ impl El {
             gap,
             margin: Anchor::DEFAULT_MARGIN,
             fit: false,
+            after: None,
             unscaled: false,
             round: false,
             backdrop: false,
@@ -140,6 +144,17 @@ impl El {
         }
         e
     }
+    /// Where [`El::anchored_fit`] shortens this overlay's height, it ends `after` points below a
+    /// snap area inside it ([`El::scroll_snap_align`]), the lowest its room takes, so that a list
+    /// does not end inside a row. An overlay that is not shortened keeps its own height, and one
+    /// with no area that low is shortened as without this. Call it after `anchored_fit` or
+    /// `anchored_rect_fit`.
+    pub fn anchored_fit_to_snap_areas(mut self, after: f32) -> Self {
+        if let Some(a) = self.cold.rare_get_mut_if_some().and_then(|r| r.above.as_mut()) {
+            a.after = (after.is_finite() && after >= 0.0).then_some(after);
+        }
+        self
+    }
     /// Position an out-of-flow overlay on `side` of an explicit window-point rectangle
     /// `rect = [x, y, w, h]` (such as a text caret from [`crate::Cx::caret`] or a canvas point),
     /// aligned along that side, `gap` points away. It flips to the opposite side and alignment
@@ -160,6 +175,7 @@ impl El {
             gap,
             margin: Anchor::DEFAULT_MARGIN,
             fit: false,
+            after: None,
             unscaled: true,
             round: false,
             backdrop: false,
@@ -214,6 +230,7 @@ impl El {
             gap: 0.0,
             margin: Anchor::DEFAULT_MARGIN,
             fit: false,
+            after: None,
             unscaled: true,
             round: false,
             backdrop: true,
@@ -336,6 +353,7 @@ pub fn anchor_rect_in(trigger: [f32; 4], size: (f32, f32), side: Side, align: Al
         gap,
         margin: Anchor::DEFAULT_MARGIN,
         fit: false,
+        after: None,
         unscaled: false,
         round: false,
         backdrop: false,
@@ -469,6 +487,7 @@ mod tests {
             gap,
             margin,
             fit: false,
+            after: None,
             unscaled: false,
             round,
             backdrop,
