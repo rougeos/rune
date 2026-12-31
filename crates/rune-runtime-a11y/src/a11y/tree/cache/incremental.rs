@@ -259,7 +259,7 @@ use crate::runtime::semantic::SemanticView;
         } else {
             entering_shift
         };
-        if let Some([sx, sy]) = scroll::scroll_shift(view, i) {
+        if let Some([sx, sy]) = scroll::scroll_shift(view, i).filter(|_| p_role.is_some()) {
             child_shift = [child_shift[0] + sx, child_shift[1] + sy];
         }
         let mut child_s1 = 0u8;

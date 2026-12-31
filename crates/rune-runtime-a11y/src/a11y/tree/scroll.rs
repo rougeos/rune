@@ -544,7 +544,11 @@ fn walk_at(view: SemanticView<'_>, i: usize) -> Walk {
         w.flags.set(WalkFlags::IN_TRANSFORM);
     }
     if let Some([x, y]) = scroll_shift(view, p) {
-        w.shift = [w.shift[0] + x, w.shift[1] + y];
+        // Only a scroller that is a node moves its content back by its offset (node.rs). One
+        // left out of the tree leaves its children where they are drawn.
+        if p_role.is_some() {
+            w.shift = [w.shift[0] + x, w.shift[1] + y];
+        }
         w.flags.set(WalkFlags::SCROLLED);
     }
 }

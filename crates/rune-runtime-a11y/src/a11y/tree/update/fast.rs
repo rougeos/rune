@@ -135,6 +135,13 @@ pub(super) fn classify(
     };
 
     let live_geom_clean = check_live_geom_clean();
+    // The scroll-only update rewrites scroller nodes. A presentational scroller has none, so what
+    // it moves takes the full or incremental walk.
+    let moves_without_node = || {
+        view.scrolls().keys().any(|&id| {
+            view.index_of_id(id).is_some_and(|i| matches!(view.node(i).role(), "none" | "presentation"))
+        })
+    };
     if tree.drawn_gen != 0
         && live_geom_clean
         && (Stamp {
@@ -142,6 +149,7 @@ pub(super) fn classify(
             text_fills: stamp.text_fills,
             ..prev.clone()
         }) == *stamp
+        && !moves_without_node()
     {
         return FastOutcome::ScrolledOnly;
     }
