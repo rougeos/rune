@@ -488,7 +488,12 @@ impl RuntimeCore {
                 st.note_source(if v.abs() > 1.0 { crate::ScrollSource::Momentum } else { crate::ScrollSource::Programmatic });
             }
         } else {
-            let v0 = scroll_offset::retarget_v(crate::tok::motion::GLIDE, cur, v, hit.offset);
+            // The physics' own glide keeps the speed it is at; a spring is held to what it can take.
+            let v0 = if crate::scroll_physics::glide_step_onto(v, hit.offset - cur, 0.0).is_some() {
+                v
+            } else {
+                scroll_offset::retarget_v(crate::tok::motion::GLIDE, cur, v, hit.offset)
+            };
             glide_axis_snap(st, h, v0, hit.offset);
         }
         true

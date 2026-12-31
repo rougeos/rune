@@ -1,0 +1,1 @@
+- Added `ScrollPhysics::snap_on_glide`: a flick on a scroll-snapping view comes to rest on the snap point on the physics' own glide, not on a spring.

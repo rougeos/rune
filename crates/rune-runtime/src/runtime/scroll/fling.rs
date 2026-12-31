@@ -547,7 +547,14 @@ impl RuntimeCore {
                     FlingCurve::Constant(_) => offset_vel != 0.0 && decel > 0.0,
                     FlingCurve::StopOnly => false,
                 };
+                // The row it rested on is forgotten, so that nothing takes it back there.
+                if options.skips_snap()
+                    && let Some(st) = self.scroll.scrolls.get_mut(&id)
+                {
+                    st.snap.set_target(h, None, None);
+                }
                 let snapped = match curve {
+                    _ if options.skips_snap() => false,
                     FlingCurve::Constant(_) if decel > 0.0 => {
                         self.start_snap_fling_with_decel(id, h, offset_vel, decel, keep_reduced)
                     }

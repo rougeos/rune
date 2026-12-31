@@ -319,6 +319,11 @@ impl XMotion {
                     *offset = aim.clamp(0.0, max);
                     *self = XMotion::Rest;
                     (false, src, direct)
+                } else if snap && let Some((step, after)) = crate::scroll_physics::glide_step_onto(v, aim.min(max) - *offset, dt) {
+                    let moving = after.abs() > 1.0;
+                    *offset = if moving { *offset + step } else { aim.min(max) };
+                    *self = if moving { XMotion::Glide { v: after, aim, direct, snap } } else { XMotion::Rest };
+                    (moving, src, direct)
                 } else {
                     let mut glide = Some(v);
                     let spring = spring.unwrap_or(crate::tok::motion::GLIDE);

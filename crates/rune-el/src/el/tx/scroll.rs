@@ -85,6 +85,7 @@ impl ScrollGlide {
 pub struct ScrollFling {
     deceleration: Option<f32>,
     keep_under_reduced_motion: bool,
+    without_snap: bool,
 }
 
 impl Default for ScrollFling {
@@ -99,6 +100,7 @@ impl ScrollFling {
         Self {
             deceleration: None,
             keep_under_reduced_motion: false,
+            without_snap: false,
         }
     }
 
@@ -112,6 +114,7 @@ impl ScrollFling {
         Self {
             deceleration: Some(pt_per_s2),
             keep_under_reduced_motion: false,
+            without_snap: false,
         }
     }
 
@@ -127,6 +130,19 @@ impl ScrollFling {
     pub const fn keep_under_reduced_motion(mut self, on: bool) -> Self {
         self.keep_under_reduced_motion = on;
         self
+    }
+
+    /// This fling runs its own course on a scroll-snapping view and comes to rest where it ends,
+    /// as for a view that scrolls by itself until the app stops it.
+    #[inline]
+    #[must_use]
+    pub const fn without_snap(mut self) -> Self {
+        self.without_snap = true;
+        self
+    }
+
+    #[doc(hidden)] pub const fn skips_snap(self) -> bool {
+        self.without_snap
     }
 
     #[doc(hidden)] pub const fn constant_deceleration(self) -> Option<f32> {

@@ -56,6 +56,10 @@ pub struct ScrollPhysics {
     /// taken, and an app that sets this drops the platform's momentum events itself. Off in
     /// every preset: the host decides, as before.
     pub own_glide: bool,
+    /// A flick on a scroll-snapping view keeps this physics' glide and only runs it a little
+    /// longer or shorter, so that it comes to rest on the snap point, instead of being pulled
+    /// there on a spring. Off in every preset.
+    pub snap_on_glide: bool,
     /// Under the system's Reduce Motion, the motion a person's own trackpad or touch gesture gives
     /// runs as it does without it: the stretch past an end while the fingers pull, the glide after
     /// they lift, and the return from past an end. What the app or the runtime starts on its own
@@ -127,6 +131,7 @@ impl ScrollPhysics {
         min_lift_speed: 0.0,
         cross_axis_inert: false,
         own_glide: false,
+        snap_on_glide: false,
         glide_under_reduced_motion: false,
     };
 
@@ -149,6 +154,7 @@ impl ScrollPhysics {
         min_lift_speed: 0.0,
         cross_axis_inert: true,
         own_glide: false,
+        snap_on_glide: false,
         glide_under_reduced_motion: false,
     };
 
@@ -177,6 +183,7 @@ impl ScrollPhysics {
         min_lift_speed: 100.0,
         cross_axis_inert: true,
         own_glide: false,
+        snap_on_glide: false,
         glide_under_reduced_motion: false,
     };
 
@@ -189,6 +196,12 @@ impl ScrollPhysics {
     /// This physics with [`Self::own_glide`] set to `on`.
     pub const fn with_own_glide(mut self, on: bool) -> Self {
         self.own_glide = on;
+        self
+    }
+
+    /// This physics with [`Self::snap_on_glide`] set to `on`.
+    pub const fn with_snap_on_glide(mut self, on: bool) -> Self {
+        self.snap_on_glide = on;
         self
     }
 
@@ -239,6 +252,30 @@ pub fn scroll_physics() -> ScrollPhysics {
             (sign * k * (u.powi(4) - after.powi(4)) / 4.0, (sign * after.powi(3)) as f32)
         }
     }
+}
+
+/// The furthest a glide is stretched to reach a snap point, against what it would cover by
+/// itself. Further, as for a slow lift that has a whole row to go, the glide would creep.
+const MOST_STRETCH: f64 = 2.0;
+
+/// [`glide_step`] for a glide at `v` that is to end `left` points further on
+/// (`ScrollPhysics::snap_on_glide`): the same curve, over `left` instead of its own distance. The
+/// speed after is 0 once it is there. `None` when the physics does not ask for it, or the curve
+/// cannot: at rest, moving away, or with too far to go. Every step leaves the same proportion, so
+/// nothing is kept between frames.
+#[doc(hidden)] pub fn glide_step_onto(v: f32, left: f64, dt: f32) -> Option<(f64, f32)> {
+    let physics = scroll_physics();
+    if !physics.snap_on_glide || !v.is_finite() || !left.is_finite() || f64::from(v) * left <= 0.0 {
+        return None;
+    }
+    let own = glide_distance(v, 0.0);
+    if left.abs() > MOST_STRETCH * own.abs() {
+        return None;
+    }
+    // The time runs faster or slower by the proportion of the two distances.
+    let (step, after) = glide_step(v, (f64::from(dt) * own / left) as f32);
+    let stretch = left / own;
+    Some((step * stretch, after))
 }
 
 /// The cube root of a speed's magnitude.
