@@ -24,6 +24,7 @@ impl RuntimeCore {
     /// pinned.
     #[doc(hidden)] pub fn stop_scrolls(&mut self, keys: Vec<String>) {
         for key in keys {
+            self.scroll.flings_after_lift.retain(|w| w.0 != key);
             let Some(i) = self.scroll_viewport_on(&key, true, true) else { continue };
             let id = self.tree.node(i).id;
             self.interrupt_scroll_coast(Some((id, false)));

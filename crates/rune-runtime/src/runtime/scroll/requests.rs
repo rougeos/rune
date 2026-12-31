@@ -47,6 +47,11 @@ use crate::machine::{Attempt, Effects};
     #[doc(hidden)] pub requests: Requests,
     /// The axis the current wheel or trackpad gesture scrolls (`runtime/scroll/x.rs`).
     #[doc(hidden)] pub wheel_lock: scroll_x::WheelLock,
+    /// A trackpad gesture began and has not ended: the fingers are on the pad, however long
+    /// they rest.
+    #[doc(hidden)] pub fingers_down: bool,
+    /// Flings asked meanwhile that start at the lift (`ScrollFling::after_lift`).
+    #[doc(hidden)] pub flings_after_lift: Vec<(String, [f32; 2], crate::el::ScrollFling)>,
     /// Phased trackpad pan and release-velocity state machine (`runtime/scroll/trackpad.rs`).
     trackpad: super::trackpad::State,
     /// A trackpad gesture panning a two-way viewport on both axes (`El::free_pan`).
@@ -97,6 +102,8 @@ impl ScrollTables {
             scrolls: HashMap::default(),
             requests: Default::default(),
             wheel_lock: Default::default(),
+            fingers_down: false,
+            flings_after_lift: Vec::new(),
             trackpad: super::trackpad::State::Idle,
             free_pan: None,
             drag_edge: Default::default(),

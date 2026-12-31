@@ -133,6 +133,10 @@ impl RuntimeCore {
         // as part of the trackpad run.
         let ev = if moved {
             let notched = self.scroll.wheel_notched(self.now_clock(), ev.notch, source_known);
+            // A notch is a mouse wheel's, which has no fingers on a pad.
+            if notched {
+                self.scroll.fingers_down = false;
+            }
             if ev.notch && !notched {
                 { let mut _ev = ev; _ev.notch = false; _ev.precise = true; _ev.ticks = None; _ev.ticks_x = None; _ev }
             } else {

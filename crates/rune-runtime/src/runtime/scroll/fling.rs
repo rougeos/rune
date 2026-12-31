@@ -369,6 +369,22 @@ fn wall_impact(pos: f64, target: f64, v: f32, dt64: f64, brake: CoastBrake) -> (
 }
 
 impl RuntimeCore {
+    /// The fingers lifted: the flings that waited for it start, unless the lift threw their view,
+    /// which then glides as the hand left it.
+    #[doc(hidden)] pub fn start_flings_after_lift(&mut self) {
+        self.scroll.fingers_down = false;
+        let waiting = std::mem::take(&mut self.scroll.flings_after_lift);
+        for fling in waiting {
+            let thrown = self.scroll_viewport_on(&fling.0, false, true).is_some_and(|i| {
+                let id = self.tree.node(i).id;
+                self.scroll.scrolls.get(&id).is_some_and(|st| st.mode.coast() != 0.0 || st.mode.glide().is_some_and(|v| v != 0.0))
+            });
+            if !thrown {
+                self.apply_scroll_flings(vec![fling], false);
+            }
+        }
+    }
+
     /// Applies queued `Tx::fling` / `Tx::fling_with` requests in call order, releasing each
     /// resolved viewport's scrolled axes into touch-parity exponential or constant-deceleration
     /// momentum (or immediate snap/clamp when `snaps`, `reduced_motion`, or `settled`).
@@ -380,6 +396,16 @@ impl RuntimeCore {
         let track_hand = self.tracks_hand_scroll_hover();
         let now = self.now_clock();
         for (key, velocity, options) in flings {
+            let held = options.while_held();
+            if held != crate::el::FlingWhileHeld::Run {
+                self.scroll.flings_after_lift.retain(|w| w.0 != key);
+                if self.scroll.fingers_down {
+                    if held == crate::el::FlingWhileHeld::AfterLift {
+                        self.scroll.flings_after_lift.push((key, velocity, options));
+                    }
+                    continue;
+                }
+            }
             let keep_reduced = options.keeps_under_reduced_motion();
             let instant = snaps || (self.reduced_motion && !keep_reduced) || self.settled;
             let curve = match options.constant_deceleration() {
