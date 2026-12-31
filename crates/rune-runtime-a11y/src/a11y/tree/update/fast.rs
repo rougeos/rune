@@ -148,6 +148,13 @@ pub(super) fn classify(
         const MASK: u16 = A::TRACKS | A::GROWTH | A::SCALE_SETTLE | A::TEXT_FLIGHT;
         (view.anim_sources() & MASK) != 0
     };
+    // The scroll-only update rewrites scroller nodes. A presentational scroller has none, so what
+    // it moves takes the full or incremental walk.
+    let moves_without_node = || {
+        view.scrolls().keys().any(|&id| {
+            view.index_of_id(id).is_some_and(|i| matches!(view.node(i).role(), "none" | "presentation"))
+        })
+    };
     if tree.drawn_gen != 0
         && live_geom_clean
         && !non_scroll_spatial
@@ -156,6 +163,7 @@ pub(super) fn classify(
             text_fills: stamp.text_fills,
             ..prev.clone()
         }) == *stamp
+        && !moves_without_node()
     {
         return FastOutcome::ScrolledOnly;
     }
