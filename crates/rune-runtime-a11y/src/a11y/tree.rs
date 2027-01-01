@@ -737,6 +737,11 @@ fn urgent_non_commit(view: SemanticView<'_>, last: &Stamp) -> bool {
 
 /// The whole tree now, whether or not a client listens: `--tree` and tests read it.
 #[doc(hidden)] pub fn accessibility_tree(view: SemanticView<'_>) -> TreeUpdate {
+    // Committed and not drawn: a new window, or a covered one rebuilt with more nodes. There is
+    // no box to read for them, so there is no tree to give yet.
+    if view.drawn().len() < view.nodes().len() {
+        return TreeUpdate { nodes: Vec::new(), tree: Some(tree_info()), tree_id: TreeId::ROOT, focus: ROOT, kind: UpdateKind::Full };
+    }
     let modal_mask = node::modal_mask(view);
     let rels = Relations::with_modal_mask(modal_mask.as_ref());
     let found = walk::walk(view, modal_mask.as_ref(), &rels);

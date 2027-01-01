@@ -601,7 +601,9 @@ fn node_text_origin_with(view: SemanticView<'_>, i: usize, spec: &TextSpec, layo
     view: SemanticView<'a>,
     i: usize,
 ) -> Option<(Cow<'a, str>, LocalLines)> {
-    if uses_long_field(view, i) {
+    // An assistive client's selection can reach a node that a rebuild moved past the last
+    // frame's boxes, before the next frame.
+    if i >= view.drawn().len() || uses_long_field(view, i) {
         return None;
     }
     let n = view.node(i);
