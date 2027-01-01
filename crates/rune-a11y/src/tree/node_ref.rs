@@ -60,6 +60,12 @@ impl<'a> NodeRef<'a> {
         self.tree.resolved_focus_id_ignoring_host() == Some(self.id)
     }
 
+    /// The node of this tree that has the focus, whether or not the host has it.
+    #[inline]
+    pub fn focused_node_in_tree(&self) -> Option<NodeRef<'a>> {
+        self.tree.resolved_focus_id_ignoring_host().and_then(|id| self.tree.node_by_id(id))
+    }
+
     #[inline]
     pub fn is_focused(&self) -> bool {
         self.tree.resolved_focus_id() == Some(self.id)
