@@ -131,6 +131,10 @@ use crate::platform::layer_shell_machine::scale::SurfaceScale;
     #[doc(hidden)] pub phase: Phase,
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     #[doc(hidden)] pub layer: Option<crate::platform::layer_shell::LayerSurface>,
+    /// The configured size `layer` waits with, and until when, where its device makes no second
+    /// swapchain yet (`swapchain_settle`).
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    held: Option<((u32, u32), Instant)>,
 }
 
 impl PendingLayer {
@@ -153,6 +157,12 @@ impl PendingLayer {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     #[doc(hidden)] pub fn layer_mut(&mut self) -> Option<&mut crate::platform::layer_shell::LayerSurface> {
         self.layer.as_mut()
+    }
+
+    /// When a configured layer surface that waits for its device may be attached.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[doc(hidden)] pub fn held_until(&self) -> Option<Instant> {
+        self.held.filter(|_| self.layer.is_some()).map(|(_, until)| until)
     }
 
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
@@ -345,6 +355,7 @@ impl OverlayCore {
             self.pending_layer.layer = None;
         }
         self.pending_layer.layer = Some(layer);
+        self.pending_layer.held = None;
         self.layer_drop_sync = Some(drop_key);
         StartLayer::Started
     }
@@ -386,7 +397,18 @@ impl OverlayCore {
                 }
                 return;
             }
-            let (width, height) = changes.size.unwrap_or((0, 0));
+            let size = changes.size.or(self.pending_layer.held.map(|(size, _)| size));
+            // The surface is committed, with its size and its zone; only its swapchain and first
+            // picture wait. A deadline wakes the loop (`wake_deadline`).
+            if let Some(until) = self.swapchain_wait() {
+                if let Some(scale) = changes.scale {
+                    let _ = step(&mut self.pending_layer.phase, Event::Scale(scale));
+                }
+                self.pending_layer.held = Some((size.unwrap_or((0, 0)), until));
+                return;
+            }
+            self.pending_layer.held = None;
+            let (width, height) = size.unwrap_or((0, 0));
             let effects = step(
                 &mut self.pending_layer.phase,
                 Event::Configured { width, height, scale: changes.scale },
@@ -432,6 +454,18 @@ impl OverlayCore {
         }
         #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
         let _ = app;
+    }
+
+    /// When the device this overlay would attach to may make another swapchain, if that is not
+    /// now (`swapchain_settle`). A device it has yet to make may at once.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    fn swapchain_wait(&self) -> Option<Instant> {
+        self.gpu.clone()
+            .or_else(|| self.gpu_pool.borrow().upgrade())
+            .or_else(crate::render::live_surface_gpu)
+            .filter(|gpu| !gpu.is_lost())?
+            .settle.as_ref()?
+            .wait(crate::time::now())
     }
 
     /// Applies a live `zwlr_layer_surface_v1.configure` size while preserving newer unflushed

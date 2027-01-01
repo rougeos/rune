@@ -120,6 +120,9 @@ fn finish_configure(errors: rune_gpu::health::ScopeErrors, config: &rune_gpu::Su
     }
     finish_configure(errors, config)?;
     configured(surface);
+    if let Some(settle) = &gpu.settle {
+        settle.configured();
+    }
     Ok(())
 }
 

@@ -101,6 +101,8 @@ impl OverlayCore {
                 _ => None,
             }
         }).flatten()).min();
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        let deadline = deadline.into_iter().chain(self.pending_layer.held_until()).min();
         deadline.into_iter().chain(self.backoff.deadline().filter(|_| self.presence.drawing())).chain(self.presence.deadline())
             .chain(self.hidden_pace.deadline().filter(|_| !self.presence.drawing()))
             .chain((self.presence.shown() && self.files.pointer.is_some()).then(|| crate::time::now() + crate::window::DROP_SAMPLE))
