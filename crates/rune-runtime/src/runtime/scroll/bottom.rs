@@ -259,6 +259,15 @@ impl ScrollState {
         st.let_down = detach;
         return false;
     }
+    if matches!(aim, GlideTo::Snap(_))
+        && let Some((step, after)) = crate::scroll_feel::glide_step_onto(v, to - st.offset, dt)
+    {
+        // A speed under 1 pt/s has less than a tenth of a point left (`offset::LAND`).
+        let moving = after.abs() > 1.0;
+        st.offset = if moving { st.offset + step } else { to };
+        st.mode = if moving { st.mode.to_glide_with(after, aim, direct) } else { st.mode.to_rest() };
+        return moving;
+    }
     let (moving, glide) = scroll_offset::step_y_glide(st, v, to, dt);
     st.mode = match glide {
         Some(v) => st.mode.to_glide_with(v, aim, direct),

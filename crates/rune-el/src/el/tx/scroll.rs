@@ -29,6 +29,17 @@ pub use glide::{ScrollAlign, ScrollGlide};
 pub struct ScrollFling {
     deceleration: Option<f32>,
     keep_under_reduced_motion: bool,
+    without_snap: bool,
+    held: FlingWhileHeld,
+}
+
+/// What a fling asked while a trackpad gesture is open (fingers on the pad) does.
+#[doc(hidden)] #[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum FlingWhileHeld {
+    #[default]
+    Run,
+    AfterLift,
+    Dropped,
 }
 
 impl Default for ScrollFling {
@@ -43,6 +54,8 @@ impl ScrollFling {
         Self {
             deceleration: None,
             keep_under_reduced_motion: false,
+            without_snap: false,
+            held: FlingWhileHeld::Run,
         }
     }
 
@@ -56,6 +69,8 @@ impl ScrollFling {
         Self {
             deceleration: Some(pt_per_s2),
             keep_under_reduced_motion: false,
+            without_snap: false,
+            held: FlingWhileHeld::Run,
         }
     }
 
@@ -71,6 +86,43 @@ impl ScrollFling {
     pub const fn keep_under_reduced_motion(mut self, on: bool) -> Self {
         self.keep_under_reduced_motion = on;
         self
+    }
+
+    /// This fling runs its own course on a scroll-snapping view and comes to rest where it ends,
+    /// as for a view that scrolls by itself until the app stops it.
+    #[inline]
+    #[must_use]
+    pub const fn without_snap(mut self) -> Self {
+        self.without_snap = true;
+        self
+    }
+
+    /// Nothing moves by itself under the fingers: asked while a trackpad gesture is open, this
+    /// fling waits, and starts when the fingers lift without throwing the view. A throw drops it,
+    /// as do [`Tx::stop_scroll`] and a newer such request for the same key. With no gesture open
+    /// (a mouse wheel, the pointer alone) it starts at once.
+    #[inline]
+    #[must_use]
+    pub const fn after_lift(mut self) -> Self {
+        self.held = FlingWhileHeld::AfterLift;
+        self
+    }
+
+    /// Asked while a trackpad gesture is open, this fling is dropped, with any waiting for the
+    /// same key: for one that only brakes a scroll which then never ran.
+    #[inline]
+    #[must_use]
+    pub const fn unless_held(mut self) -> Self {
+        self.held = FlingWhileHeld::Dropped;
+        self
+    }
+
+    #[doc(hidden)] pub const fn while_held(self) -> FlingWhileHeld {
+        self.held
+    }
+
+    #[doc(hidden)] pub const fn skips_snap(self) -> bool {
+        self.without_snap
     }
 
     #[doc(hidden)] pub const fn constant_deceleration(self) -> Option<f32> {

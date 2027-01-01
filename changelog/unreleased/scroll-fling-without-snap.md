@@ -1,0 +1,1 @@
+- Added `ScrollFling::without_snap`: a fling on a scroll-snapping view that does not snap.

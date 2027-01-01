@@ -601,6 +601,7 @@ impl RuntimeCore {
         let queued = self.wheel_queued(Some(gesture));
         let pending = self.wheel_pending();
         self.scroll.wheel_began_at(now, queued, pending, explicit_momentum);
+        self.scroll.fingers_down = true;
         if self.scroll.trackpad_momentum() || (self.scroll.physics.has_active() && !self.scroll.wheel_momentum()) {
             self.trackpad_began(self.input_clock());
         }
@@ -628,6 +629,7 @@ impl RuntimeCore {
                 self.trackpad_ended(self.input_clock());
             }
         }
+        self.start_flings_after_lift();
     }
 
     /// The window lost the pointer or focus: a gesture in progress won't report its end here.
@@ -635,6 +637,8 @@ impl RuntimeCore {
         self.scroll.web_wheel_phase.reset();
         let pending = self.wheel_pending();
         self.scroll.wheel_lost(pending);
+        self.scroll.fingers_down = false;
+        self.scroll.flings_after_lift.clear();
         self.finish_phased_wheel_snaps();
         self.trackpad_lost();
     }
