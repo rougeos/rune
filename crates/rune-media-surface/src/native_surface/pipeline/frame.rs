@@ -96,16 +96,9 @@ pub(super) fn color_uniform(
     color: ColorInfo,
     srgb_blend: bool,
     opacity: f32,
-    premultiplied: bool,
 ) -> [f32; 4] {
     let invert = if opacity.is_sign_negative() {
         SURFACE_FLAG_INVERT as f32
-    } else {
-        0.0
-    };
-    // Only BGRA carries alpha the shader multiplies in; video formats are opaque.
-    let premultiplied = if premultiplied && format == Format::Bgra {
-        SURFACE_FLAG_PREMULTIPLIED as f32
     } else {
         0.0
     };
@@ -119,8 +112,7 @@ pub(super) fn color_uniform(
             ColorGamut::DisplayP3 => 2.0,
             ColorGamut::Bt2020 => 8.0,
             _ => 0.0,
-        } + invert
-            + premultiplied,
+        } + invert,
         match (srgb_blend, color.transfer) {
             (false, Transfer::Srgb) => 0.0,
             (false, Transfer::Bt709) => 1.0,
@@ -404,7 +396,8 @@ impl SurfaceRenderer {
                     if let Some(ycbcr) = active_ycbcr {
                         c[0] = if ycbcr.opaque_alpha { 1.0 } else { 0.0 };
                     }
-                    if meta.premultiplied_alpha || d.surface.is_premultiplied() {
+                    // Only BGRA carries alpha the shader multiplies in; video formats are opaque.
+                    if meta.premultiplied_alpha || d.surface.is_premultiplied() && meta.format == Format::Bgra {
                         c[1] += COLOR_FLAG_PREMULTIPLIED as f32;
                     }
                     c

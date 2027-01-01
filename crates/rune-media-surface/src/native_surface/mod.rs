@@ -104,7 +104,7 @@ pub mod windows;
 pub(crate) use draw::NO_CLIP;
 #[doc(hidden)]
 pub use draw::SurfaceStamp;
-pub use draw::{SURFACE_FLAG_INVERT, SURFACE_FLAG_PREMULTIPLIED, SurfaceDraw};
+pub use draw::{SURFACE_FLAG_INVERT, SurfaceDraw};
 pub use fence::{FenceWaitMode, ProducerFence};
 pub use gpu_frame::{GpuFrame, GpuFrameContract, GpuFrameHandle};
 pub(crate) use hdr::sanitize_peak_nits;
