@@ -90,9 +90,10 @@ impl RetiredCpu {
 ///
 /// Opaque windows follow [`crate::window::CpuFirst::opens_on_cpu_with_pool`]. On Wayland, visible
 /// transparent windows also open on the CPU (with `wl_shm` `ARGB8888` buffers) under
-/// [`crate::window::CpuFirst::Auto`] or [`crate::window::CpuFirst::Gpu`] with
-/// [`crate::gpu::fallback::Policy::Automatic`], then hand over to the GPU once ready.
-/// `CpuFirst::Off`, `CpuFirst::Only`, a pinned `WGPU_ADAPTER_NAME`, and X11 transparent windows
+/// [`crate::window::CpuFirst::Auto`], [`crate::window::CpuFirst::Gpu`] or
+/// [`crate::window::CpuFirst::Only`] with [`crate::gpu::fallback::Policy::Automatic`], then
+/// (but for `Only`) hand over to the GPU once ready.
+/// `CpuFirst::Off`, a pinned `WGPU_ADAPTER_NAME`, and X11 transparent windows
 /// keep the GPU-first path (with `transparent_gpu_fallback` on pre-swapchain failure).
 #[doc(hidden)]
 pub const fn opens_on_cpu_with_pool(
@@ -104,7 +105,7 @@ pub const fn opens_on_cpu_with_pool(
     pool_gpu: Option<rune_gpu::DeviceType>,
 ) -> bool {
     let allow_transparent = wayland
-        && matches!(mode, crate::window::CpuFirst::Auto | crate::window::CpuFirst::Gpu)
+        && matches!(mode, crate::window::CpuFirst::Auto | crate::window::CpuFirst::Gpu | crate::window::CpuFirst::Only)
         && matches!(policy, crate::gpu::fallback::Policy::Automatic);
     mode.opens_on_cpu_with_pool(policy, transparent && !allow_transparent, has_gpu, pool_gpu)
 }
