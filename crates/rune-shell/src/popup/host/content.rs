@@ -146,6 +146,16 @@ impl PopupContent {
         }
     }
 
+    /// What a frame's own pass queued (hover, told by the pass that draws once a scroll has come
+    /// to rest under a still pointer) is handled by one more frame, at once. A popup gets none
+    /// otherwise: it waits for a frame callback, which a frame that changed nothing may not get
+    /// until something else is drawn.
+    fn hear_queued(&mut self) {
+        if self.inner.has_pending_input() {
+            let _ = self.inner.frame_after_gap(0.0);
+        }
+    }
+
     #[doc(hidden)] pub fn motion_is_due(&self, now: Instant) -> bool {
         self.motion.is_due(now)
     }
@@ -290,6 +300,7 @@ impl PopupContent {
         let gap = self.motion.gap_for_frame(now);
         let _ = self.inner.frame_after_gap(gap);
         let _ = self.apply_initial_autofocus();
+        self.hear_queued();
         self.motion
             .record_after_frame(now, self.inner.animating(), self.inner.next_wake());
         self.last_clock = Some(now);
@@ -354,6 +365,7 @@ impl PopupContent {
             stepped = true;
         }
         if stepped {
+            self.hear_queued();
             self.motion
                 .record_after_frame(now, self.inner.animating(), self.inner.next_wake());
             self.last_clock = Some(now);
