@@ -46,6 +46,9 @@ pub struct Gpu {
     /// Cached adapter PCI vendor ID so per-frame and trim checks avoid `adapter.get_info()` heap allocations.
     #[cfg(not(target_arch = "wasm32"))]
     #[doc(hidden)] pub vendor: u32,
+    /// Holds back this device's second swapchain on a driver that needs it (`swapchain_settle`).
+    #[cfg(not(target_arch = "wasm32"))]
+    #[doc(hidden)] pub settle: Option<super::swapchain_settle::Settle>,
     /// Static reason when this adapter forces whole frames (no partial damage / `Present1` rects).
     #[cfg(not(target_arch = "wasm32"))]
     #[doc(hidden)] pub whole_frames_reason: Option<&'static str>,

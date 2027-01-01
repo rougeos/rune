@@ -30,6 +30,8 @@ impl Gpu {
             let windows_build = None;
             rune_gpu::present_policy::whole_frames_reason_for_build(&info, windows_build)
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        let settle = crate::render::swapchain_settle::Settle::for_device(&info);
         let outline_gliding = rune_gpu::present_policy::outline_gliding_for_adapter(&info);
         crate::render::gpu_events::record_ready(draws_surfaces, backend);
         crate::render::ensure_host_services();
@@ -58,6 +60,8 @@ impl Gpu {
             backend,
             #[cfg(not(target_arch = "wasm32"))]
             vendor,
+            #[cfg(not(target_arch = "wasm32"))]
+            settle,
             #[cfg(not(target_arch = "wasm32"))]
             whole_frames_reason,
             outline_gliding,

@@ -25,6 +25,8 @@ mod facade;
     #[doc(hidden)] pub fn discard() {}
 }
 #[doc(hidden)] pub mod surface_setup;
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)] pub mod swapchain_settle;
 #[cfg(any(target_os = "linux", all(any(test, feature = "test-hooks"), not(target_arch = "wasm32"))))]
 #[doc(hidden)] pub mod vulkan_icd;
 #[cfg(not(target_arch = "wasm32"))]
