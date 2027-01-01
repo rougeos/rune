@@ -9,6 +9,7 @@ use super::*;
 #[doc(hidden)] pub mod edge;
 #[doc(hidden)] pub mod fling;
 #[doc(hidden)] pub mod hold;
+#[doc(hidden)] pub mod free_pan;
 #[doc(hidden)] pub mod mode;
 #[doc(hidden)] pub mod nudge;
 #[doc(hidden)] pub mod offset;

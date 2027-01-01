@@ -14,6 +14,7 @@ macro_rules! eprintln {
 #[doc(hidden)]
 pub mod a11y;
 pub mod runtime;
+pub mod scroll_feel;
 
 #[doc(hidden)]
 #[allow(unused_imports)]

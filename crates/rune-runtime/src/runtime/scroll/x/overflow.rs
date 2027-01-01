@@ -43,7 +43,7 @@ impl requests::ScrollTables {
         let defer_x = st.defer_upper_clamp[0];
         let max = if defer_x { st.x.max.max(st.x.offset).max(f64::from(f32::MAX) * 0.5) } else { st.x.max };
         let stepped = if elastic {
-            let brake = scroll_fling::CoastBrake::from_decel(st.coast_decel[0], shared_t_stop);
+            let brake = scroll_fling::CoastBrake::from_decel(st.coast_decel[0], shared_t_stop, st.coast_trackpad[0]);
             st.x.motion.step_elastic(&mut st.x.offset, max, dt, allow_rubber, instant, brake)
         } else if let Some(stepped) = scroll_offset::step_x_tween(st, max, dt, settled) {
             stepped

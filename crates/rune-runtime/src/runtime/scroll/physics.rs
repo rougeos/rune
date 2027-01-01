@@ -73,6 +73,8 @@ pub(super) struct Stretcher {
     curve: StretchCurve,
     physics: Option<SharedScrollPhysics>,
     view_len: f64,
+    /// The length the built-in curve's stretch tends to on this axis.
+    pub(crate) rubber_len: f64,
 }
 
 #[inline]
@@ -84,7 +86,7 @@ impl Stretcher {
     #[inline]
     pub(super) fn stretch(&self, raw: f64, max: f64) -> f64 {
         let Some(p) = &self.physics else {
-            return self.curve.stretch(raw, max);
+            return self.curve.stretch_in(raw, max, self.rubber_len);
         };
         let hi = clamp_max(max);
         if !raw.is_finite() {
@@ -102,7 +104,7 @@ impl Stretcher {
     #[inline]
     pub(super) fn inv_stretch(&self, offset: f64, max: f64) -> f64 {
         let Some(p) = &self.physics else {
-            return self.curve.inv_stretch(offset, max);
+            return self.curve.inv_stretch_in(offset, max, self.rubber_len);
         };
         let hi = clamp_max(max);
         if !offset.is_finite() {
@@ -185,7 +187,7 @@ impl RuntimeCore {
     ) -> Stretcher {
         let physics = self.scroll_physics_for(id);
         let view_len = if physics.is_some() { self.scroll_view_len(id, horizontal) } else { 0.0 };
-        Stretcher { curve, physics, view_len }
+        Stretcher { curve, physics, view_len, rubber_len: self.rubber_len(id, horizontal) }
     }
 
     /// Resolves the [`HostMomentum`] policy for an incoming phased/momentum precise wheel event,
@@ -283,6 +285,8 @@ impl RuntimeCore {
             return;
         }
         if let Some(st) = self.scroll.scrolls.get_mut(&id) {
+            let (off, max) = if horizontal { (st.x.offset, st.x.max) } else { (st.offset, st.max) };
+            let offset_vel = crate::runtime::scroll_touch::lift_speed(off, max, offset_vel, st.rubber_len[usize::from(!horizontal)]);
             if horizontal { st.x.set_coast(offset_vel); } else { st.mode = st.mode.to_momentum(offset_vel); }
         }
     }

@@ -2,7 +2,8 @@
 use super::*;
 use crate::runtime::scroll_mode::{self, Event as ModeEvent};
 
-/// Scroll momentum decay (iOS normal: 0.998 per ms).
+/// Rune's default scroll momentum decay (iOS normal: 0.998 per ms); the decay in effect is
+/// `crate::scroll_feel::scroll_decay()`.
 #[doc(hidden)] pub const SCROLL_DECAY: f32 = 2.002;
 
 #[inline]
@@ -557,6 +558,7 @@ impl RuntimeCore {
                         crate::runtime::scroll_fling::CoastBrake::from_decel(
                             st.coast_decel[1],
                             shared_t_stop,
+                            st.coast_trackpad[1],
                         ),
                     );
                 let _ = scroll_mode::step(
@@ -651,16 +653,16 @@ impl RuntimeCore {
                         st.frame_scroll_motion = true;
                         stepped_motion = true;
                         let before = st.offset;
-                        // Exact for exponential decay, so a long frame carries the same distance as
+                        // Exact for the glide's curve, so a long frame carries the same distance as
                         // the short frames it stands for.
-                        let decay = (-SCROLL_DECAY * dt).exp();
-                        st.offset += f64::from(v * (1.0 - decay) / SCROLL_DECAY);
+                        let (step, after) = crate::scroll_feel::glide_step(v, dt);
+                        st.offset += step;
                         let edge = st.offset <= 0.0 || (!defer_y && st.offset >= st.max);
                         st.mode = if edge {
                             st.let_down = sp.stick_bottom && v < 0.0 && st.max <= 0.5;
                             st.mode.to_rest()
                         } else {
-                            st.mode.to_momentum(v * decay)
+                            st.mode.to_momentum(after)
                         };
                         note_offset_source(st, before, crate::ScrollSource::Momentum);
                         if track_hand && dt > 0.0 && (st.offset.clamp(0.0, st.max) - before).abs() > 1e-6 {

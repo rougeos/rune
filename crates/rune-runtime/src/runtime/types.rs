@@ -261,6 +261,9 @@ impl GlideTo {
     /// touch-parity `TOUCH_END_COAST_VEL` stop cutoff and rubber-band rebound
     /// (`runtime/scroll/fling.rs`).
     #[doc(hidden)] pub coast_elastic: [bool; 2],
+    /// Whether the elastic coast on `[x, y]` was let go by trackpad fingers (a free pan): it
+    /// stops as a trackpad pan's glide does (`scroll_fling::CoastBrake::Trackpad`).
+    #[doc(hidden)] pub coast_trackpad: [bool; 2],
     /// Per-axis constant deceleration (`pt/s²`) for an in-flight `Tx::fling_with` linear coast
     /// (`0.0` = touch-parity exponential `SCROLL_DECAY`, `> 0.0` = constant linear deceleration
     /// until exact rest `v == 0.0`).
@@ -282,6 +285,9 @@ impl GlideTo {
     #[doc(hidden)] pub paint_scroll_idx: Option<usize>,
     /// Defer upper-bound clamping on `[x, y]` until the next layout commit (`Tx::shift_scroll_ends` under `live_only`).
     #[doc(hidden)] pub defer_upper_clamp: [bool; 2],
+    /// The viewport's length on `[x, y]` when a hand last pulled it, for `ScrollFeel::
+    /// rubber_length` (0 before; `scroll_feel::rubber_len` turns it into the stretch's length).
+    #[doc(hidden)] pub rubber_len: [f64; 2],
 }
 
 impl ScrollState {
@@ -289,6 +295,7 @@ impl ScrollState {
     #[inline]
     #[doc(hidden)] pub fn clear_fling_axis(&mut self, axis: usize) {
         self.coast_elastic[axis] = false;
+        self.coast_trackpad[axis] = false;
         self.coast_decel[axis] = 0.0;
         self.coast_keep_reduced[axis] = false;
         self.fling_snap[axis] = false;

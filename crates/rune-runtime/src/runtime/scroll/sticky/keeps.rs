@@ -110,6 +110,7 @@ fn sync_touch_keep_shift(
     before: f64,
     after: f64,
     max: f64,
+    len: f64,
 ) {
     let scroll_touch::TouchHold::Active(curve) = scroll_touch::TouchScroll::hold_for(*touch, id, false) else {
         return;
@@ -118,7 +119,7 @@ fn sync_touch_keep_shift(
         return;
     }
     let max = max.max(0.0);
-    let raw_delta = curve.inv_stretch(after, max) - curve.inv_stretch(before, max);
+    let raw_delta = curve.inv_stretch_in(after, max, len) - curve.inv_stretch_in(before, max, len);
     if raw_delta != 0.0 && raw_delta.is_finite() {
         let _ = scroll_touch::step(touch, scroll_touch::TouchEvent::AnchorShift { id, horizontal: false, delta: raw_delta });
     }
@@ -380,7 +381,8 @@ impl RuntimeCore {
                 if actual.abs() > 1e-6 {
                     st.note_anchor_shift(actual);
                     st.note_source(crate::ScrollSource::Programmatic);
-                    sync_touch_keep_shift(self.pointer.touch_scroll_mut(), id, before, to, max);
+                    let len = crate::scroll_feel::rubber_len(st.rubber_len[1]);
+                    sync_touch_keep_shift(self.pointer.touch_scroll_mut(), id, before, to, max, len);
                 }
                 st.keep_land(stick && (!growing || end_clamped));
                 moved = true;
@@ -483,7 +485,8 @@ impl RuntimeCore {
             st.keep_land(stick && (!growing || end_clamped) && (delta >= 0.0 || (k.explicit && giving)));
             st.keep_moved();
             st.note_source(crate::ScrollSource::Programmatic);
-            sync_touch_keep_shift(self.pointer.touch_scroll_mut(), id, before, to, max);
+            let len = crate::scroll_feel::rubber_len(st.rubber_len[1]);
+            sync_touch_keep_shift(self.pointer.touch_scroll_mut(), id, before, to, max, len);
             moved = true;
         }
         // Clear one-shot final give_way marker once this pass has consumed it so subsequent

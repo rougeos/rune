@@ -3,7 +3,7 @@
 
 use super::super::touch::{DEFAULT_END_COAST_VEL, TOUCH_END_COAST_VEL, TouchScroll};
 use super::super::trackpad::{self, host::HostOverscroll};
-use super::super::{NodeId, RuntimeCore, SCROLL_DECAY, ScrollMode, ScrollState, XMotion};
+use super::super::{NodeId, RuntimeCore, ScrollMode, ScrollState, XMotion};
 use crate::ScrollPhase;
 
 /// Shared, borrow-free gesture context sampled once per scroll-watch pass.
@@ -79,8 +79,7 @@ fn project_coast(offset: f64, max: f64, v: f32, decel: f32, stop_vel: f32) -> f6
     let travel = if decel.is_finite() && decel > 0.0 {
         v64.signum() * (v64 * v64) / (2.0 * f64::from(decel))
     } else {
-        let rem = (v64.abs() - f64::from(stop_vel.max(0.0))).max(0.0);
-        v64.signum() * rem / f64::from(SCROLL_DECAY)
+        crate::scroll_feel::glide_distance(v, stop_vel.max(0.0))
     };
     let end = offset + travel;
     if end.is_finite() { end.clamp(0.0, hi) } else { offset.clamp(0.0, hi) }

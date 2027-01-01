@@ -91,6 +91,8 @@ impl Host {
             use crate::input::momentum_pace::{MomentumReport, PushOutcome, supports_refresh_period};
             use crate::window::surface::native::MomentumWheelMeta;
 
+            // The host's choice; a scroll physics with its own glide (`ScrollFeel::own_glide`)
+            // overrides it where it is read, so this write does not take the app's glide away.
             self.app.rt_mut().set_host_trackpad_momentum(true);
             let pace_period = if !bypass_pace && !l.native.mode.cpu_draws() {
                 l.native

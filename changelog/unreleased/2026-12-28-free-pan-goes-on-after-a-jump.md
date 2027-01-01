@@ -1,0 +1,1 @@
+- An app's instant scroll of a viewport that two fingers are panning freely (`El::free_pan`) stays: the fingers go on from where it landed. Their next movement used to take the viewport back to where they had taken it.
