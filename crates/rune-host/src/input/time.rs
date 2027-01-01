@@ -162,7 +162,11 @@ fn native(_: Kind, event: &winit::event::WindowEvent) -> Option<Instant> {
         return None;
     }
     let now = crate::time::now();
-    since_server_ms(now, (clock_ns / 1_000_000) as u32, stamp)
+    // The stamp is cut to whole milliseconds, and so is the clock here: without what the clock's
+    // reading has past its millisecond, each event is dated up to 1 ms late by a different amount,
+    // and the spacing a flick's glide is launched from with them.
+    since_server_ms(now, (clock_ns / 1_000_000) as u32, stamp)?
+        .checked_sub(std::time::Duration::from_nanos(clock_ns % 1_000_000))
 }
 
 #[cfg(not(unix))]
