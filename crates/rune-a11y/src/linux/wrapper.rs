@@ -702,6 +702,16 @@ impl NodeWrapper<'_> {
         let old_mid = &old_tail[..old_tail.len() - suffix];
         let new_mid = &new_tail[..new_tail.len() - suffix];
         let id = self.id();
+        // The same children in another order: adds and removes alone say nothing of that.
+        let old_at: FxHashMap<NodeId, usize> = old_mid.iter().enumerate().map(|(i, &c)| (c, i)).collect();
+        let kept: Vec<usize> = new_mid.iter().filter_map(|c| old_at.get(c).copied()).collect();
+        let mut told_anew = None;
+        if !kept.is_sorted() {
+            match self.notify_new_order(adapter, prefix, old_mid, new_mid, &old_at, &kept) {
+                NewOrder::Said => return,
+                NewOrder::TellAnew(child) => told_anew = Some(child),
+            }
+        }
         if old_mid.is_empty()
             || new_mid.is_empty()
             || (old_mid.len() <= LINEAR_DIFF_LIMIT && new_mid.len() <= LINEAR_DIFF_LIMIT)
@@ -716,20 +726,146 @@ impl NodeWrapper<'_> {
                     adapter.emit_object_event(id, ObjectEvent::ChildRemoved(child));
                 }
             }
-            return;
-        }
-        let old_set: FxHashSet<NodeId> = old_mid.iter().copied().collect();
-        for (offset, &child) in new_mid.iter().enumerate() {
-            if !old_set.contains(&child) {
-                adapter.emit_object_event(id, ObjectEvent::ChildAdded(prefix + offset, child));
+        } else {
+            let old_set: FxHashSet<NodeId> = old_mid.iter().copied().collect();
+            for (offset, &child) in new_mid.iter().enumerate() {
+                if !old_set.contains(&child) {
+                    adapter.emit_object_event(id, ObjectEvent::ChildAdded(prefix + offset, child));
+                }
+            }
+            drop(old_set);
+            let new_set: FxHashSet<NodeId> = new_mid.iter().copied().collect();
+            for &child in old_mid {
+                if !new_set.contains(&child) {
+                    adapter.emit_object_event(id, ObjectEvent::ChildRemoved(child));
+                }
             }
         }
-        drop(old_set);
+        // An index of -1 says that the place is not known: a reader drops the list of children that
+        // it keeps and asks again (libatspi, cache_process_children_changed).
+        if let Some(child) = told_anew {
+            adapter.emit_object_event(id, ObjectEvent::ChildAdded(usize::MAX, child));
+        }
+    }
+
+    /// Tells of children in another order as AT-SPI has it: each that changes its place is removed
+    /// and added at once, its index the one that holds at that word. The longest run already in
+    /// order stays, and the run holds the child with the focus, or else a chosen one. A chosen
+    /// child that has to move is only added, which moves it for a reader that has it, so that it is
+    /// never told as gone.
+    fn notify_new_order(
+        &self,
+        adapter: &TreeAdapter,
+        prefix: usize,
+        old_mid: &[NodeId],
+        new_mid: &[NodeId],
+        old_at: &FxHashMap<NodeId, usize>,
+        kept: &[usize],
+    ) -> NewOrder {
+        /// Above this many moves, one word that has the reader ask again is cheaper.
+        const MOVE_LIMIT: usize = 64;
+        // The child that the focus is at or in, found from the focused node up.
+        let mut focused = None;
+        let mut node = self.0.focused_node_in_tree();
+        while let Some(current) = node {
+            let parent = current.filtered_parent(&filter);
+            if parent.as_ref().is_some_and(|parent| parent.id() == self.id()) {
+                focused = Some(current.id());
+                break;
+            }
+            node = parent;
+        }
+        let mut chosen = FxHashSet::default();
+        for child in self.0.filtered_children(&filter).skip(prefix).take(new_mid.len()) {
+            if child.is_selected() == Some(true) {
+                chosen.insert(child.id());
+            }
+        }
+        let anchor = focused
+            .filter(|id| old_at.contains_key(id))
+            .or_else(|| new_mid.iter().copied().find(|id| chosen.contains(id) && old_at.contains_key(id)));
+        let stays = longest_in_order(kept, anchor.map(|id| old_at[&id]), new_mid, old_at);
+        let moved: Vec<NodeId> = new_mid
+            .iter()
+            .copied()
+            .filter(|child| old_at.contains_key(child) && !stays.contains(child))
+            .collect();
+        if moved.len() > MOVE_LIMIT
+            && let Some(&child) = moved.iter().find(|child| !chosen.contains(child)).or(moved.first())
+        {
+            return NewOrder::TellAnew(child);
+        }
+
+        let id = self.id();
         let new_set: FxHashSet<NodeId> = new_mid.iter().copied().collect();
+        // What a reader that has heard every word so far holds.
+        let mut held: Vec<NodeId> = Vec::with_capacity(old_mid.len().max(new_mid.len()));
         for &child in old_mid {
-            if !new_set.contains(&child) {
+            if new_set.contains(&child) {
+                held.push(child);
+            } else {
                 adapter.emit_object_event(id, ObjectEvent::ChildRemoved(child));
             }
         }
+        let mut before = None;
+        for &child in new_mid {
+            if !stays.contains(&child) {
+                if let Some(at) = held.iter().position(|&c| c == child) {
+                    held.remove(at);
+                    if !chosen.contains(&child) {
+                        adapter.emit_object_event(id, ObjectEvent::ChildRemoved(child));
+                    }
+                }
+                let at = before
+                    .and_then(|b| held.iter().position(|&c| c == b))
+                    .map_or(0, |at| at + 1);
+                held.insert(at, child);
+                adapter.emit_object_event(id, ObjectEvent::ChildAdded(prefix + at, child));
+            }
+            before = Some(child);
+        }
+        NewOrder::Said
     }
+}
+
+/// What is left to say of children in another order.
+enum NewOrder {
+    Said,
+    /// Too many moved to name: this one is added at no known place.
+    TellAnew(NodeId),
+}
+
+/// The most children that are in the same order as before, as a set. With `anchor` (the old place of
+/// a child that must be one of them), the most among those that keep their order with it.
+fn longest_in_order(
+    kept: &[usize],
+    anchor: Option<usize>,
+    new_mid: &[NodeId],
+    old_at: &FxHashMap<NodeId, usize>,
+) -> FxHashSet<NodeId> {
+    let at_anchor = anchor.and_then(|a| kept.iter().position(|&old| old == a));
+    let usable = |i: usize| match (at_anchor, anchor) {
+        (Some(p), Some(a)) => i == p || (i < p && kept[i] < a) || (i > p && kept[i] > a),
+        _ => true,
+    };
+    // `ends[n]` is the index in `kept` of the smallest end of a run of n+1.
+    let mut ends: Vec<usize> = Vec::new();
+    let mut back: Vec<Option<usize>> = vec![None; kept.len()];
+    for i in (0..kept.len()).filter(|&i| usable(i)) {
+        let n = ends.partition_point(|&e| kept[e] < kept[i]);
+        back[i] = n.checked_sub(1).map(|n| ends[n]);
+        if n == ends.len() {
+            ends.push(i);
+        } else {
+            ends[n] = i;
+        }
+    }
+    let both: Vec<NodeId> = new_mid.iter().copied().filter(|c| old_at.contains_key(c)).collect();
+    let mut stays = FxHashSet::default();
+    let mut next = ends.last().copied();
+    while let Some(i) = next {
+        stays.insert(both[i]);
+        next = back[i];
+    }
+    stays
 }
