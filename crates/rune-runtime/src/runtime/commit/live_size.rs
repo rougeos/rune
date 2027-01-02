@@ -634,7 +634,6 @@ impl RuntimeCore {
                     && is_center_clamped(&taffy, n)
                 {
                     if let Some(p) = n.parent()
-                        && is_center_clamped(&taffy, n)
                         && taffy.style(slots[p].taffy).flex_direction().is_column()
                     {
                         let pn = &slots[p];
