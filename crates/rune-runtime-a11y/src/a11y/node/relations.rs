@@ -170,8 +170,9 @@ fn is_anchored_popup_modal(view: SemanticView<'_>, i: usize) -> bool {
 
 /// Whether node `j` and its ancestors pass non-modal accessibility visibility checks.
 #[doc(hidden)] pub fn in_tree_visible(view: SemanticView<'_>, j: usize) -> bool {
+    if super::super::tree::walk::inert_to_a11y(view, j) { return false; }
     let hidden = |n: &Node| {
-        n.a11y.hidden || n.hidden() || n.inert_to_a11y() || n.vis.opacity <= 0.01
+        n.a11y.hidden || n.hidden() || n.vis.opacity <= 0.01
             || view.is_exiting(n.id) || !view.scene_contains(n.id)
     };
     if hidden(view.node(j)) { return false; }
@@ -294,7 +295,7 @@ fn repeats_name(name: Option<&str>, text: &str) -> bool {
     let mut out = String::new();
     let visit = |j: usize, out: &mut String| -> bool {
         let n = view.node(j);
-        if n.a11y.hidden || n.inert_to_a11y() || n.role() == "list-marker" || n.vis.opacity <= 0.01 || n.is_secure() {
+        if n.a11y.hidden || super::super::tree::walk::inert_to_a11y(view, j) || n.role() == "list-marker" || n.vis.opacity <= 0.01 || n.is_secure() {
             return false;
         }
         if let Some(l) = n.label.as_deref().filter(|l| !l.trim().is_empty()) {

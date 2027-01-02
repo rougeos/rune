@@ -220,7 +220,7 @@ use crate::runtime::semantic::SemanticView;
             }
         }
         let anc_gone = parent.is_some_and(|p| (cache.node_flags[p] & F_SUBTREE_GONE) != 0);
-        let subtree_gone = anc_gone || n.a11y.hidden || n.hidden() || n.inert_to_a11y() || n.vis.opacity <= 0.01;
+        let subtree_gone = anc_gone || n.a11y.hidden || n.hidden() || walk::inert_to_a11y(view, slot) || n.vis.opacity <= 0.01;
         if subtree_gone {
             flags |= F_SUBTREE_GONE;
         }
@@ -248,7 +248,7 @@ use crate::runtime::semantic::SemanticView;
                 & (S1_ANC_FOCUS_DISABLED | S1_ANC_INVISIBLE | S1_ANC_EXITING))
                 == 0
                 && !is_exiting
-                && !n.inert_to_a11y()
+                && !walk::inert_to_a11y(view, slot)
                 && n.vis.opacity > 0.0
                 && { let (w, h) = view.node_size(n); w > 0.0 && h > 0.0 }
                 && view.allowed(slot)
@@ -304,7 +304,7 @@ use crate::runtime::semantic::SemanticView;
             child_s1 |= S1_ANC_FOCUS_DISABLED;
         }
         if (anc_s1 & S1_ANC_INVISIBLE) != 0
-            || n.inert_to_a11y()
+            || walk::inert_to_a11y(view, slot)
             || !matches!(n.vis.opacity.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater))
         {
             child_s1 |= S1_ANC_INVISIBLE;

@@ -226,7 +226,7 @@ impl InhState {
     {
         raw |= InhFlags::ANC_PRESS_DISABLED;
     }
-    if up.flags.has(InhFlags::ANC_INVISIBLE) || pn.inert_to_a11y() || pn.hidden() || pn.vis.opacity <= 0.0 {
+    if up.flags.has(InhFlags::ANC_INVISIBLE) || super::super::walk::inert_to_a11y(view, p) || pn.hidden() || pn.vis.opacity <= 0.0 {
         raw |= InhFlags::ANC_INVISIBLE;
     }
     if anc_exiting {
