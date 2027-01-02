@@ -464,6 +464,32 @@ impl WindowFrame<'_> {
             Presented::invalidate(&mut l.presented);
             self.host.idle = false;
         }
+        let gesture_active = self.gesture_keeps_pacing_active(submitted);
+        if !self.state.hidden {
+            let ambient = self.is_ambient_only_draw(
+                info,
+                exec_path,
+                window_moving,
+                surfaces_advanced,
+                trace_frames,
+                gesture_active,
+            );
+            #[cfg(target_os = "macos")]
+            if !ambient {
+                rest::note_active_frame_at(now);
+            }
+            let low = rest::low_memory();
+            let event = if ambient {
+                RestEvent::AmbientDrew { now, low }
+            } else {
+                RestEvent::Drew { now, low }
+            };
+            let effects = rest::step_with_delay(&mut self.host.rest, event, self.host.rest_after);
+            debug_assert!(
+                effects.is_empty(),
+                "post-draw rest event must not emit effects"
+            );
+        }
         #[cfg(target_os = "macos")]
         {
             let (frame_moving, frame_pending) = (self.host.frame_move_moving(), self.host.frame_move_pending());
