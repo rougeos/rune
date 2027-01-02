@@ -344,7 +344,7 @@ fn default_core_config() -> CoreConfig {
         presence_opt_in: false,
         text_drag_and_drop: true,
         srgb_blend: true,
-        dither: true,
+        dither: false,
         font_smoothing: crate::FontSmoothing::default(),
         text_tuning: crate::text::TextTuning::DEFAULT,
         respect_user_font_smoothing: true,

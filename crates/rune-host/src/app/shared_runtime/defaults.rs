@@ -73,7 +73,7 @@ impl Default for SharedWindowDefaults {
             font_smoothing: crate::FontSmoothing::default(),
             text_tuning: crate::text::TextTuning::DEFAULT,
             srgb_blend: true,
-            dither: true,
+            dither: false,
             vsync: true,
             present_mode: None,
             retain_large_damage: false,

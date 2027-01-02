@@ -365,7 +365,7 @@ impl PaintState {
             inh_mods: Vec::new(),
             inh_mods_anim_base: None,
             drawn: Vec::new(),
-            srgb_blend: true, dither: true, wide_color_depth: crate::WideColorDepth::Float16,
+            srgb_blend: true, dither: false, wide_color_depth: crate::WideColorDepth::Float16,
             native_materials: false,
             native_dot_cycles: false,
             native_carets: false,
