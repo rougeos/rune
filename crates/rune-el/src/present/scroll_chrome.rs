@@ -25,6 +25,11 @@ pub trait ScrollChromeDriver: 'static {
     /// unless the driver keeps time from a gesture's last event.
     fn on_gesture_end(&self, _now: f64) {}
 
+    /// Called in each frame, before it is drawn: for a driver that follows something the
+    /// viewport's offset does not say, such as content drawn where it is not scrolled. Returns
+    /// whether it changed anything.
+    fn poll_frame(&self, _now: f64) -> bool { false }
+
     /// Static vertical thumb projection metrics `(min_thumb_pt, device_pixels, clear_border_pt)`.
     fn vertical_thumb_metrics(&self, _now: f64) -> Option<(f32, f32, f32)> {
         None

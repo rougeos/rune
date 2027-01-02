@@ -184,6 +184,7 @@ impl RuntimeCore {
     #[doc(hidden)] pub fn tell_scroll_offsets(&mut self, instant: bool) -> bool {
         let now = self.clock;
         let mut noted_tx = false;
+        let mut polled = false;
         let mut calls: Vec<PendingTell> = Vec::new();
         let mctx = MotionCtx::of(self);
         let coast_id = match mctx.touch {
@@ -246,6 +247,7 @@ impl RuntimeCore {
                     || wheel_active
                     || phased_for_vp
                     || coast_id == Some(n.id);
+                polled |= c.poll_frame(now);
                 for effect in step_chrome(&mut st.chrome_watch, at, c, by_hand) {
                     let Effect::Tell { at, scrolled } = effect;
                     // This driver follows the viewport directly, including when
@@ -288,7 +290,7 @@ impl RuntimeCore {
                 }
             }
         }
-        !calls.is_empty()
+        polled || !calls.is_empty()
     }
 
     /// Invokes each viewport's `El::on_scroll_offset_state` / `El::on_scroll_offset_handler`

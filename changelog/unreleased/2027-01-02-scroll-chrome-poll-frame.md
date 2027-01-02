@@ -1,0 +1,1 @@
+- **A scroll chrome driver is asked in each frame (`ScrollChromeDriver::poll_frame`, `rune-runtime`).** For a driver that follows what the viewport offset does not say, such as content drawn zoomed.
