@@ -676,6 +676,30 @@ impl Tx {
         self.forward_wheel_with_inner(key.into(), WheelForward::new().event(event).keep_handler(true));
     }
 
+    /// Scrolls `event` as if this [`El::on_wheel`] handler had declined it, and keeps the
+    /// gesture's later deltas coming to the handler: for one that has not yet made up its mind
+    /// whether the gesture is its own.
+    ///
+    /// `event` stands for the delta at hand: the same one, one holding what earlier deltas kept
+    /// back, or a [`crate::GesturePhase::Ended`] one with `cancelled` to end the scrolling when
+    /// the handler takes the gesture over. Its position is replaced by the pointer's. Handlers
+    /// further up hear it first, as after a decline, until the scrolling has locked to an axis;
+    /// one that takes it has the gesture from then on. What scrolls is picked as for any delta,
+    /// and the axis locks as it would without this handler.
+    ///
+    /// A later delta the handler takes (returns `true` for, without this call) is its own, and
+    /// the axis is picked afresh at the next one passed on: to keep a delta back and keep the
+    /// axis, pass an event with no movement. A delta it declines gives the rest of the gesture
+    /// to the scrolling, on the axis already locked.
+    /// The handler's `bool` return value is read as in [`Self::forward_wheel_to`].
+    #[inline] pub fn scroll_wheel_and_listen(&mut self, event: crate::input::canvas_input::WheelEvent) {
+        let cold = self.cold_mut();
+        cold.wheel_route = Some(crate::input::canvas_input::WheelRoute::Listen);
+        cold.wheel_forward_event = Some(Box::new(event));
+        cold.wheel_forward_curve = None;
+        cold.wheel_forward_keep_handler = false;
+    }
+
     /// Like [`Self::forward_wheel_to`], configured with `options` ([`WheelForward`]).
     ///
     /// With [`WheelForward::default()`], behaves identically to [`Self::forward_wheel_to`]. Chain

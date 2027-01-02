@@ -51,7 +51,7 @@ const RUN_SLOP: f32 = 10.0;
     draining_wheels: std::collections::VecDeque<(Attempt, u32)>,
     /// Parked scroll-axis state (`Unpicked` subpixel delta, `Vertical`, or `Horizontal`) for
     /// active gestures whose `WheelOwner::Handler` is retained while forwarding wheel deltas.
-    policy_owners: [Option<(Attempt, NodeId, WheelOwner)>; 2],
+    policy_owners: [Option<(Attempt, Option<NodeId>, WheelOwner)>; 2],
     /// Scoped `WheelCurve` overrides for active forwarded gestures (`Tx::forward_wheel_with`).
     pub(crate) forward_curves: [Option<(Attempt, crate::WheelCurve)>; 2],
 }
@@ -359,7 +359,7 @@ impl WheelLock {
     }
 
     /// Takes parked scroll-axis state for `gesture`, returning it only when its target matches.
-    #[doc(hidden)] pub fn take_policy_owner(&mut self, gesture: Attempt, target: NodeId) -> Option<WheelOwner> {
+    #[doc(hidden)] pub fn take_policy_owner(&mut self, gesture: Attempt, target: Option<NodeId>) -> Option<WheelOwner> {
         let mut found = None;
         for slot in &mut self.policy_owners {
             if slot.as_ref().is_some_and(|(g, _, _)| *g == gesture)
@@ -373,7 +373,7 @@ impl WheelLock {
     }
 
     /// Restores `WheelOwner::Handler(handler)` while preserving `gesture`'s axis lock or subpixel delta.
-    #[doc(hidden)] pub fn park_policy_handler(&mut self, gesture: Attempt, target: NodeId, handler: String) {
+    #[doc(hidden)] pub fn park_policy_handler(&mut self, gesture: Attempt, target: Option<NodeId>, handler: String) {
         let saved = self.owner_of(gesture).filter(|o| !matches!(o, WheelOwner::Handler(_))).cloned();
         self.set_owner(gesture, WheelOwner::Handler(handler));
         let Some(owner) = saved else { return };

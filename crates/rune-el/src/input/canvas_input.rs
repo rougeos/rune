@@ -58,6 +58,9 @@ macro_rules! canvas_handlers {
     ForwardTo(String),
     /// Drop `WheelOwner::Handler` and re-dispatch against the live hit chain under the pointer.
     Release,
+    /// Scrolls the delta as a declined one and keeps the handler on the gesture
+    /// (`Tx::scroll_wheel_and_listen`).
+    Listen,
 }
 
 /// Where a wheel or trackpad gesture is. A mouse wheel, which reports no phases, is always

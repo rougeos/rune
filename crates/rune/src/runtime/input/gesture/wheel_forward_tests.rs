@@ -838,3 +838,73 @@ fn forward_wheel_with_cancellation_and_three_queued_gestures() {
     assert_eq!(active_curve_y(&rt, "p3"), Some(WheelCurve::Chromium));
     assert_eq!(rt.wheel_curve(), WheelCurve::Chromium);
 }
+
+#[test]
+fn scroll_wheel_and_listen_scrolls_as_a_declined_delta_does_and_keeps_the_handler() {
+    fn view(_: &State, _: &mut crate::Cx<State>) -> El {
+        col()
+            .size(300.0, 300.0)
+            .on_wheel(|s: &mut State, ev, tx| {
+                s.calls += 1;
+                match s.target {
+                    "listen" => tx.scroll_wheel_and_listen(ev),
+                    "take" => return true,
+                    _ => {}
+                }
+                false
+            })
+            .child(
+                col()
+                    .key("page")
+                    .size(300.0, 300.0)
+                    .scroll(ScrollSpec {
+                        stick_bottom: false,
+                    })
+                    .child(el().w_full().h(1000.0)),
+            )
+    }
+
+    let mut rt = Runtime::new(
+        State {
+            calls: 0,
+            target: "listen",
+            take: false,
+        },
+        view,
+        (300.0, 300.0),
+        Env::new(true, 1.0),
+    );
+    rt.core_mut().set_trackpad_momentum(false);
+    rt.frame(0.0);
+    let page = node_id(&rt, "page");
+    let send = |rt: &mut Runtime<State>, dx: f32, dy: f32, phase| {
+        rt.wheel_event(
+            WheelEvent::new(dx, dy)
+                .at(150.0, 150.0)
+                .precise(true)
+                .phase(phase),
+        );
+        rt.frame(DT);
+    };
+
+    send(&mut rt, 0.0, -2.0, GesturePhase::Began);
+    send(&mut rt, -1.0, -3.0, GesturePhase::Moved);
+    assert_eq!(rt.state.calls, 2, "the handler hears every delta");
+    assert_eq!(rt.scroll.scrolls[&page].offset, 5.0);
+
+    // A delta it takes is its own, and does not end the handler's hold on the gesture.
+    rt.state.target = "take";
+    send(&mut rt, -20.0, -1.0, GesturePhase::Moved);
+    assert_eq!(rt.state.calls, 3);
+    assert_eq!(rt.scroll.scrolls[&page].offset, 5.0);
+
+    // Declining gives the rest of the gesture to the scrolling: no more calls.
+    rt.state.target = "listen";
+    send(&mut rt, 0.0, -2.0, GesturePhase::Moved);
+    rt.state.target = "decline";
+    send(&mut rt, -6.0, -2.0, GesturePhase::Moved);
+    send(&mut rt, -6.0, -2.0, GesturePhase::Moved);
+    send(&mut rt, 0.0, 0.0, GesturePhase::Ended);
+    assert_eq!(rt.state.calls, 5, "the axis was locked: nobody is asked again");
+    assert_eq!(rt.scroll.scrolls[&page].offset, 11.0);
+}
