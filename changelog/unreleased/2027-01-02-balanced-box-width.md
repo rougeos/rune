@@ -1,0 +1,1 @@
+- **A balanced text with a `max_w` of its own is as wide as its longest line (`El::text_wrap(TextWrap::Balance)`, `rune-runtime`).** It was as wide as `max_w`, so a tooltip was wider than its words.
