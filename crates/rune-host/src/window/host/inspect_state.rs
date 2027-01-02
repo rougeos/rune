@@ -88,6 +88,8 @@ impl VirtualClock {
     #[doc(hidden)] pub background_lock: bool,
     /// Count of offscreen fallback frames rendered while this window was occluded or stalled.
     #[doc(hidden)] pub offscreen_presents: Arc<AtomicU64>,
+    /// Count of frames dropped without a present because they drew what is already shown.
+    #[doc(hidden)] pub unchanged_drops: u64,
 }
 
 impl std::fmt::Debug for HostInspectState {

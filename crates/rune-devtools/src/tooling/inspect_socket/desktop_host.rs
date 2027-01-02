@@ -25,7 +25,7 @@ use crate::tooling::inspect_socket::transport::{
 };
 use crate::tooling::{Kind, dispatch_inspect_window_batch, tree_json_core};
 use crate::window::AnyHost;
-use crate::window::tooling_hooks::{DesktopInspectBridge, OffscreenFallbackCache};
+use crate::window::tooling_hooks::{DesktopInspectBridge, InspectHost, OffscreenFallbackCache};
 
 #[doc(hidden)] pub mod hosts;
 #[doc(hidden)] pub mod live;
@@ -62,6 +62,29 @@ use hosts::{
     #[doc(hidden)] pub timeout_secs: f64,
     #[doc(hidden)] pub kind: PendingKind,
     #[doc(hidden)] pub reply: ReplyHandle,
+    /// The window's unchanged drops when an acknowledgement was queued.
+    #[doc(hidden)] pub drops_before: Option<u64>,
+}
+
+/// A pending item's frame count, idleness and whether it is answered. An acknowledgement is answered
+/// by a presented frame, or by one dropped since it was queued because it drew nothing new, which
+/// the last value reports apart from a present.
+fn look(host: &mut InspectHost, item: &PendingWait) -> (u64, bool, bool, bool) {
+    let frame = host.inspect_presented_frame();
+    let idle = host.inspect_is_idle();
+    let unchanged = item.drops_before.is_some_and(|before| host.inspect_unchanged_drops() > before)
+        && item.condition.frame.is_some_and(|target| frame < target);
+    let seen = if unchanged { item.condition.frame.unwrap_or(frame) } else { frame };
+    (frame, idle, item.condition.matches(host.inspect_rt(), seen, idle), unchanged)
+}
+
+/// Notes each new acknowledgement's count of unchanged drops, before its window steps again.
+fn stamp_drops(waits: &mut [PendingWait], hosts: &mut [Option<Box<dyn AnyHost>>]) {
+    for item in waits.iter_mut() {
+        if item.drops_before.is_none() && !matches!(item.kind, PendingKind::Wait) {
+            item.drops_before = find_host_by_key_mut(hosts, &item.window).map(|h| h.inspect_unchanged_drops());
+        }
+    }
 }
 
 /// Event-loop-owned bridge for `--inspect-socket`, stored on [`crate::window::Windows`].
@@ -158,6 +181,7 @@ impl DesktopInspectBridge for InspectBridge {
         }
         while let Some(incoming) = self.server.try_recv() {
             self.dispatch_one(incoming, hosts, event_loop, now);
+            stamp_drops(&mut self.waits, hosts);
             if event_loop.exiting() {
                 break;
             }
@@ -170,6 +194,7 @@ impl DesktopInspectBridge for InspectBridge {
         now: Instant,
     ) {
         self.poll_paced_batches(hosts, now);
+        stamp_drops(&mut self.waits, hosts);
         self.poll_recordings(hosts, now);
         self.poll_offscreen_fallbacks(hosts, now);
 
@@ -178,12 +203,8 @@ impl DesktopInspectBridge for InspectBridge {
         }
         let pending = std::mem::take(&mut self.waits);
         for mut item in pending {
-            let Some((mut frame, mut idle, mut cond_matched)) =
-                find_host_by_key_mut(hosts, &item.window).map(|host| {
-                    let frame = host.inspect_presented_frame();
-                    let idle = host.inspect_is_idle();
-                    (frame, idle, item.condition.matches(host.inspect_rt(), frame, idle))
-                })
+            let Some((mut frame, mut idle, mut cond_matched, mut unchanged)) =
+                find_host_by_key_mut(hosts, &item.window).map(|host| look(host, &item))
             else {
                 item.reply.send_err(
                     ERR_WINDOW,
@@ -206,9 +227,7 @@ impl DesktopInspectBridge for InspectBridge {
                 used_offscreen = rendered;
                 item.fallback_at = next_offscreen_fallback_at(can_offscreen, now);
                 if let Some(host) = find_host_by_key_mut(hosts, &item.window) {
-                    frame = host.inspect_presented_frame();
-                    idle = host.inspect_is_idle();
-                    cond_matched = item.condition.matches(host.inspect_rt(), frame, idle);
+                    (frame, idle, cond_matched, unchanged) = look(host, &item);
                 }
                 ready = cond_matched && pending_item_settled(hosts, &item.window, &item.kind);
             }
@@ -225,7 +244,8 @@ impl DesktopInspectBridge for InspectBridge {
                         "frame": frame,
                         "window": item.window,
                         "dispatched": dispatched,
-                        "presented": true,
+                        "presented": !unchanged,
+                        "unchanged": unchanged,
                         "offscreen": used_offscreen,
                     })),
                     PendingKind::ActionAck { action, revision } => item.reply.send_ok(json!({
@@ -235,7 +255,8 @@ impl DesktopInspectBridge for InspectBridge {
                         "revision": revision,
                         "newRevision": host.inspect_rt().commit_generation(),
                         "dispatched": true,
-                        "presented": true,
+                        "presented": !unchanged,
+                        "unchanged": unchanged,
                         "offscreen": used_offscreen,
                     })),
                     PendingKind::ClockAdvance { advanced } => item.reply.send_ok(json!({
@@ -245,7 +266,8 @@ impl DesktopInspectBridge for InspectBridge {
                         "t": host.inspect_rt().clock,
                         "anim_t": host.inspect_rt().t,
                         "advanced": advanced,
-                        "presented": true,
+                        "presented": !unchanged,
+                        "unchanged": unchanged,
                         "offscreen": used_offscreen,
                     })),
                     PendingKind::WindowResize { width, height } => item.reply.send_ok(json!({
@@ -253,14 +275,16 @@ impl DesktopInspectBridge for InspectBridge {
                         "window": item.window,
                         "width": width,
                         "height": height,
-                        "presented": true,
+                        "presented": !unchanged,
+                        "unchanged": unchanged,
                         "offscreen": used_offscreen,
                     })),
                     PendingKind::WindowAppearance => item.reply.send_ok(json!({
                         "frame": frame,
                         "window": item.window,
                         "dark": host.inspect_rt().env.system_dark,
-                        "presented": true,
+                        "presented": !unchanged,
+                        "unchanged": unchanged,
                         "offscreen": used_offscreen,
                     })),
                 }
@@ -778,6 +802,7 @@ impl InspectBridge {
             timeout_secs: timeout.as_secs_f64(),
             kind,
             reply,
+            drops_before: None,
         });
     }
 }

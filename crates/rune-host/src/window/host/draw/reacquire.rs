@@ -205,6 +205,7 @@ impl WindowFrame<'_> {
         #[cfg(any(target_os = "windows", target_os = "macos"))]
         if self.can_drop_unchanged_post_step() {
             if let Some(l) = self.host.win.as_mut() { l.unclaim_pacing(); }
+            self.host.inspect.unchanged_drops += 1;
             return PostStepCheck::Unchanged;
         }
         PostStepCheck::Keep

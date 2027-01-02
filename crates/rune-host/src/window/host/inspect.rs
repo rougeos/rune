@@ -211,6 +211,11 @@ impl Host {
             .saturating_add(self.inspect.offscreen_presents())
     }
 
+    /// Total frames this window dropped unpresented because nothing changed.
+    #[doc(hidden)] pub fn inspect_unchanged_drops(&self) -> u64 {
+        self.inspect.unchanged_drops
+    }
+
     /// Whether this window has presented at least one frame and is currently resting with no
     /// pending animation, dirty commit, input, readback, or virtual clock step.
     #[doc(hidden)] pub fn inspect_is_idle(&self) -> bool {
@@ -407,9 +412,19 @@ fn render_inspect_offscreen_frame(
     host.idle = !animating;
     host.clipboard.flush_core(host.app.rt_mut());
 
+    // A presented frame that still draws this scene stays; only a changed one is voided, and the
+    // window is asked to present it.
+    let corners = host.win.as_ref().map_or(0., |l| host.corner_radius(l));
     if let Some(l) = host.win.as_mut() {
-        l.damage.reset();
-        crate::window::Presented::invalidate(&mut l.presented);
+        let surface = crate::window::host::draw::quiet_app::presented_surface(l, corners);
+        let rt = host.app.rt();
+        let still_shown = crate::window::Presented::has_shown(&l.presented)
+            && l.presented.as_ref().is_some_and(|p| p.same_surface(rt, &l.config, surface));
+        if !still_shown {
+            l.damage.reset();
+            crate::window::Presented::invalidate(&mut l.presented);
+            l.request_redraw();
+        }
     }
 
     let Some((gpu, renderer)) = host.gpu.as_mut() else {
