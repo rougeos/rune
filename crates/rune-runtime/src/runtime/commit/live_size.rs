@@ -628,6 +628,10 @@ impl RuntimeCore {
                     && !n.instant_changes()
                     && self.scene.store().is_animating(nid, prop::FRAME)
                     && !patches.iter().any(|p| p.id == nid)
+                    // Only what is kept centred goes on along its spring: anything else that a
+                    // live value moves lands, also in the middle of a glide, as a live value
+                    // answers before the view that ends the glide is built.
+                    && is_center_clamped(&taffy, n)
                 {
                     if let Some(p) = n.parent()
                         && is_center_clamped(&taffy, n)
