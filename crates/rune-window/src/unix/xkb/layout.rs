@@ -6,7 +6,8 @@
 //! and Windows).
 
 use std::cell::{Cell, RefCell};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::hash::{Hash, Hasher};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use rune_xkb::{self as xkb, xkb_state_component};
 
@@ -19,6 +20,15 @@ const EVDEV_CAP: usize = 196;
 
 static NEXT_KEYMAP_ID: AtomicU64 = AtomicU64::new(1);
 
+/// Whether a snapshot holds the keys' labels. Off unless asked: an app that shows no label of a
+/// physical key's shortcut keeps no table of what the keymap types.
+static KEEPS_LABELS: AtomicBool = AtomicBool::new(false);
+
+/// Asks for [`active_key_label`] to answer, from the next keymap on.
+pub fn keep_key_labels() {
+    KEEPS_LABELS.store(true, Ordering::Relaxed);
+}
+
 rune_core::tls::thread_local! {
     static ACTIVE_LAYOUT: RefCell<Option<LayoutSnapshot>> = const { RefCell::new(None) };
     static LAYOUT_GENERATION: Cell<u64> = const { Cell::new(0) };
@@ -29,12 +39,16 @@ struct LayoutSnapshot {
     layout: u32,
     name: Option<String>,
     text: String,
+    /// What the keys are, compared to tell a changed table from the same one, labels kept or not.
+    keys: u64,
     spans: [(u16, u8); EVDEV_CAP],
 }
 
 impl LayoutSnapshot {
     fn build(keymap_id: u64, layout: u32, keymap: &XkbKeymap, state: &XkbState) -> Self {
-        let mut text = String::with_capacity(96);
+        let keeps = KEEPS_LABELS.load(Ordering::Relaxed);
+        let mut text = String::with_capacity(if keeps { 96 } else { 0 });
+        let mut keys = std::collections::hash_map::DefaultHasher::new();
         let mut spans = [(0u16, 0u8); EVDEV_CAP];
         for evdev in 1..EVDEV_CAP as u32 {
             let keycode = Keycode::new(evdev + 8);
@@ -44,6 +58,10 @@ impl LayoutSnapshot {
             }
             let keysym = keymap.first_keysym_by_level(key_layout, keycode.raw());
             if keysym == 0 {
+                continue;
+            }
+            (evdev, keysym).hash(&mut keys);
+            if !keeps {
                 continue;
             }
             let Some(label) = keysym_display_label(keysym) else {
@@ -59,7 +77,7 @@ impl LayoutSnapshot {
             spans[evdev as usize] = (start, len);
         }
         let name = keymap.layout_name(layout);
-        Self { keymap_id, layout, name, text, spans }
+        Self { keymap_id, layout, name, text, keys: keys.finish(), spans }
     }
 }
 
@@ -89,7 +107,7 @@ pub(crate) fn publish_active_layout(
     let changed = ACTIVE_LAYOUT.with(|slot| {
         let mut borrow = slot.borrow_mut();
         let labels_changed = borrow.as_ref().is_none_or(|cur| {
-            cur.text != next.text || cur.spans != next.spans || cur.name != next.name
+            cur.keys != next.keys || cur.text != next.text || cur.spans != next.spans || cur.name != next.name
         });
         *borrow = Some(next);
         labels_changed
