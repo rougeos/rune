@@ -180,6 +180,13 @@ impl super::Node {
         self.role_tag.is_explicit_group()
     }
 
+    /// Whether `inert` takes this element out of the accessibility tree. A tooltip stays in it: it is
+    /// inert so that the pointer passes through it, and its words are there to be read.
+    #[inline]
+    #[doc(hidden)] pub fn inert_to_a11y(&self) -> bool {
+        self.inert() && self.role() != "tooltip"
+    }
+
     /// Accessible role name, reading `NodeCold::custom_role` only for non-canonical roles.
     #[inline(always)]
     #[doc(hidden)] pub fn role(&self) -> &'static str {

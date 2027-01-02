@@ -523,7 +523,7 @@ fn role_with_text(
     let mut node = AkNode::new(resolved_role);
     // Disabled is what the app says (or an inert subtree); an element that only contains an
     // open modal isn't. Actions go only where input may.
-    let enabled = !view.node_disabled(i) && !n.inert();
+    let enabled = !view.node_disabled(i) && !n.inert_to_a11y();
     let actionable = enabled && view.allowed(i);
     if let Some(key) = n.key.as_deref() { node.set_author_id(key); }
     let more = n.a11y.more.as_deref();

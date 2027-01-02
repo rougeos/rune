@@ -1,0 +1,1 @@
+- **An inert element with the role of a tooltip stays in the accessibility tree (`rune-runtime-a11y`).** A tooltip is inert so that the pointer passes through it; a screen reader lost its words.
