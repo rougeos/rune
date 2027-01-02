@@ -111,8 +111,6 @@ pub struct PathStroker {
     pub(super) budget_exceeded: bool,
     pub(super) found_tangents: bool,
     join_completed: bool,
-    /// The curve splits this stroke may still make.
-    pub(super) splits_left: usize,
 }
 
 impl Default for PathStroker {
@@ -151,7 +149,6 @@ impl PathStroker {
             budget_exceeded: false,
             found_tangents: false,
             join_completed: false,
-            splits_left: 0,
         }
     }
 
@@ -268,9 +265,6 @@ impl PathStroker {
         self.budget_exceeded = false;
         self.found_tangents = false;
         self.join_completed = false;
-        // Far past what curves on a surface take (tens each): room by the path's length.
-        // One more than may be used: none left at the end means the limit was passed.
-        self.splits_left = path.verbs.len().saturating_mul(64).saturating_add(4097);
 
         let mut iter = path.segments();
         iter.set_auto_close(true);
@@ -303,10 +297,6 @@ impl PathStroker {
         }
 
         self.finish_contour(false);
-        if self.splits_left == 0 {
-            out.clear();
-            return false;
-        }
         self.outer.finish_into(out)
     }
 
