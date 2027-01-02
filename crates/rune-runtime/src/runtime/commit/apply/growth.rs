@@ -273,10 +273,14 @@ impl RuntimeCore {
             });
             // With presence opt-in, a row that leaves at once (no exit effect, no exit time)
             // gives its space back at once: no hold, and the rows after it don't slide.
-            let leaves_at_once = self.motion.presence_opt_in
-                && self.tree.node_by_id(old).is_some_and(|n| {
-                    leaves_at_once(n, self.commit.defaults.default_transition.unwrap_or_else(rune_motion::Transition::opacity))
-                });
+            // A removed row is no longer in the tree: it is read as it was before this commit.
+            let leaves_at_once = self.motion.presence_opt_in && {
+                let old_view = self.tree.old_tree_view(old_scratch, undo);
+                old_view
+                    .old_slot_by_id(old, self.tree.slot_of_id(old))
+                    .and_then(|oi| old_view.old_node(oi))
+                    .is_some_and(|n| leaves_at_once(n, self.commit.defaults.default_transition.unwrap_or_else(rune_motion::Transition::opacity)))
+            };
             if let Some((eff_h, has_glide)) = old_g.filter(|&(h, _)| h > 0.01)
                 && !leaves_at_once
                 && existed
