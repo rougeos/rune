@@ -1,0 +1,1 @@
+- **A dragged file list over 1 MiB is refused whole.** The plain text offered beside the files was taken in its place, so a window that takes text lit up and was given every path as text.

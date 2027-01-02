@@ -585,6 +585,9 @@ fn tear_down_active(effects: &mut Effects<Effect>, old: State, emit_leave: bool)
                     ReadOutcome::TooLarge => Some(Vec::new()),
                     ReadOutcome::Bytes(_) | ReadOutcome::TimedOut | ReadOutcome::Error => None,
                 };
+                // A list over the bound refuses the whole offer: the text beside the files is no way
+                // around it.
+                let fallback_text = fallback_text.filter(|_| outcome != ReadOutcome::TooLarge);
                 match (paths, fallback_text) {
                     (Some(paths), _) if !paths.is_empty() => {
                         let (surface, token, pos, source_actions, selected_action) =
@@ -602,7 +605,7 @@ fn tear_down_active(effects: &mut Effects<Effect>, old: State, emit_leave: bool)
                             },
                         })
                     }
-                    (Some(_), _) if !active.offer_mimes.is_empty() => {
+                    (Some(_), _) if outcome != ReadOutcome::TooLarge && !active.offer_mimes.is_empty() => {
                         offer::fallback_hover_mime_offer(state, active, outcome)
                     }
                     (Some(_), Some(text_mime)) => {
@@ -684,7 +687,10 @@ fn tear_down_active(effects: &mut Effects<Effect>, old: State, emit_leave: bool)
                             *state = State::Dropping { active, attempt: next_attempt, fallback_available: false, kind: ReadKind::UriList { fallback_text, hover_emitted } };
                             Effects::two(start_uri_read(offer, next_attempt, ReadPhase::Drop), Effect::Flush)
                         }
-                        ReadOutcome::Bytes(_) | ReadOutcome::TimedOut | ReadOutcome::Error | ReadOutcome::TooLarge => {
+                        // A list over the bound ends the drop, with no text and no other kind of the
+                        // offer (as at `enter`).
+                        ReadOutcome::TooLarge => destroy_dropping(surface, token, offer, hover_emitted),
+                        ReadOutcome::Bytes(_) | ReadOutcome::TimedOut | ReadOutcome::Error => {
                             if !active.offer_mimes.is_empty() && can_deliver_drop(version, selected_action, sent_actions) {
                                 let mut active = *active;
                                 let mimes = std::mem::take(&mut active.offer_mimes);
