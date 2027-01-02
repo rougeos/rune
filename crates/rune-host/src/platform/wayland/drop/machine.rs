@@ -616,6 +616,9 @@ fn tear_down_active(effects: &mut Effects<Effect>, old: State, emit_leave: bool)
                     ReadOutcome::TooLarge => Some(Vec::new()),
                     ReadOutcome::Bytes(_) | ReadOutcome::TimedOut | ReadOutcome::Error => None,
                 };
+                // A list over the bound refuses the whole offer: the text beside the files is no way
+                // around it.
+                let fallback_text = fallback_text.filter(|_| outcome != ReadOutcome::TooLarge);
                 match (paths, fallback_text) {
                     (Some(paths), _) if !paths.is_empty() => {
                         let (surface, token, pos, source_actions, selected_action) =
@@ -708,7 +711,9 @@ fn tear_down_active(effects: &mut Effects<Effect>, old: State, emit_leave: bool)
                             *state = State::Dropping { active, attempt: next_attempt, fallback_available: false, kind: ReadKind::UriList { fallback_text, hover_emitted } };
                             Effects::two(start_uri_read(offer, next_attempt, ReadPhase::Drop), Effect::Flush)
                         }
-                        ReadOutcome::Bytes(_) | ReadOutcome::TimedOut | ReadOutcome::Error | ReadOutcome::TooLarge => {
+                        // A list over the bound ends the drop, with no text (as at `enter`).
+                        ReadOutcome::TooLarge => destroy_dropping(surface, token, offer, hover_emitted),
+                        ReadOutcome::Bytes(_) | ReadOutcome::TimedOut | ReadOutcome::Error => {
                             if let Some(text_mime) = fallback_text && can_deliver_drop(version, selected_action, sent_actions) {
                                 begin_text_fallback(seq, state, active, text_mime, hover_emitted)
                             } else {

@@ -428,3 +428,37 @@ fn route_enter_leaves_unmatching_offers_as_foreign_without_rejecting() {
     let ev_unreg = route_enter(10, 99, (1.0, 1.0), windows.entry_info(99), false, make_offer(&mut offers, 59, &[URI_LIST_MIME]));
     assert_eq!(ev_unreg, Event::EnterForeign { offer: Some(59) });
 }
+
+#[test]
+fn an_oversized_uri_list_is_not_got_round_by_its_text() {
+    let offer = |id| {
+        let mut offers = OfferSet::default();
+        offers.insert(id, 3);
+        offers.add_mime(id, URI_LIST_MIME);
+        offers.add_mime(id, "text/plain;charset=utf-8");
+        offers.take(id)
+    };
+    let mut seq = Seq::default();
+    let mut state = State::Idle;
+    let enter = |serial, id| Event::Enter { serial, surface: 10, target: Some(1), x: 0.0, y: 0.0, offer: offer(id) };
+    let refused = |id, serial| vec![
+        Effect::AcceptOffer { offer: id, serial, mime: None },
+        Effect::SetActions { offer: id, actions: DND_ACTION_NONE, preferred: DND_ACTION_NONE },
+        Effect::Flush,
+    ];
+
+    // As it comes over: refused like an offer with nothing to take.
+    let _ = step_vec(&mut seq, &mut state, enter(1, 60));
+    let attempt = seq.current();
+    assert_eq!(step_vec(&mut seq, &mut state, Event::ReadComplete { attempt, outcome: ReadOutcome::TooLarge }), refused(60, 1));
+    assert_eq!(state, State::Rejected { offer: 60 });
+
+    // Let go while the list is still being read: the drop ends, and no text is read.
+    let _ = step_vec(&mut seq, &mut state, enter(2, 61));
+    let _ = step_vec(&mut seq, &mut state, Event::Drop);
+    let attempt = seq.current();
+    let effects = step_vec(&mut seq, &mut state, Event::ReadComplete { attempt, outcome: ReadOutcome::TooLarge });
+    assert!(!effects.iter().any(|e| matches!(e, Effect::StartRead { .. })), "{effects:?}");
+    assert!(effects.contains(&Effect::DestroyOffer(61)));
+    assert_eq!(state, State::Idle);
+}
