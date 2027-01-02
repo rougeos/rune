@@ -29,16 +29,16 @@ impl RuntimeCore {
         self.kbd.focus_gen
     }
 
-    /// Records an incoming navigation key: `Tab` enters keyboard focus modality up front; other
-    /// navigation keys defer that flip until focus moves, a control acts, or a new popover/modal
-    /// opens in the same commit.
+    /// Records an incoming navigation key, which enters keyboard focus modality up front, whether
+    /// or not a handler then keeps focus where it is: a list or a sidebar that moves its own
+    /// selection with the arrows shows its ring from the key on. `pending_nav_key` still tells a
+    /// popover opened in the same commit that a key, other than `Tab`, brought it.
     #[inline]
     pub(crate) fn note_nav_key(&mut self, ev: &KeyEvent, ext_mod: bool) {
-        if !ext_mod && navigates(ev) && ev.key == crate::Key::Tab {
-            self.kbd.pending_nav_key = false;
+        let nav = !ext_mod && navigates(ev);
+        self.kbd.pending_nav_key = nav && ev.key != crate::Key::Tab;
+        if nav {
             self.kbd.focus.step(focus_machine::FocusEvent::Navigated);
-        } else {
-            self.kbd.pending_nav_key = !ext_mod && navigates(ev);
         }
     }
 
